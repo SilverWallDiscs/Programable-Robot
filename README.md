@@ -8,7 +8,7 @@ A Fabric mod for **Minecraft 26.4** and **Fabric Loader 0.20.1**. It adds a comp
 - **Computer files:** `robot/main.py` (editable), `info.txt` (command reference), and `logs/latest.log` (robot output and Python errors).
 - **Robot:** a stationary entity registered as `programmable_robot:robot`. It can be summoned with `/summon programmable_robot:robot`.
 - **Code storage:** the computer saves `main.py` in block entity data. A nearby robot receives the saved program; the robot also stores its own copy.
-- **Robot item:** sneak + right-click to pick up. The item preserves the Python source, log contents, and custom robot name.
+- **Robot item:** sneak + right-click to pick up. The item preserves the Python source, files, log contents, custom name, all 27 inventory slots, and the held item.
 - **Python:** GraalPy is embedded. Scripts run away from the Minecraft tick thread; world actions are marshalled back to the server thread. Host class lookup, filesystem access, native access, and thread creation are disabled.
 
 ## Computer file explorer
@@ -32,8 +32,9 @@ The API is available as global functions and as methods on `robot`:
 | Function | Purpose |
 | --- | --- |
 | `move()` / `move("forward")` | Walk one block smoothly over several game ticks. Also accepts `back`, `left`, `right`, `north`, `south`, `east`, `west`. |
-| `look("north")` | Turn to face a cardinal direction. |
-| `looking()` / `looking(3)` | Return the registry ID of the block in front (or at the requested distance), e.g. `minecraft:diamond_ore`. |
+| `look("north")` / `look("north", -15)` | Face a cardinal direction and optionally set vertical aim; -90 looks down, +90 looks up. |
+| `looking()` / `looking(3)` | Return the registry ID of the block or living entity along the sight ray, up to 5 blocks by default. |
+| `hit()` | Attack the living entity under the sight ray, with a maximum reach of 5 blocks. |
 | `break_block()` / `mine()` | Mine the block in front with visible crack stages. Mining time uses the held tool's Minecraft destroy speed. |
 | `use()` | Interact with the block in front using the robot's held item. For containers it returns a contents summary. |
 | `surround()` | Return a map summary for the six adjacent blocks and the five blocks in front. |
@@ -43,8 +44,10 @@ The API is available as global functions and as methods on `robot`:
 | `equip("minecraft:iron_pickaxe")` | Move a matching inventory stack into the robot's hand. |
 | `drop()` | Drop the stack in the robot's hand. |
 | `drop("minecraft:cobblestone", 8)` | Drop up to 8 matching items from hand/inventory. |
-| `transfer("minecraft:stone", "r")` | Transfer matching items from the chest in front into the robot. |
-| `transfer("minecraft:stone", "s")` | Transfer matching items from the robot into the chest in front. |
+| `transfer("minecraft:stone", "r")` | Transfer all matching items from the chest in front into the robot. |
+| `transfer("minecraft:stone", "r", 64)` | Transfer up to 64 matching items from the chest into the robot. |
+| `transfer("minecraft:stone", "s")` | Transfer all matching items from the robot into the chest in front. |
+| `transfer("minecraft:stone", "s", 64)` | Transfer up to 64 matching items from the robot into the chest. |
 | `name("Rover")` | Set the robot's visible custom name. |
 | `name()` | Read the current robot name. |
 | `print("Hello")` / `say("Hello")` | Broadcast a chat message like `/say` and add it to the log. |
@@ -68,9 +71,10 @@ for step in range(3):
     move("forward")
     sleep(0.2)
 
-look("north")
+look("north", -15)
 
-# Read the block directly in front of the robot.
+# Read the block or entity
+ directly in front of the robot.
 if looking() == "minecraft:diamond_ore":
     print("Diamond detected!")
     break_block()
