@@ -166,6 +166,7 @@ public final class ComputerScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (promptMode != 0) Minecraft.getInstance().onTextInputFocusChange(this, false);
         ProgrammableRobotClient.clearActiveScreen(this);
         super.onClose();
     }
@@ -238,34 +239,54 @@ public final class ComputerScreen extends Screen {
         contextMenu = false;
         promptMode = mode;
         promptText = "";
+
+        // The code editor must stop owning keyboard focus while the modal name field is open.
+        if (editor != null) editor.setFocused(false);
+        clearFocus();
+        Minecraft.getInstance().onTextInputFocusChange(this, true);
+    }
+
+    private void closePrompt(boolean restoreEditorFocus) {
+        if (promptMode == 0) return;
+        promptMode = 0;
+        Minecraft.getInstance().onTextInputFocusChange(this, false);
+        if (restoreEditorFocus && editor != null) {
+            setInitialFocus(editor);
+        } else {
+            clearFocus();
+        }
     }
 
     private void submitPrompt() {
+        int mode = promptMode;
         String name = promptText.strip();
-        if (name.isEmpty() || name.contains("/") || name.contains("\\\\") ||
+        if (name.isEmpty() || name.contains("/") || name.contains("\\") ||
                 name.equals(".") || name.equals("..") || !name.matches("[A-Za-z0-9 _.-]{1,40}")) {
-            status = "INVALID NAME";
-            promptMode = 0;
+            status = "INVALID NAME — USE LETTERS, NUMBERS, _ . -";
             return;
         }
+
         String path = contextDirectory().isBlank() ? name : contextDirectory() + "/" + name;
-        saveBeforeFileOperation();
-        if (promptMode == 1) {
+        if (mode == 1) {
             if (!name.contains(".")) path += ".py";
             if (!path.endsWith(".py") && !path.endsWith(".txt")) {
                 status = "USE .PY OR .TXT";
-                promptMode = 0;
                 return;
             }
+        }
+
+        saveBeforeFileOperation();
+        if (mode == 1) {
             String previousFile = currentFile;
+            closePrompt(false);
             prepareFileSwitch(path);
             ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "create_file", path, previousFile));
             status = "CREATING " + path;
         } else {
+            closePrompt(true);
             ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "create_dir", path, currentFile));
             status = "CREATING FOLDER";
         }
-        promptMode = 0;
     }
 
     private void deleteSelected() {
@@ -372,20 +393,32 @@ public final class ComputerScreen extends Screen {
     }
 
     @Override
+    @Override
     public boolean keyPressed(KeyEvent event) {
-        int keyCode = event.keycode();
-        int modifiers = event.modifiers();
         if (promptMode != 0) {
-            if (keyCode == 256) { promptMode = 0; return true; }
-            if (keyCode == 257 || keyCode == 335) { submitPrompt(); return true; }
-            if (keyCode == 259) {
-                if (!promptText.isEmpty()) promptText = promptText.substring(0, promptText.length() - 1);
+            if (event.isEscape()) {
+                closePrompt(true);
+                return true;
+            }
+            if (event.isConfirmation()) {
+                submitPrompt();
+                return true;
+            }
+            if (event.key() == InputConstants.KEY_BACKSPACE) {
+                if (!promptText.isEmpty()) {
+                    int lastCodePoint = promptText.codePointBefore(promptText.length());
+                    promptText = promptText.substring(0, promptText.length() -
+                            Character.charCount(lastCodePoint));
+                }
                 return true;
             }
             return true;
         }
-        if (contextMenu && keyCode == 256) { contextMenu = false; return true; }
-        if (keyCode == 67 && (modifiers & 2) != 0 && "logs/latest.log".equals(currentFile)) {
+        if (contextMenu && event.isEscape()) {
+            contextMenu = false;
+            return true;
+        }
+        if (event.isCopy() && "logs/latest.log".equals(currentFile)) {
             copyLog();
             return true;
         }
@@ -396,8 +429,12 @@ public final class ComputerScreen extends Screen {
     public boolean charTyped(CharacterEvent event) {
         if (promptMode != 0) {
             String typed = event.codepointAsString();
-            if (!typed.isEmpty() && !Character.isISOControl(typed.charAt(0)) &&
-                    promptText.length() + typed.length() <= 48) promptText += typed;
+            if (!typed.isEmpty() && promptText.codePointCount(0, promptText.length()) < 40) {
+                int cp = typed.codePointAt(0);
+                if (Character.isLetterOrDigit(cp) || cp == ' ' || cp == '_' || cp == '.' || cp == '-') {
+                    promptText += typed;
+                }
+            }
             return true;
         }
         return super.charTyped(event);
