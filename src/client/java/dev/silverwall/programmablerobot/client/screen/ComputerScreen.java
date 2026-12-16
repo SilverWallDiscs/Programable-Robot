@@ -3,6 +3,9 @@ package dev.silverwall.programmablerobot.client.screen;
 import dev.silverwall.programmablerobot.network.ComputerActionPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Click;
+import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.input.CharInput;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -193,7 +196,10 @@ public final class ComputerScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(Click event, boolean doubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         if (promptMode != 0) return true;
 
         if (contextMenu && button == 0) {
@@ -245,7 +251,7 @@ public final class ComputerScreen extends Screen {
                 if (mouseX >= panelX + panelWidth - 196 && mouseX <= panelX + panelWidth - 138) send("save");
                 else if (mouseX >= panelX + panelWidth - 132 && mouseX <= panelX + panelWidth - 72) send("run");
                 else if (mouseX >= panelX + panelWidth - 66 && mouseX <= panelX + panelWidth - 10) send("stop");
-                else return super.mouseClicked(mouseX, mouseY, button);
+                else return super.mouseClicked(event, doubleClick);
                 return true;
             }
             if (!isReadOnly() && mouseX >= panelX + panelWidth - 76 && mouseX <= panelX + panelWidth - 10) {
@@ -257,7 +263,9 @@ public final class ComputerScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyInput event) {
+        int keyCode = event.keycode();
+        int modifiers = event.modifiers();
         if (promptMode != 0) {
             if (keyCode == 256) { promptMode = 0; return true; }
             if (keyCode == 257 || keyCode == 335) { submitPrompt(); return true; }
@@ -272,16 +280,18 @@ public final class ComputerScreen extends Screen {
             copyLog();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public boolean charTyped(char codePoint, int modifiers) {
+    public boolean charTyped(CharInput event) {
         if (promptMode != 0) {
-            if (!Character.isISOControl(codePoint) && promptText.length() < 48) promptText += codePoint;
+            String typed = event.codepointAsString();
+            if (!typed.isEmpty() && !Character.isISOControl(typed.charAt(0)) &&
+                    promptText.length() + typed.length() <= 48) promptText += typed;
             return true;
         }
-        return super.charTyped(codePoint, modifiers);
+        return super.charTyped(event);
     }
 
     @Override
