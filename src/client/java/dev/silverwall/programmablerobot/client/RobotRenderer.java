@@ -22,13 +22,12 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
     public void extractRenderState(RobotEntity entity, RobotRenderState state, float partialTick) {
         super.extractRenderState(entity, state, partialTick);
 
-        // The robot's Python equip() API stores its active tool in MAIN_HAND,
-        // but the custom Blockbench rig intentionally grips it in left_item.
-        state.leftHandItemStack = entity.getRobotHand().copy();
+        // The equipped tool is gripped by the robot's right-side Blockbench hand.
+        state.rightHandItemStack = entity.getRobotHand().copy();
         itemModelResolver.updateForLiving(
-                state.leftHandItemState,
-                state.leftHandItemStack,
-                ItemDisplayContext.THIRD_PERSON_LEFT_HAND,
+                state.rightHandItemState,
+                state.rightHandItemStack,
+                ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
                 entity
         );
 
