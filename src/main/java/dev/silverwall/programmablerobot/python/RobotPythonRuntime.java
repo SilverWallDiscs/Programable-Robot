@@ -86,7 +86,7 @@ public final class RobotPythonRuntime {
      */
     public static void validateSyntax(ServerLevel level, net.minecraft.server.level.ServerPlayer player,
                                       ComputerBlockEntity computer, String file, String code) {
-        String key = level.dimension().location() + ":" + computer.getBlockPos() + ":" + file;
+        String key = level.dimension().toString() + ":" + computer.getBlockPos() + ":" + file;
         AtomicInteger token = VALIDATION_TOKENS.computeIfAbsent(key, ignored -> new AtomicInteger());
         int validationToken = token.incrementAndGet();
         int sourceRevision = code.hashCode();
