@@ -65,8 +65,16 @@ tasks.named("compileJava") {
 }
 
 shadowJar {
+    // Keep only actual GraalPy JARs. Its graph also contains a POM-only
+    // descriptor (org.graalvm.python:python), which must not be unpacked as ZIP.
+    configurations = []
+    from sourceSets.main.output
     from sourceSets.client.output
-    configurations = [project.configurations.shadow]
+    from {
+        configurations.shadow
+                .filter { it.isFile() && it.name.endsWith(".jar") }
+                .collect { zipTree(it) }
+    }
     archiveClassifier = ""
     mergeServiceFiles()
 }

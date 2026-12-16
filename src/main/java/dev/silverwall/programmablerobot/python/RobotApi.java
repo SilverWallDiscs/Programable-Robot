@@ -109,7 +109,7 @@ public final class RobotApi {
                     fakePlayer.getItemInHand(InteractionHand.MAIN_HAND),
                     level, fakePlayer, InteractionHand.MAIN_HAND, hit
             );
-            if (result == InteractionResult.PASS) {
+            if (result == InteractionResult.TRY_WITH_EMPTY_HAND) {
                 result = state.useWithoutItem(level, fakePlayer, hit);
             }
             robot.setRobotHand(fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy());

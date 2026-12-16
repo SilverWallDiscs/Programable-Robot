@@ -25,7 +25,7 @@ The API is available as global functions and as methods on `robot`:
 | `coords()` | Return the robot's x/y/z coordinates. |
 | `inv()` | Return the robot's inventory contents. |
 | `equip("minecraft:iron_pickaxe")` | Move a matching inventory stack into the robot's hand. |
-| `drop("minecraft:cobblestone", 8)` | Drop items from the robot's inventory or hand. |
+| `drop()` to drop the held stack, or `drop("minecraft:cobblestone", 8)` to drop a named stack | Drop items from the robot's inventory or hand. |
 | `transfer("minecraft:stone", "r")` | Transfer matching items from the chest in front into the robot. |
 | `transfer("minecraft:stone", "s")` | Transfer matching items from the robot into the chest in front. |
 | `sleep(0.2)` | Pause the Python worker for the given number of seconds (maximum 30 seconds per call). |
