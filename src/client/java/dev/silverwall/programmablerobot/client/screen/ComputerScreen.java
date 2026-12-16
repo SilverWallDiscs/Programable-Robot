@@ -4,7 +4,6 @@ import dev.silverwall.programmablerobot.network.ComputerActionPayload;
 import dev.silverwall.programmablerobot.client.ProgrammableRobotClient;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.EditBox;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.CharacterEvent;
@@ -16,6 +15,7 @@ import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -433,16 +433,27 @@ public final class ComputerScreen extends Screen {
 
     private void insertEditorIndent() {
         try {
+            // MultiLineEditBox delegates editing to its internal multiline text field.
+            // Resolve insertText(String) reflectively so this remains compatible with
+            // Minecraft 26.4 mappings without hard-coding the internal field's class.
             Class<?> current = editor.getClass();
             while (current != null) {
                 for (Field field : current.getDeclaredFields()) {
-                    if (!EditBox.class.isAssignableFrom(field.getType())) continue;
                     field.setAccessible(true);
-                    EditBox inner = (EditBox) field.get(editor);
-                    if (inner != null) {
-                        inner.insertText("    ");
-                        status = "INDENTED";
-                        return;
+                    Object inner = field.get(editor);
+                    if (inner == null) continue;
+
+                    Class<?> innerType = inner.getClass();
+                    while (innerType != null) {
+                        try {
+                            Method insert = innerType.getDeclaredMethod("insertText", String.class);
+                            insert.setAccessible(true);
+                            insert.invoke(inner, "    ");
+                            status = "INDENTED";
+                            return;
+                        } catch (NoSuchMethodException ignored) {
+                            innerType = innerType.getSuperclass();
+                        }
                     }
                 }
                 current = current.getSuperclass();
