@@ -6,13 +6,10 @@ plugins {
 version = project.mod_version
 group = project.maven_group
 
-base {
-    archivesName = project.archives_base_name
-}
+base { archivesName = project.archives_base_name }
 
 loom {
     splitEnvironmentSourceSets()
-
     mods {
         "programmable_robot" {
             sourceSet sourceSets.main
@@ -21,24 +18,18 @@ loom {
     }
 }
 
-configurations {
-    shadow
-}
+configurations { shadow }
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-
-    // GraalPy provides a real embedded Python runtime (not a command parser).
     shadow "org.graalvm.python:python-embedding:${project.graalpy_version}"
 }
 
 processResources {
     inputs.property "version", project.version
-    filesMatching("fabric.mod.json") {
-        expand "version": project.version
-    }
+    filesMatching("fabric.mod.json") { expand "version": project.version }
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -52,21 +43,13 @@ java {
     withSourcesJar()
 }
 
-// Keep Loom's regular development jar separate from the shaded distribution.
-tasks.named("jar") {
-    archiveClassifier = "dev"
-}
+tasks.named("jar") { archiveClassifier = "dev" }
 
-// Minecraft 26.1+ is distributed unobfuscated. Loom's non-remapping plugin
-// uses a regular jar; Shadow adds GraalPy and combines the split client source set.
 tasks.named("compileJava") {
-    // GraalPy is kept out of Loom's mod dependency scan and only added to javac.
     classpath += configurations.shadow
 }
 
 shadowJar {
-    // Keep only actual GraalPy JARs. Its graph also contains a POM-only
-    // descriptor (org.graalvm.python:python), which must not be unpacked as ZIP.
     configurations = []
     from sourceSets.main.output
     from sourceSets.client.output
@@ -77,8 +60,19 @@ shadowJar {
     }
     archiveClassifier = ""
     mergeServiceFiles()
+
+    // GraalVM/Truffle uses Java multi-release classes. Uber-JARs must
+    // explicitly retain this manifest attribute or Engine initialization fails.
+    manifest {
+        attributes(
+                "Multi-Release": "true",
+                "Implementation-Title": "Programmable Robot",
+                "Implementation-Version": project.version
+        )
+    }
+
+    // Keep versioned Truffle classes and service descriptors in the shaded jar.
+    exclude "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA"
 }
 
-tasks.named("build") {
-    dependsOn tasks.named("shadowJar")
-}
+tasks.named("build") { dependsOn tasks.named("shadowJar") }

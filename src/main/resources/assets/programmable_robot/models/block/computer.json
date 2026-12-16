@@ -1,6 +1,12 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "all": "minecraft:block/gray_concrete"
+    "particle": "programmable_robot:block/computer_side",
+    "north": "programmable_robot:block/computer_back",
+    "south": "programmable_robot:block/computer_front",
+    "east": "programmable_robot:block/computer_side",
+    "west": "programmable_robot:block/computer_side",
+    "up": "programmable_robot:block/computer_top",
+    "down": "programmable_robot:block/computer_bottom"
   }
 }
