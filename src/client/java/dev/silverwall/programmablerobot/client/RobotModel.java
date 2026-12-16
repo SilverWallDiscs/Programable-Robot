@@ -29,7 +29,7 @@ import java.util.zip.GZIPInputStream;
 
 /** Runtime loader and animation player for the supplied Blockbench robot model. */
 public final class RobotModel extends EntityModel<RobotRenderState> {
-    private static final float MODEL_BASE_Y = 14.5F;
+    private static final float MODEL_BASE_Y = 24.0F;
     private static final float PIXEL_TO_MODEL = 1.0F;
     private static final JsonObject SOURCE = loadSource();
     private static final Map<String, JsonObject> GROUPS = index(SOURCE.getAsJsonArray("groups"));
