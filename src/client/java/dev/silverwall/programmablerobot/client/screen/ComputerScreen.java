@@ -199,6 +199,9 @@ public final class ComputerScreen extends Screen {
     private void prepareFileSwitch(String path) {
         contextMenu = false;
         currentFile = path;
+        source = "";
+        lastEditorValue = "";
+        lastSaveSent = "";
         pendingOpen = true;
         autoSaveDirty = false;
         autoSaveDelay = 0;
@@ -532,7 +535,7 @@ public final class ComputerScreen extends Screen {
                         line.charAt(i + 1) == ch && line.charAt(i + 2) == ch;
                 i += triple ? 3 : 1;
                 while (i < line.length()) {
-                    if (line.charAt(i) == '\\\\') {
+                    if (line.charAt(i) == '\\') {
                         i = Math.min(line.length(), i + 2);
                         continue;
                     }
