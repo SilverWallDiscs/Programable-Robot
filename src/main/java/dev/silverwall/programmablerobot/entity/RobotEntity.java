@@ -611,6 +611,7 @@ public final class RobotEntity extends PathfinderMob {
     @Override
     public ItemStack getPickResult() {
         return dev.silverwall.programmablerobot.item.RobotItem.createStack(
-                mainPy, logs, getCustomName() == null ? null : getCustomName().getString(), getProgramFiles());
+                mainPy, logs, getCustomName() == null ? null : getCustomName().getString(),
+                getProgramFiles(), inventory, getRobotHand(), level().registryAccess());
     }
 }
