@@ -112,7 +112,6 @@ public final class RobotApi {
             fakePlayer.setXRot(robot.getXRot());
             fakePlayer.setItemInHand(InteractionHand.MAIN_HAND, robot.getRobotHand().copy());
             fakePlayer.attack(target);
-            fakePlayer.swing(InteractionHand.MAIN_HAND);
             robot.setRobotHand(fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy());
             return true;
         });
