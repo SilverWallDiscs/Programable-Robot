@@ -21,11 +21,16 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.ROBOT, RobotRenderer::new);
 
         ClientPlayNetworking.registerGlobalReceiver(ComputerOpenPayload.TYPE, (payload, context) -> {
-            context.client().execute(() ->
+            context.client().execute(() -> {
+                if (context.client().screen instanceof ComputerScreen current &&
+                        current.currentFile().equals(payload.file())) {
+                    current.acceptServerUpdate(payload.file(), payload.content(), payload.status());
+                } else {
                     context.client().setScreenAndShow(
                             new ComputerScreen(payload.pos(), payload.file(), payload.content(), payload.status(), payload.entries())
-                    )
-            );
+                    );
+                }
+            });
         });
     }
 }

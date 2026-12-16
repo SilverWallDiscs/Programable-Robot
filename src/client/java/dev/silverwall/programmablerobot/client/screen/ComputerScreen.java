@@ -35,6 +35,9 @@ public final class ComputerScreen extends Screen {
     private boolean contextMenu;
     private int promptMode;
     private String promptText = "";
+    private String lastEditorValue = "";
+    private int autoSaveDelay = 0;
+    private boolean autoSaveDirty = false;
 
     public ComputerScreen(BlockPos computerPos, String file, String content, String status, String entries) {
         super(Component.literal("Programmable Robot"));
@@ -105,11 +108,42 @@ public final class ComputerScreen extends Screen {
         editor.setCharacterLimit(32_768);
         editor.setLineLimit(900);
         editor.setValue(source);
+        lastEditorValue = source;
         editor.setFocused(true);
         addRenderableWidget(editor);
     }
 
     private String editorValue() { return editor == null ? source : editor.getValue(); }
+
+    public String currentFile() { return currentFile; }
+
+    public void acceptServerUpdate(String file, String content, String newStatus) {
+        if (file == null || !file.equals(currentFile)) return;
+        source = content == null ? "" : content;
+        status = newStatus == null ? status : newStatus;
+        if (editor != null && !editor.getValue().equals(source)) editor.setValue(source);
+        lastEditorValue = source;
+        autoSaveDirty = false;
+        autoSaveDelay = 0;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (editor == null || isReadOnly()) return;
+        String value = editor.getValue();
+        if (!value.equals(lastEditorValue)) {
+            lastEditorValue = value;
+            autoSaveDirty = true;
+            autoSaveDelay = 0;
+        } else if (autoSaveDirty && ++autoSaveDelay >= 12) {
+            autoSaveDirty = false;
+            autoSaveDelay = 0;
+            source = value;
+            ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "save", currentFile, source));
+            status = "AUTO-SAVED";
+        }
+    }
 
     private void saveBeforeFileOperation() {
         if (editor != null && !editor.getValue().equals(source)) {
@@ -203,8 +237,9 @@ public final class ComputerScreen extends Screen {
         if (promptMode != 0) return true;
 
         if (contextMenu && button == 0) {
-            int item = (int) ((mouseY - menuY) / 20.0);
-            if (mouseX >= menuX && mouseX <= menuX + 132 && item >= 0 && item < 3) {
+            if (mouseX >= menuX && mouseX <= menuX + 156 &&
+                    mouseY >= menuY && mouseY < menuY + 72) {
+                int item = (int) ((mouseY - menuY) / 24.0);
                 contextMenu = false;
                 if (item == 0) openPrompt(1);
                 else if (item == 1) openPrompt(2);
@@ -246,15 +281,15 @@ public final class ComputerScreen extends Screen {
             return true;
         }
 
-        if (button == 0 && mouseY >= panelY + panelHeight - 34 && mouseY <= panelY + panelHeight - 12) {
+        if (button == 0 && mouseY >= panelY + panelHeight - 36 && mouseY <= panelY + panelHeight - 8) {
             if (isMain()) {
-                if (mouseX >= panelX + panelWidth - 196 && mouseX <= panelX + panelWidth - 138) send("save");
-                else if (mouseX >= panelX + panelWidth - 132 && mouseX <= panelX + panelWidth - 72) send("run");
-                else if (mouseX >= panelX + panelWidth - 66 && mouseX <= panelX + panelWidth - 10) send("stop");
+                if (inside(mouseX, mouseY, panelX + panelWidth - 198, panelY + panelHeight - 36, 62, 26)) send("save");
+                else if (inside(mouseX, mouseY, panelX + panelWidth - 134, panelY + panelHeight - 36, 64, 26)) send("run");
+                else if (inside(mouseX, mouseY, panelX + panelWidth - 68, panelY + panelHeight - 36, 60, 26)) send("stop");
                 else return super.mouseClicked(event, doubleClick);
                 return true;
             }
-            if (!isReadOnly() && mouseX >= panelX + panelWidth - 76 && mouseX <= panelX + panelWidth - 10) {
+            if (!isReadOnly() && inside(mouseX, mouseY, panelX + panelWidth - 78, panelY + panelHeight - 36, 66, 26)) {
                 send("save");
                 return true;
             }
@@ -350,11 +385,11 @@ public final class ComputerScreen extends Screen {
                 status.startsWith("ERROR") ? 0xFFFF7B72 : 0xFF3FB950, false);
 
         if (contextMenu) {
-            graphics.fill(menuX, menuY, menuX + 132, menuY + 60, 0xFF202631);
-            graphics.fill(menuX, menuY, menuX + 132, menuY + 1, 0xFF58A6FF);
-            graphics.text(font, "New file...", menuX + 8, menuY + 7, 0xFFE6EDF3, false);
-            graphics.text(font, "New folder...", menuX + 8, menuY + 27, 0xFFE6EDF3, false);
-            graphics.text(font, "Delete", menuX + 8, menuY + 47, 0xFFFF7B72, false);
+            graphics.fill(menuX, menuY, menuX + 156, menuY + 72, 0xFF202631);
+            graphics.fill(menuX, menuY, menuX + 156, menuY + 1, 0xFF58A6FF);
+            graphics.text(font, "New file...", menuX + 8, menuY + 8, 0xFFE6EDF3, false);
+            graphics.text(font, "New folder...", menuX + 8, menuY + 32, 0xFFE6EDF3, false);
+            graphics.text(font, "Delete", menuX + 8, menuY + 56, 0xFFFF7B72, false);
         }
 
         if (promptMode != 0) {
@@ -369,6 +404,10 @@ public final class ComputerScreen extends Screen {
             graphics.text(font, "ENTER to create  •  ESC to cancel", dx + 12, dy + 54, 0xFF8B949E, false);
         }
         graphics.fill(panelX, panelY + panelHeight - 1, panelX + panelWidth, panelY + panelHeight, 0xFF303846);
+    }
+
+    private static boolean inside(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx <= x + w && my >= y && my <= y + h;
     }
 
     private void drawButton(GuiGraphicsExtractor graphics, int x, int y, String label, int background, int foreground) {
