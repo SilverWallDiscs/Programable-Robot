@@ -36,12 +36,15 @@ public final class ComputerBlockEntity extends BlockEntity {
             ===========================
             ROBOT CONTROL
             move() / move("forward") / move("back") / move("left") / move("right")
-            move("north") / move("south") / move("east") / move("west") / move("up") / move("down")
-            look("north")     Face a cardinal direction.
-            break_block()     Break the block in front. Alias: mine().
+            move("north") / move("south") / move("east") / move("west")
+            look("north")     Turn to face a cardinal direction.
+            looking()         Block ID directly in front, e.g. minecraft:diamond_ore.
+            looking(3)        Block ID three blocks ahead.
+            break_block()     Mine the block in front with visible crack progress.
+                               The held tool changes mining speed. Alias: mine().
             use()              Interact with the block in front.
             surround()         Python dictionary of adjacent blocks and five ahead.
-            jump() / jump("east")
+            jump() / jump("east")  Physical jump; optional horizontal direction.
             coords()           Python dictionary with x, y and z.
             inv()              Python list of inventory contents.
             equip("minecraft:pickaxe")
@@ -52,6 +55,12 @@ public final class ComputerBlockEntity extends BlockEntity {
             print("Hello") / say("Hello")
             log("message")
             sleep(0.2)
+
+            EXAMPLE: detect and mine a diamond ore block
+                if looking() == "minecraft:diamond_ore":
+                    break_block()
+                else:
+                    move("forward")
 
             FILES AND MODULES
             Create modules/utility.py, then import it from robot/main.py:

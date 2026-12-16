@@ -31,12 +31,13 @@ The API is available as global functions and as methods on `robot`:
 
 | Function | Purpose |
 | --- | --- |
-| `move()` / `move("forward")` | Move one block. Also accepts `back`, `left`, `right`, `north`, `south`, `east`, `west`, `up`, `down`. |
-| `look("north")` | Face a cardinal direction. |
-| `break_block()` / `mine()` | Break the block directly in front and drop its block item. |
+| `move()` / `move("forward")` | Walk one block smoothly over several game ticks. Also accepts `back`, `left`, `right`, `north`, `south`, `east`, `west`. |
+| `look("north")` | Turn to face a cardinal direction. |
+| `looking()` / `looking(3)` | Return the registry ID of the block in front (or at the requested distance), e.g. `minecraft:diamond_ore`. |
+| `break_block()` / `mine()` | Mine the block in front with visible crack stages. Mining time uses the held tool's Minecraft destroy speed. |
 | `use()` | Interact with the block in front using the robot's held item. For containers it returns a contents summary. |
 | `surround()` | Return a map summary for the six adjacent blocks and the five blocks in front. |
-| `jump()` / `jump("east")` | Jump one block up, optionally moving one block in the chosen direction. |
+| `jump()` / `jump("east")` | Perform a physical jump and land again, optionally moving horizontally while jumping. |
 | `coords()` | Return the robot's x/y/z coordinates. |
 | `inv()` | Return the robot's inventory contents. |
 | `equip("minecraft:iron_pickaxe")` | Move a matching inventory stack into the robot's hand. |
@@ -50,7 +51,7 @@ The API is available as global functions and as methods on `robot`:
 | `log("message")` | Write a log entry to `logs/latest.log` and the server log. |
 | `sleep(0.2)` | Pause the Python worker for the given seconds (maximum 30 seconds per call). |
 
-Python's `break` is a reserved keyword, so the block-breaking function is called `break_block()` (alias `mine()`).
+Python's `break` is a reserved keyword, so the block-breaking function is called `break_block()` (alias `mine()`). Robot walking and jumping now advance over multiple server ticks instead of changing the entity position instantly. The robot uses collision-aware movement and gravity, and block mining displays the normal progressive crack overlay. The held tool affects the mining rate.
 
 Standard Python syntax such as `import math`, functions, `for`, `while`, lists, dictionaries, and conditionals is supported. Add `sleep(0.1)` inside long loops so the worker can be stopped.
 
@@ -68,6 +69,14 @@ for step in range(3):
     sleep(0.2)
 
 look("north")
+
+# Read the block directly in front of the robot.
+if looking() == "minecraft:diamond_ore":
+    print("Diamond detected!")
+    break_block()
+else:
+    move("forward")
+
 log(coords())
 ```
 
@@ -85,4 +94,4 @@ The distributable mod jar is created in `build/libs/`.
 
 ## Models and animation
 
-The robot and computer use placeholder assets. See `assets/programmable_robot/blockbench/README.md` for the prepared Blockbench replacement workflow. The robot model layer and texture lookup are kept separate from server-side behaviour and Python runtime.
+The robot currently uses placeholder assets, with basic procedural walking and mining arm animations. See `assets/programmable_robot/blockbench/README.md` for the prepared Blockbench replacement workflow. The robot model layer and texture lookup are kept separate from server-side behaviour and Python runtime.
