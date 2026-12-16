@@ -36,7 +36,7 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
     private static final Map<String, JsonObject> GROUPS = index(SOURCE.getAsJsonArray("groups"));
     private static final Map<String, JsonObject> ELEMENTS = index(SOURCE.getAsJsonArray("elements"));
     private static final Map<String, List<String>> GROUP_PATHS = buildGroupPaths();
-    private static final List<String> LEFT_ITEM_PATH = findGroupPath("left_item");
+    private static final List<String> RIGHT_ITEM_PATH = findGroupPath("right_item");
     private static final Map<String, AnimationClip> CLIPS = loadClips();
 
     private record Vector(float x, float y, float z) {
@@ -164,14 +164,14 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
     }
 
     /**
-     * Applies the full animated bone chain ending at the Blockbench left_item
-     * attachment point, so held items follow the wrist and hand animations.
+     * Applies the animated bone chain ending at the Blockbench right_item
+     * attachment point, so a held tool follows the right wrist and gripper.
      */
-    public void translateToLeftItem(PoseStack poseStack) {
-        if (LEFT_ITEM_PATH.isEmpty()) return;
+    public void translateToRightItem(PoseStack poseStack) {
+        if (RIGHT_ITEM_PATH.isEmpty()) return;
         ModelPart part = root();
         part.translateAndRotate(poseStack);
-        for (String name : LEFT_ITEM_PATH) {
+        for (String name : RIGHT_ITEM_PATH) {
             part = part.getChild(name);
             part.translateAndRotate(poseStack);
         }
