@@ -35,7 +35,7 @@ public final class RobotItem extends Item {
         if (data == null || data.isEmpty()) {
             return ComputerBlockEntity.DEFAULT_PROGRAM;
         }
-        return data.copyTag().getString(PROGRAM_KEY);
+        return data.copyTag().getString(PROGRAM_KEY).orElse(ComputerBlockEntity.DEFAULT_PROGRAM);
     }
 
     @Override
@@ -54,13 +54,14 @@ public final class RobotItem extends Item {
             return InteractionResult.FAIL;
         }
 
-        RobotEntity robot = ModEntities.ROBOT.create(serverLevel);
+        RobotEntity robot = ModEntities.ROBOT.create(serverLevel, net.minecraft.world.entity.EntitySpawnReason.SPAWN_ITEM_USE);
         if (robot == null) {
             return InteractionResult.FAIL;
         }
 
-        robot.moveTo(spawnPos.getX() + 0.5D, spawnPos.getY(), spawnPos.getZ() + 0.5D,
-                context.getHorizontalDirection().toYRot(), 0.0F);
+        robot.setPos(spawnPos.getX() + 0.5D, spawnPos.getY(), spawnPos.getZ() + 0.5D);
+        robot.setYRot(context.getHorizontalDirection().toYRot());
+        robot.setYHeadRot(context.getHorizontalDirection().toYRot());
         robot.setMainPy(getProgram(context.getItemInHand()));
         serverLevel.addFreshEntity(robot);
 

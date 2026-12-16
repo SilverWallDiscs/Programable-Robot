@@ -21,7 +21,7 @@ public final class RobotNetworking {
 
         ServerPlayNetworking.registerGlobalReceiver(ComputerActionPayload.TYPE, (payload, context) -> {
             ServerPlayer player = context.player();
-            ServerLevel level = player.serverLevel();
+            ServerLevel level = (ServerLevel) player.level();
             BlockPos pos = payload.pos();
 
             if (payload.code().length() > 32_768 ||
