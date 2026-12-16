@@ -24,7 +24,7 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
     }
 
     @Override
-    protected Identifier getTextureLocation(RobotRenderState state) {
+    public Identifier getTextureLocation(RobotRenderState state) {
         return TEXTURE;
     }
 }
