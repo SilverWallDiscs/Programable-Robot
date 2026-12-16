@@ -102,6 +102,10 @@ public final class RobotApi {
 
             return robot.beginMining(target, progressPerTick, () -> {
                 boolean destroyed = level.destroyBlock(target, true, fakePlayer);
+                if (destroyed) {
+                    fakePlayer.getItemInHand(InteractionHand.MAIN_HAND)
+                            .mineBlock(level, state, target, fakePlayer);
+                }
                 robot.setRobotHand(fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy());
                 return destroyed;
             });

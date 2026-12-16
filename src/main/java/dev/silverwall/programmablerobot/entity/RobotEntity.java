@@ -18,6 +18,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.phys.Vec3;
 
 import java.lang.reflect.Type;
@@ -29,6 +32,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 
 public final class RobotEntity extends PathfinderMob {
+    private static final EntityDataAccessor<Boolean> DATA_MINING =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
+
     private enum Action {
         NONE,
         WALK,
@@ -78,6 +84,12 @@ public final class RobotEntity extends PathfinderMob {
         return createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 20.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.0D);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(DATA_MINING, false);
     }
 
     @Override
@@ -276,6 +288,7 @@ public final class RobotEntity extends PathfinderMob {
         CompletableFuture<Boolean> future = beginAction(Action.MINE);
         if (future.isDone()) return future;
         miningTarget = target.immutable();
+        getEntityData().set(DATA_MINING, true);
         miningProgress = 0.0F;
         miningProgressPerTick = progressPerTick;
         lastMiningStage = -1;
@@ -288,6 +301,8 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     private void finishAction(boolean success) {
+        if (action == Action.MINE) getEntityData().set(DATA_MINING, false);
+
         if (action == Action.MINE && miningTarget != null &&
                 level() instanceof ServerLevel serverLevel) {
             serverLevel.destroyBlockProgress(getId(), miningTarget, -1);
@@ -308,7 +323,7 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public boolean isMining() {
-        return action == Action.MINE;
+        return getEntityData().get(DATA_MINING);
     }
 
     private void pickupNearbyItems() {
