@@ -3,9 +3,9 @@ package dev.silverwall.programmablerobot.client.screen;
 import dev.silverwall.programmablerobot.network.ComputerActionPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.input.CharInput;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -196,7 +196,7 @@ public final class ComputerScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(Click event, boolean doubleClick) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
@@ -263,7 +263,7 @@ public final class ComputerScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(KeyInput event) {
+    public boolean keyPressed(KeyEvent event) {
         int keyCode = event.keycode();
         int modifiers = event.modifiers();
         if (promptMode != 0) {
@@ -284,7 +284,7 @@ public final class ComputerScreen extends Screen {
     }
 
     @Override
-    public boolean charTyped(CharInput event) {
+    public boolean charTyped(CharacterEvent event) {
         if (promptMode != 0) {
             String typed = event.codepointAsString();
             if (!typed.isEmpty() && !Character.isISOControl(typed.charAt(0)) &&
