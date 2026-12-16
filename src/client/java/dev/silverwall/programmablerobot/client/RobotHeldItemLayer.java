@@ -1,7 +1,7 @@
 package dev.silverwall.programmablerobot.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
+import org.joml.Matrix4f;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
@@ -24,8 +24,8 @@ public final class RobotHeldItemLayer extends RenderLayer<RobotRenderState, Robo
         getParentModel().translateToRightItem(poseStack);
 
         // Tool grip: turn the item onto the robot's palm, then angle it forward.
-        poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
-        poseStack.mulPose(Axis.ZP.rotationDegrees(60.0F));
+        poseStack.mulPose(new Matrix4f().rotateX((float) Math.toRadians(90.0D)));
+        poseStack.mulPose(new Matrix4f().rotateZ((float) Math.toRadians(60.0D)));
 
         state.rightHandItemState.submit(
                 poseStack,
