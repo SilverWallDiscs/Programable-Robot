@@ -7,9 +7,15 @@ import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.registry.ModEntities;
 import java.lang.reflect.Type;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -26,6 +32,8 @@ public final class RobotItem extends Item {
     private static final String LOGS_KEY = "robot_logs";
     private static final String NAME_KEY = "robot_name";
     private static final String FILES_KEY = "robot_program_files";
+    private static final String INVENTORY_KEY = "robot_inventory";
+    private static final String HAND_KEY = "robot_hand";
     private static final Gson GSON = new Gson();
     private static final Type FILES_TYPE = new TypeToken<LinkedHashMap<String, String>>() {}.getType();
 
@@ -87,6 +95,59 @@ public final class RobotItem extends Item {
         }
     }
 
+    /**
+     * Creates a portable robot item that also serializes every inventory slot
+     * and the robot's held stack using the world's item registries.
+     */
+    public static ItemStack createStack(String program, String logs, String robotName,
+                                        Map<String, String> files, List<ItemStack> inventory,
+                                        ItemStack hand, HolderLookup.Provider registries) {
+        ItemStack stack = createStack(program, logs, robotName, files);
+        CompoundTag tag = stack.get(DataComponents.CUSTOM_DATA).copyTag();
+        RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registries);
+
+        List<ItemStack> savedInventory = new ArrayList<>(27);
+        for (int slot = 0; slot < 27; slot++) {
+            ItemStack item = inventory != null && slot < inventory.size()
+                    ? inventory.get(slot) : ItemStack.EMPTY;
+            savedInventory.add(item == null ? ItemStack.EMPTY : item.copy());
+        }
+        ItemStack.CODEC.listOf().encodeStart(ops, savedInventory)
+                .result().ifPresent(encoded -> tag.put(INVENTORY_KEY, encoded));
+        ItemStack.CODEC.encodeStart(ops, hand == null ? ItemStack.EMPTY : hand.copy())
+                .result().ifPresent(encoded -> tag.put(HAND_KEY, encoded));
+
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        return stack;
+    }
+
+    public static List<ItemStack> getRobotInventory(ItemStack stack, HolderLookup.Provider registries) {
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null || data.isEmpty()) return List.of();
+        Tag encoded = data.copyTag().get(INVENTORY_KEY);
+        if (encoded == null) return List.of();
+        try {
+            RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registries);
+            List<ItemStack> saved = ItemStack.CODEC.listOf().parse(ops, encoded).result().orElse(List.of());
+            return saved.size() > 27 ? saved.subList(0, 27) : saved;
+        } catch (RuntimeException exception) {
+            return List.of();
+        }
+    }
+
+    public static ItemStack getRobotHand(ItemStack stack, HolderLookup.Provider registries) {
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null || data.isEmpty()) return ItemStack.EMPTY;
+        Tag encoded = data.copyTag().get(HAND_KEY);
+        if (encoded == null) return ItemStack.EMPTY;
+        try {
+            RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registries);
+            return ItemStack.CODEC.parse(ops, encoded).result().orElse(ItemStack.EMPTY);
+        } catch (RuntimeException exception) {
+            return ItemStack.EMPTY;
+        }
+    }
+
     @Override
     public InteractionResult useOn(UseOnContext context) {
         Level level = context.getLevel();
@@ -109,6 +170,11 @@ public final class RobotItem extends Item {
         robot.setProgramFiles(getProgramFiles(held));
         robot.setLogs(getLogs(held));
         robot.setRobotName(getRobotName(held));
+        List<ItemStack> savedInventory = getRobotInventory(held, serverLevel.registryAccess());
+        for (int slot = 0; slot < Math.min(robot.getRobotInventory().size(), savedInventory.size()); slot++) {
+            robot.getRobotInventory().set(slot, savedInventory.get(slot).copy());
+        }
+        robot.setRobotHand(getRobotHand(held, serverLevel.registryAccess()));
         serverLevel.addFreshEntity(robot);
 
         if (context.getPlayer() == null || !context.getPlayer().getAbilities().instabuild) {
