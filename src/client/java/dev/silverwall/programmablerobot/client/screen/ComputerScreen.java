@@ -1,6 +1,7 @@
 package dev.silverwall.programmablerobot.client.screen;
 
 import dev.silverwall.programmablerobot.network.ComputerActionPayload;
+import dev.silverwall.programmablerobot.client.ProgrammableRobotClient;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -117,14 +118,28 @@ public final class ComputerScreen extends Screen {
 
     public String currentFile() { return currentFile; }
 
-    public void acceptServerUpdate(String file, String content, String newStatus) {
+    public boolean matches(BlockPos pos, String file) {
+        return computerPos.equals(pos) && currentFile.equals(file);
+    }
+
+    public void acceptServerUpdate(String file, String content, String newStatus, String newEntries) {
         if (file == null || !file.equals(currentFile)) return;
         source = content == null ? "" : content;
         status = newStatus == null ? status : newStatus;
+        if (newEntries != null && !newEntries.equals(entriesText)) {
+            entriesText = newEntries;
+            parseEntries();
+        }
         if (editor != null && !editor.getValue().equals(source)) editor.setValue(source);
         lastEditorValue = source;
         autoSaveDirty = false;
         autoSaveDelay = 0;
+    }
+
+    @Override
+    public void onClose() {
+        ProgrammableRobotClient.clearActiveScreen(this);
+        super.onClose();
     }
 
     @Override

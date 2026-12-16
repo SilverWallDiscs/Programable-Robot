@@ -12,6 +12,11 @@ import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.core.registries.BuiltInClientRegistries;
 
 public final class ProgrammableRobotClient implements ClientModInitializer {
+    private static ComputerScreen activeComputerScreen;
+
+    public static void clearActiveScreen(ComputerScreen screen) {
+        if (activeComputerScreen == screen) activeComputerScreen = null;
+    }
     public static final ModelLayerLocation ROBOT_LAYER =
             new ModelLayerLocation(ProgrammableRobot.id("robot"), "main");
 
@@ -22,13 +27,16 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(ComputerOpenPayload.TYPE, (payload, context) -> {
             context.client().execute(() -> {
-                if (context.client().screen instanceof ComputerScreen current &&
-                        current.currentFile().equals(payload.file())) {
-                    current.acceptServerUpdate(payload.file(), payload.content(), payload.status());
-                } else {
-                    context.client().setScreenAndShow(
-                            new ComputerScreen(payload.pos(), payload.file(), payload.content(), payload.status(), payload.entries())
+                if (activeComputerScreen != null && activeComputerScreen.matches(payload.pos(), payload.file())) {
+                    activeComputerScreen.acceptServerUpdate(
+                            payload.file(), payload.content(), payload.status(), payload.entries()
                     );
+                } else {
+                    ComputerScreen next = new ComputerScreen(
+                            payload.pos(), payload.file(), payload.content(), payload.status(), payload.entries()
+                    );
+                    activeComputerScreen = next;
+                    context.client().setScreenAndShow(next);
                 }
             });
         });
