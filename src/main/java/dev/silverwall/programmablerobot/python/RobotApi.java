@@ -14,9 +14,11 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.graalvm.polyglot.HostAccess;
 
@@ -74,16 +76,19 @@ public final class RobotApi {
     @HostAccess.Export
     public String looking(int distance) {
         return onServer(() -> {
-            int safeDistance = Math.max(1, Math.min(16, distance));
-            BlockPos target = robot.blockPosition().relative(robot.getDirection(), safeDistance);
-            return describe(target);
+            int safeDistance = Math.max(1, Math.min(32, distance));
+            Vec3 end = robotEyePosition().add(robot.getLookAngle().scale(safeDistance));
+            BlockHitResult hit = traceLooking(safeDistance);
+            return describe(hit != null ? hit.getBlockPos() : BlockPos.containing(end));
         });
     }
 
     @HostAccess.Export
     public boolean break_block() {
         CompletableFuture<Boolean> action = onServer(() -> {
-            BlockPos target = frontBlock();
+            BlockHitResult sight = traceLooking(6.0D);
+            if (sight == null) return CompletableFuture.completedFuture(false);
+            BlockPos target = sight.getBlockPos();
             BlockState state = level.getBlockState(target);
             if (state.isAir() || state.getDestroySpeed(level, target) < 0.0F) {
                 return CompletableFuture.completedFuture(false);
@@ -116,7 +121,9 @@ public final class RobotApi {
     @HostAccess.Export
     public String use() {
         return onServer(() -> {
-            BlockPos target = frontBlock();
+            BlockHitResult hit = traceLooking(6.0D);
+            if (hit == null) return "No block in sight";
+            BlockPos target = hit.getBlockPos();
             BlockEntity blockEntity = level.getBlockEntity(target);
             if (blockEntity instanceof Container container) {
                 List<String> contents = new ArrayList<>();
@@ -137,8 +144,6 @@ public final class RobotApi {
             fakePlayer.setItemInHand(InteractionHand.MAIN_HAND, robot.getRobotHand().copy());
 
             BlockState state = level.getBlockState(target);
-            BlockHitResult hit = new BlockHitResult(
-                    Vec3.atCenterOf(target), robot.getDirection().getOpposite(), target, false);
             InteractionResult result = state.useItemOn(
                     fakePlayer.getItemInHand(InteractionHand.MAIN_HAND),
                     level, fakePlayer, InteractionHand.MAIN_HAND, hit
@@ -394,8 +399,26 @@ public final class RobotApi {
         }
     }
 
+    /**
+     * Use the robot's head-height sight ray, matching the direction represented
+     * by its blue look line instead of guessing one block from the body facing.
+     */
+    private Vec3 robotEyePosition() {
+        return robot.position().add(0.0D, Math.max(0.1D, robot.getBbHeight() * 0.82D), 0.0D);
+    }
+
+    private BlockHitResult traceLooking(double range) {
+        Vec3 start = robotEyePosition();
+        Vec3 end = start.add(robot.getLookAngle().scale(Math.max(0.1D, range)));
+        BlockHitResult hit = level.clip(new ClipContext(
+                start, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, robot));
+        return hit.getType() == HitResult.Type.BLOCK ? hit : null;
+    }
+
     private BlockPos frontBlock() {
-        return robot.blockPosition().relative(robot.getDirection());
+        BlockHitResult hit = traceLooking(6.0D);
+        if (hit != null) return hit.getBlockPos();
+        return BlockPos.containing(robotEyePosition().add(robot.getLookAngle()));
     }
 
     private String describe(BlockPos pos) {
