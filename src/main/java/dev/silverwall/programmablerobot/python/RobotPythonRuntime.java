@@ -35,6 +35,7 @@ public final class RobotPythonRuntime {
             move = robot.move
             look = robot.look
             looking = robot.looking
+            hit = robot.hit
             break_block = robot.break_block
             mine = robot.break_block
             use = robot.use
