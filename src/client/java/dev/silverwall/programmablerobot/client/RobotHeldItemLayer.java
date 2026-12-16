@@ -23,9 +23,16 @@ public final class RobotHeldItemLayer extends RenderLayer<RobotRenderState, Robo
         poseStack.pushPose();
         getParentModel().translateToRightItem(poseStack);
 
-        // Tool grip: turn the item onto the robot's palm, then angle it forward.
-        poseStack.mulPose(new Matrix4f().rotateX((float) Math.toRadians(90.0D)));
-        poseStack.mulPose(new Matrix4f().rotateZ((float) Math.toRadians(60.0D)));
+        // The Blockbench right_item pivot sits between the two gripper fingers.
+        // Minecraft's item is rendered in ItemDisplayContext.NONE, so orient it
+        // entirely in this local hand space instead of mixing in player-hand transforms.
+        // A +Y item axis becomes the robot's outward +X tool axis after the -90° Z turn.
+        poseStack.mulPose(new Matrix4f()
+                .rotateZ((float) Math.toRadians(-90.0D))
+                .rotateX((float) Math.toRadians(60.0D)));
+        poseStack.scale(0.45F, 0.45F, 0.45F);
+        // Move the bottom/grip end of a centered generated item into the gripper.
+        poseStack.translate(0.0F, 0.5F, 0.0F);
 
         state.rightHandItemState.submit(
                 poseStack,

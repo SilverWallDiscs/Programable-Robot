@@ -22,12 +22,12 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
     public void extractRenderState(RobotEntity entity, RobotRenderState state, float partialTick) {
         super.extractRenderState(entity, state, partialTick);
 
-        // The equipped tool is gripped by the robot's right-side Blockbench hand.
+        // The item layer applies its own tool grip in the right_item bone's local space.
         state.rightHandItemStack = entity.getRobotHand().copy();
         itemModelResolver.updateForLiving(
                 state.rightHandItemState,
                 state.rightHandItemStack,
-                ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
+                ItemDisplayContext.NONE,
                 entity
         );
 
