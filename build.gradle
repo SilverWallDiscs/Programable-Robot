@@ -71,7 +71,7 @@ shadowJar {
     from sourceSets.main.output
     from sourceSets.client.output
     from {
-        configurations.shadow
+        project.configurations.shadow
                 .filter { it.isFile() && it.name.endsWith(".jar") }
                 .collect { zipTree(it) }
     }
