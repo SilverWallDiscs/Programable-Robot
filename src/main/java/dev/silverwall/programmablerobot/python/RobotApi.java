@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
@@ -27,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -60,26 +62,59 @@ public final class RobotApi {
 
     @HostAccess.Export
     public boolean look(String directionName) {
+        return look(directionName, 0.0D);
+    }
+
+    /**
+     * Sets horizontal facing and a vertical angle expressed in the API's
+     * intuitive convention: -90 looks straight down, +90 straight up.
+     */
+    @HostAccess.Export
+    public boolean look(String directionName, double verticalAngle) {
         return onServer(() -> {
             Direction direction = parseCardinal(directionName);
             if (direction == null || !direction.getAxis().isHorizontal()) return false;
             updateFacing(direction);
+            double clampedAngle = Math.max(-90.0D, Math.min(90.0D, verticalAngle));
+            robot.setXRot((float) -clampedAngle);
             return true;
         });
     }
 
     @HostAccess.Export
     public String looking() {
-        return looking(1);
+        return looking(5);
     }
 
     @HostAccess.Export
     public String looking(int distance) {
         return onServer(() -> {
             int safeDistance = Math.max(1, Math.min(32, distance));
-            Vec3 end = robotEyePosition().add(robot.getLookAngle().scale(safeDistance));
+            LivingEntity target = traceLivingTarget(safeDistance);
+            if (target != null) {
+                return BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString();
+            }
             BlockHitResult hit = traceLooking(safeDistance);
+            Vec3 end = robotEyePosition().add(robot.getLookAngle().scale(safeDistance));
             return describe(hit != null ? hit.getBlockPos() : BlockPos.containing(end));
+        });
+    }
+
+    @HostAccess.Export
+    public boolean hit() {
+        return onServer(() -> {
+            LivingEntity target = traceLivingTarget(5.0D);
+            if (target == null) return false;
+
+            FakePlayer fakePlayer = FakePlayer.get(level);
+            fakePlayer.setPos(robot.getX(), robot.getY(), robot.getZ());
+            fakePlayer.setYRot(robot.getYRot());
+            fakePlayer.setXRot(robot.getXRot());
+            fakePlayer.setItemInHand(InteractionHand.MAIN_HAND, robot.getRobotHand().copy());
+            fakePlayer.attack(target);
+            fakePlayer.swing(InteractionHand.MAIN_HAND);
+            robot.setRobotHand(fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy());
+            return true;
         });
     }
 
@@ -295,34 +330,48 @@ public final class RobotApi {
 
     @HostAccess.Export
     public int transfer(String itemName, String destination) {
+        return transfer(itemName, destination, Integer.MAX_VALUE);
+    }
+
+    @HostAccess.Export
+    public int transfer(String itemName, String destination, int amount) {
+        if (amount <= 0) return 0;
         return onServer(() -> {
             BlockEntity blockEntity = level.getBlockEntity(frontBlock());
             if (!(blockEntity instanceof Container container)) return 0;
 
             String normalized = destination == null ? "" : destination.toLowerCase(Locale.ROOT);
+            int remaining = amount;
             int moved = 0;
             if (normalized.equals("r")) {
-                for (int slot = 0; slot < container.getContainerSize(); slot++) {
+                for (int slot = 0; slot < container.getContainerSize() && remaining > 0; slot++) {
                     ItemStack fromStorage = container.getItem(slot);
                     if (!matches(fromStorage, itemName)) continue;
-                    int before = fromStorage.getCount();
-                    ItemStack remainder = insertIntoRobot(fromStorage.copy());
-                    int accepted = before - remainder.getCount();
+                    int requested = Math.min(fromStorage.getCount(), remaining);
+                    ItemStack offered = fromStorage.copy();
+                    offered.setCount(requested);
+                    ItemStack remainder = insertIntoRobot(offered);
+                    int accepted = requested - remainder.getCount();
                     if (accepted > 0) {
                         container.removeItem(slot, accepted);
                         moved += accepted;
+                        remaining -= accepted;
                     }
                 }
             } else if (normalized.equals("s")) {
-                for (int slot = 0; slot < robot.getRobotInventory().size(); slot++) {
+                for (int slot = 0; slot < robot.getRobotInventory().size() && remaining > 0; slot++) {
                     ItemStack fromRobot = robot.getRobotInventory().get(slot);
                     if (!matches(fromRobot, itemName)) continue;
-                    ItemStack remainder = insertIntoContainer(container, fromRobot.copy());
-                    int accepted = fromRobot.getCount() - remainder.getCount();
+                    int requested = Math.min(fromRobot.getCount(), remaining);
+                    ItemStack offered = fromRobot.copy();
+                    offered.setCount(requested);
+                    ItemStack remainder = insertIntoContainer(container, offered);
+                    int accepted = requested - remainder.getCount();
                     if (accepted > 0) {
                         fromRobot.shrink(accepted);
                         if (fromRobot.isEmpty()) robot.getRobotInventory().set(slot, ItemStack.EMPTY);
                         moved += accepted;
+                        remaining -= accepted;
                     }
                 }
             } else {
@@ -415,6 +464,32 @@ public final class RobotApi {
         return hit.getType() == HitResult.Type.BLOCK ? hit : null;
     }
 
+    private LivingEntity traceLivingTarget(double range) {
+        Vec3 start = robotEyePosition();
+        Vec3 end = start.add(robot.getLookAngle().scale(Math.max(0.1D, range)));
+        BlockHitResult blockHit = traceLooking(range);
+        double blockDistance = blockHit == null
+                ? Double.POSITIVE_INFINITY
+                : start.distanceToSqr(blockHit.getLocation());
+
+        LivingEntity closest = null;
+        double closestDistance = range * range + 1.0E-6D;
+        AABB searchBox = new AABB(start, end).inflate(0.75D);
+        for (LivingEntity candidate : level.getEntitiesOfClass(
+                LivingEntity.class, searchBox,
+                entity -> entity != robot && entity.isAlive() && entity.isPickable())) {
+            Optional<Vec3> intersection = candidate.getBoundingBox().inflate(0.3D).clip(start, end);
+            if (intersection.isEmpty()) continue;
+            double distance = start.distanceToSqr(intersection.get());
+            // A solid block stops the ray; entities behind it cannot be seen or hit.
+            if (distance <= blockDistance + 1.0E-6D && distance < closestDistance) {
+                closest = candidate;
+                closestDistance = distance;
+            }
+        }
+        return closest;
+    }
+
     private BlockPos frontBlock() {
         BlockHitResult hit = traceLooking(6.0D);
         if (hit != null) return hit.getBlockPos();
@@ -453,6 +528,7 @@ public final class RobotApi {
         if (direction.getAxis().isHorizontal()) {
             robot.setYRot(direction.toYRot());
             robot.setYHeadRot(direction.toYRot());
+            robot.setYBodyRot(direction.toYRot());
         }
     }
 
