@@ -63,6 +63,12 @@ shadowJar {
     }
     archiveClassifier = ""
     mergeServiceFiles()
+    // Preserve duplicate service descriptors until Shadow merges them.
+    // Without this, Truffle drops RegexLanguageProvider and Python fails with
+    // "No language for id regex found" even though regex classes are bundled.
+    filesMatching("META-INF/services/**") {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
 
     // GraalVM/Truffle uses Java multi-release classes. Uber-JARs must
     // explicitly retain this manifest attribute or Engine initialization fails.

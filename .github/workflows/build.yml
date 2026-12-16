@@ -32,6 +32,35 @@ jobs:
       - name: Build shaded mod JAR
         run: gradle --no-daemon clean build --stacktrace
 
+
+      - name: Smoke-test embedded GraalPy and regex language
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar_file=$(find build/libs -maxdepth 1 -type f -name '*mc26.4.jar' ! -name '*-dev-shadow.jar' ! -name '*-sources.jar' | head -n 1)
+          test -n "$jar_file"
+          mkdir -p build/smoke-test
+          cat > build/smoke-test/GraalPySmokeTest.java <<'EOF'
+          import org.graalvm.polyglot.Context;
+          import org.graalvm.polyglot.Value;
+
+          public final class GraalPySmokeTest {
+              public static void main(String[] args) {
+                  try (Context context = Context.newBuilder("python")
+                          .option("engine.WarnInterpreterOnly", "false")
+                          .build()) {
+                      Value result = context.eval("python", "import re\\nassert re.findall(r'\\\\d+', 'Rover123') == ['123']\\n'graalpy-regex-ok'");
+                      if (!"graalpy-regex-ok".equals(result.asString())) {
+                          throw new AssertionError("Unexpected GraalPy smoke-test result: " + result);
+                      }
+                      System.out.println("GRAALPY_REGEX_SMOKE_TEST_OK");
+                  }
+              }
+          }
+          EOF
+          javac -cp "$jar_file" -d build/smoke-test build/smoke-test/GraalPySmokeTest.java
+          java -cp "$jar_file:build/smoke-test" GraalPySmokeTest
+
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
