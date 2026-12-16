@@ -29,6 +29,43 @@ jobs:
         with:
           gradle-version: "9.8.0"
 
+      - name: Verify Blockbench model and animation data
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import gzip
+          import json
+          from pathlib import Path
+
+          root = Path("src/main/resources/assets/programmable_robot")
+          parts = sorted(root.glob("robot_model_data_*.b64"))
+          assert len(parts) == 4, f"Expected 4 model data chunks, found {len(parts)}"
+          encoded = "".join(part.read_text(encoding="ascii").strip() for part in parts)
+          source = json.loads(gzip.decompress(base64.b64decode(encoded)))
+          required = {"body", "head", "left_arm", "right_arm", "left_leg", "right_leg"}
+          groups = {item["name"] for item in source["groups"]}
+          assert required <= groups, f"Missing groups: {sorted(required - groups)}"
+          clips = {item["name"]: item for item in source["animations"]}
+          expected = {
+              "animation.robot.idle",
+              "animation.robot.walk",
+              "animation.robot.jump",
+              "animation.robot.mine",
+          }
+          assert expected <= clips.keys(), f"Missing clips: {sorted(expected - clips.keys())}"
+          keyframes = sum(
+              len(animator["keyframes"])
+              for clip in clips.values()
+              for animator in clip["animators"].values()
+          )
+          assert len(source["elements"]) == 51, "Unexpected robot cube count"
+          assert len(source["groups"]) == 20, "Unexpected robot bone count"
+          assert keyframes == 1891, f"Unexpected keyframe count: {keyframes}"
+          print(f"BLOCKBENCH_MODEL_OK cubes=51 bones=20 clips=4 keyframes={keyframes}")
+          PY
+
       - name: Build shaded mod JAR
         run: gradle --no-daemon clean build --stacktrace
 
