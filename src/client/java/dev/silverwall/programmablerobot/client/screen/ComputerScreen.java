@@ -393,7 +393,6 @@ public final class ComputerScreen extends Screen {
     }
 
     @Override
-    @Override
     public boolean keyPressed(KeyEvent event) {
         if (promptMode != 0) {
             if (event.isEscape()) {
