@@ -3,6 +3,7 @@ package dev.silverwall.programmablerobot.client;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.resources.Identifier;
 
 public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderState, RobotModel> {
@@ -11,6 +12,7 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
 
     public RobotRenderer(EntityRendererProvider.Context context) {
         super(context, new RobotModel(context.bakeLayer(ProgrammableRobotClient.ROBOT_LAYER)), 0.9F);
+        this.addLayer(new RobotHeldItemLayer(this));
     }
 
     @Override
@@ -19,6 +21,16 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
     @Override
     public void extractRenderState(RobotEntity entity, RobotRenderState state, float partialTick) {
         super.extractRenderState(entity, state, partialTick);
+
+        // The robot's Python equip() API stores its active tool in MAIN_HAND,
+        // but the custom Blockbench rig intentionally grips it in left_item.
+        state.leftHandItemStack = entity.getRobotHand().copy();
+        itemModelResolver.updateForLiving(
+                state.leftHandItemState,
+                state.leftHandItemStack,
+                ItemDisplayContext.THIRD_PERSON_LEFT_HAND,
+                entity
+        );
 
         float actionSeconds = entity.getActionAnimationTicks() / 20.0F;
         if (entity.isMining()) {
