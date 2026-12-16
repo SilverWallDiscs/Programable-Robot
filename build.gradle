@@ -23,7 +23,6 @@ loom {
 
 configurations {
     shadow
-    implementation.extendsFrom(shadow)
 }
 
 dependencies {
@@ -60,6 +59,11 @@ tasks.named("jar") {
 
 // Minecraft 26.1+ is distributed unobfuscated. Loom's non-remapping plugin
 // uses a regular jar; Shadow adds GraalPy and combines the split client source set.
+tasks.named("compileJava") {
+    // GraalPy is kept out of Loom's mod dependency scan and only added to javac.
+    classpath += configurations.shadow
+}
+
 shadowJar {
     from sourceSets.client.output
     configurations = [project.configurations.shadow]
