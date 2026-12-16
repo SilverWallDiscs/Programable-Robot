@@ -21,7 +21,7 @@ public final class ModEntities {
             ROBOT_ID,
             EntityType.Builder.<RobotEntity>of(RobotEntity::new, MobCategory.MISC)
                     // The Blockbench model is 29 pixels tall (1.8125 blocks).
-                    .sized(0.85F, 1.82F)
+                    .sized(2.7F, 1.82F)
                     .clientTrackingRange(10)
                     .updateInterval(3)
                     .build(ROBOT_KEY)
