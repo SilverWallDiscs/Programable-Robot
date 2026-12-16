@@ -32,46 +32,78 @@ public final class ComputerBlockEntity extends BlockEntity {
             """;
 
     public static final String INFO_TEXT = """
-            PROGRAMMABLE ROBOT // HELP
-            ===========================
-            ROBOT CONTROL
-            move() / move("forward") / move("back") / move("left") / move("right")
-            move("north") / move("south") / move("east") / move("west")
-            look("north")     Turn horizontally to face north.
-            look("north", -15) Face north and aim 15 degrees down; -90 down, +90 up.
-            looking()         Block or living-entity ID along the sight ray (5 blocks).
-            looking(3)        Block/entity ID up to three blocks along the sight ray.
-            hit()              Attack the living entity in the sight ray (max reach 5).
-            break_block()     Mine the block in the front sight ray with visible crack progress.
-                               The held tool changes mining speed. Alias: mine().
-            use()              Interact with the block in front.
-            surround()         Python dictionary of adjacent blocks and five ahead.
-            jump() / jump("east")  Physical jump; optional horizontal direction.
-            coords()           Python dictionary with x, y and z.
-            inv()              Python list of inventory contents.
-            equip("minecraft:pickaxe")
-            drop() / drop("minecraft:stone", 8)
-            transfer("minecraft:stone", "r")     Move all matching chest items to robot.
-            transfer("minecraft:stone", "r", 64) Move up to 64 from chest to robot.
-            transfer("minecraft:stone", "s")     Move all matching robot items to chest.
-            transfer("minecraft:stone", "s", 64) Move up to 64 from robot to chest.
-            name("Rover") / name()
-            print("Hello") / say("Hello")
-            log("message")
-            sleep(0.2)
+            PROGRAMMABLE ROBOT  /  COMMAND GUIDE
+            =====================================
 
-            EXAMPLE: detect and mine a diamond ore block
-                if looking() == "minecraft:diamond_ore":
-                    break_block()
-                else:
-                    move("forward")
+            MOVEMENT
+            --------
+            move()                          Walk one block forward.
+            move("forward" / "back")         Walk relative to the robot.
+            move("left" / "right")           Strafe one block.
+            move("north" / "south" / "east" / "west")
+                                            Walk in a world direction.
+            look("north")                   Face a direction.
+            look("north", -15)              Aim down 15 degrees.
+            jump() / jump("east")           Jump in place or while moving.
+            fix_position()                  Center on the block under the robot.
+
+            INTERACTION
+            -----------
+            looking() / looking(3)          Read the block/entity ID in front.
+            use()                           Use the held item on a block or entity.
+            use("minecraft:bone_meal")      Use that item from hand/inventory on target.
+            hit()                           Attack the living entity in front.
+            break_block() / mine()          Mine the block in front with the held tool.
+            place_block()                   Place the block item in the robot's hand.
+            surround()                      Inspect nearby blocks and the path ahead.
+
+            INVENTORY
+            ---------
+            inv()                           List the robot's inventory.
+            equip("minecraft:iron_pickaxe") Equip an item from inventory.
+            drop()                          Drop the item in the robot's hand.
+            drop("minecraft:stone", 8)       Drop up to 8 matching items.
+            transfer("minecraft:stone", "r") Move matching items from chest to robot.
+            transfer("minecraft:stone", "s") Move matching items from robot to chest.
+            transfer(item, direction, count) Optional maximum amount to transfer.
+
+            UTILITIES
+            ---------
+            coords()                        Read x, y and z.
+            name("Rover") / name()          Rename the robot or read its name.
+            print("Hello") / say("Hello")   Send a chat message.
+            log("message")                  Write a message to latest.log.
+            sleep(0.2)                      Pause the Python script for 0.2 seconds.
 
             FILES AND MODULES
-            Create modules/utility.py, then import it from robot/main.py:
+            -----------------
+            Write the program in robot/main.py, then press SAVE and RUN.
+            Create modules in modules/ and import them with normal Python syntax:
                 import utility
                 utility.startup()
-            Files may be .py or .txt. info.txt and logs/latest.log are read-only.
-            robot/main.py is protected and cannot be deleted.
+            read_file("config/settings.txt") reads a text file.
+
+            QUICK EXAMPLE
+            -------------
+            import time
+
+            name("Rover")
+            if looking() == "minecraft:wheat":
+                use("minecraft:bone_meal")
+            else:
+                move("forward")
+                fix_position()
+
+            for step in range(3):
+                print("Step", step)
+                sleep(0.2)
+
+            NOTES
+            -----
+            Item names accept full IDs ("minecraft:bone_meal") or short IDs
+            ("bone_meal"). use(item) keeps the item in its original inventory slot.
+            place_block() needs a block item in the robot's hand.
+            latest.log starts fresh every time a new program run begins.
             """;
 
     private final LinkedHashMap<String, String> files = new LinkedHashMap<>();
@@ -101,6 +133,12 @@ public final class ComputerBlockEntity extends BlockEntity {
 
     public synchronized Map<String, String> getFiles() {
         return Collections.unmodifiableMap(new LinkedHashMap<>(files));
+    }
+
+    public synchronized void clearLogs() {
+        logs = "";
+        files.put("logs/latest.log", logs);
+        markChanged();
     }
 
     public synchronized void appendLog(String line) {

@@ -44,6 +44,7 @@ public final class ComputerScreen extends Screen {
     private boolean autoSaveDirty = false;
     private boolean pendingOpen = false;
     private String lastSaveSent = "";
+    private int readOnlyScrollLine = 0;
 
     public ComputerScreen(BlockPos computerPos, String file, String content, String status, String entries) {
         super(Component.literal("Programmable Robot"));
@@ -122,6 +123,13 @@ public final class ComputerScreen extends Screen {
 
     private String editorValue() { return editor == null ? source : editor.getValue(); }
 
+    private int maxReadOnlyScrollLine() {
+        if (!isReadOnly()) return 0;
+        int visibleLines = Math.max(1, (panelHeight - 118) / 10);
+        int totalLines = source.split("\\R", -1).length;
+        return Math.max(0, totalLines - visibleLines);
+    }
+
     public String currentFile() { return currentFile; }
 
     public boolean matches(BlockPos pos, String file) {
@@ -147,6 +155,7 @@ public final class ComputerScreen extends Screen {
             lastSaveSent = source;
             autoSaveDirty = false;
             autoSaveDelay = 0;
+            readOnlyScrollLine = "logs/latest.log".equals(currentFile) ? maxReadOnlyScrollLine() : 0;
             pendingOpen = false;
             return;
         }
@@ -208,6 +217,7 @@ public final class ComputerScreen extends Screen {
         pendingOpen = true;
         autoSaveDirty = false;
         autoSaveDelay = 0;
+        readOnlyScrollLine = 0;
         clearWidgets();
         init();
     }
@@ -395,6 +405,20 @@ public final class ComputerScreen extends Screen {
     }
 
     @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        boolean inTextPane = inside(mouseX, mouseY, panelX + 194, panelY + 70,
+                Math.max(80, panelWidth - 224), panelHeight - 112);
+        if (isReadOnly() && inTextPane) {
+            int delta = (int) Math.round(scrollY * 3.0D);
+            if (delta != 0) {
+                readOnlyScrollLine = Math.max(0, Math.min(maxReadOnlyScrollLine(), readOnlyScrollLine - delta));
+                return true;
+            }
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
     public boolean keyPressed(KeyEvent event) {
         if (promptMode != 0) {
             if (event.isEscape()) {
@@ -513,14 +537,33 @@ public final class ComputerScreen extends Screen {
                 graphics.fill(panelX + panelWidth - 92, panelY + 42, panelX + panelWidth - 12, panelY + 64, 0xFF26394B);
                 graphics.text(font, "COPY LOG", panelX + panelWidth - 82, panelY + 49, 0xFF79C0FF, false);
             }
+
             String[] lines = source.split("\\R", -1);
-            int maxLines = Math.max(1, (panelHeight - 110) / 10);
-            for (int i = 0; i < Math.min(lines.length, maxLines); i++) {
+            int viewX = panelX + 202;
+            int viewY = panelY + 76;
+            int viewRight = panelX + panelWidth - 25;
+            int viewBottom = panelY + panelHeight - 42;
+            int visibleLines = Math.max(1, (viewBottom - viewY) / 10);
+            int maxScroll = Math.max(0, lines.length - visibleLines);
+            readOnlyScrollLine = Math.max(0, Math.min(maxScroll, readOnlyScrollLine));
+
+            graphics.enableScissor(viewX, viewY, viewRight, viewBottom);
+            for (int i = readOnlyScrollLine; i < Math.min(lines.length, readOnlyScrollLine + visibleLines); i++) {
                 String line = lines[i];
                 if (line.length() > 100) line = line.substring(0, 97) + "...";
-                graphics.text(font, line, panelX + 202, panelY + 76 + i * 10, 0xFFB7C5D3, false);
+                graphics.text(font, line, viewX, viewY + (i - readOnlyScrollLine) * 10, 0xFFB7C5D3, false);
             }
-            graphics.text(font, "READ ONLY", panelX + 202, panelY + panelHeight - 55, 0xFFF2CC60, false);
+            graphics.disableScissor();
+
+            if (maxScroll > 0) {
+                int trackX = panelX + panelWidth - 18;
+                int trackHeight = Math.max(18, viewBottom - viewY);
+                int thumbHeight = Math.max(18, trackHeight * visibleLines / Math.max(visibleLines, lines.length));
+                int thumbTravel = trackHeight - thumbHeight;
+                int thumbY = viewY + (maxScroll == 0 ? 0 : thumbTravel * readOnlyScrollLine / maxScroll);
+                graphics.fill(trackX, viewY, trackX + 3, viewBottom, 0xFF252B35);
+                graphics.fill(trackX, thumbY, trackX + 3, thumbY + thumbHeight, 0xFF58677A);
+            }
         }
 
         if (isMain()) {

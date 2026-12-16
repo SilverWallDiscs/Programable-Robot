@@ -53,10 +53,20 @@ public final class RobotNetworking {
             if (action.equals("run")) {
                 if (!file.equals("robot/main.py") || payload.code().length() > 32_768 ||
                         !computer.saveFile(file, payload.code())) return;
+                if (robot != null && robot.isRunning()) {
+                    send(player, computer, file, computer.getMainPy(), "ALREADY RUNNING");
+                    return;
+                }
+
+                computer.clearLogs();
                 if (robot == null) {
+                    computer.appendLog("[RUN] No robot connected.");
                     send(player, computer, file, computer.getMainPy(), "NO ROBOT CONNECTED");
                     return;
                 }
+                robot.setLogs("");
+                robot.appendLog("[RUN] Program started.");
+                computer.appendLog("[RUN] Program started.");
                 robot.setLinkedComputerPos(pos);
                 robot.setProgramFiles(computer.getFiles());
                 robot.setMainPy(computer.getMainPy());

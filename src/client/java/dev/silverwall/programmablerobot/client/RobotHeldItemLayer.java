@@ -30,7 +30,10 @@ public final class RobotHeldItemLayer extends RenderLayer<RobotRenderState, Robo
             getParentModel().translateToRightTool(poseStack);
             poseStack.mulPose(new Matrix4f().rotateX((float) Math.toRadians(-90.0D)));
             poseStack.mulPose(new Matrix4f().rotateY((float) Math.toRadians(180.0D)));
-            poseStack.translate(1.0F / 16.0F, 0.125F, -0.625F);
+            poseStack.mulPose(new Matrix4f().rotateZ((float) Math.toRadians(60.0D)));
+            // The Blockbench socket sits slightly behind the vanilla hand origin;
+            // shorten the forward offset so the tool rests closer to the grippers.
+            poseStack.translate(1.0F / 16.0F, 0.125F, -0.43F);
         } else {
             // Non-tool objects keep the simpler item grip and right_item socket.
             getParentModel().translateToRightItem(poseStack);

@@ -37,7 +37,8 @@ The API is available as global functions and as methods on `robot`:
 | `looking()` / `looking(3)` | Return the registry ID of the block or living entity along the sight ray, up to 5 blocks by default. |
 | `hit()` | Attack the living entity under the sight ray, with a maximum reach of 5 blocks. |
 | `break_block()` / `mine()` | Mine the block in front with visible crack stages. Mining time uses the held tool's Minecraft destroy speed. |
-| `use()` | Interact with the block in front using the robot's held item. For containers it returns a contents summary. |
+| `use()` | Interact with the nearest visible block or entity using the held item. Empty-hand container use returns a contents summary. |
+| `use("minecraft:bone_meal")` | Use a matching item from the hand or inventory on the targeted block/entity; the stack remains in its original slot. |
 | `fix_position()` | Try to center the robot on the block directly below it; respects collisions and returns whether it reached the center. |
 | `place_block()` | Try to place the block item in the robot's hand against the block under its sight ray (up to 6 blocks). Returns whether placement succeeded. |
 | `surround()` | Return a map summary for the six adjacent blocks and the five blocks in front. |
@@ -57,7 +58,7 @@ The API is available as global functions and as methods on `robot`:
 | `log("message")` | Write a log entry to `logs/latest.log` and the server log. |
 | `sleep(0.2)` | Pause the Python worker for the given seconds (maximum 30 seconds per call). |
 
-Python's `break` is a reserved keyword, so the block-breaking function is called `break_block()` (alias `mine()`). Robot walking and jumping now advance over multiple server ticks instead of changing the entity position instantly. The robot uses collision-aware movement and gravity, and block mining displays the normal progressive crack overlay. The held tool affects the mining rate. `fix_position()` recenters the robot on its supporting block, and `place_block()` places a held block item against the block under its sight ray.
+Python's `break` is a reserved keyword, so the block-breaking function is called `break_block()` (alias `mine()`). Robot walking and jumping now advance over multiple server ticks instead of changing the entity position instantly. The robot uses collision-aware movement and gravity, and block mining displays the normal progressive crack overlay. The held tool affects the mining rate. `fix_position()` recenters the robot on its supporting block, and `place_block()` places a held block item against the block under its sight ray. `use()` can interact with entities as well as blocks, while `use(item)` temporarily uses a matching item from the robot's inventory without moving it out of its original slot.
 
 Standard Python syntax such as `import math`, functions, `for`, `while`, lists, dictionaries, and conditionals is supported. Add `sleep(0.1)` inside long loops so the worker can be stopped.
 
