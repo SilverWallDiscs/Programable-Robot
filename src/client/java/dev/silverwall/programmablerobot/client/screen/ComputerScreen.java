@@ -12,7 +12,7 @@ import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.util.InputUtil;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -295,10 +295,10 @@ public final class ComputerScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double mouseX = event.x();
         double mouseY = event.y();
-        // Read the raw GLFW button from MouseInput, not the compatibility accessor on Click.
+        // Read the raw mouse button from MouseInput, not the compatibility accessor on Click.
         int button = event.buttonInfo().button();
-        boolean leftClick = button == GLFW.GLFW_MOUSE_BUTTON_LEFT;
-        boolean rightClick = button == GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+        boolean leftClick = button == InputUtil.MOUSE_BUTTON_LEFT;
+        boolean rightClick = button == InputUtil.MOUSE_BUTTON_RIGHT;
         if (promptMode != 0) return true;
 
         if (contextMenu && leftClick) {
