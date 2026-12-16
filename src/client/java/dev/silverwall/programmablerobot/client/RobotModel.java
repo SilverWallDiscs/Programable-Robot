@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -35,6 +36,7 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
     private static final Map<String, JsonObject> GROUPS = index(SOURCE.getAsJsonArray("groups"));
     private static final Map<String, JsonObject> ELEMENTS = index(SOURCE.getAsJsonArray("elements"));
     private static final Map<String, List<String>> GROUP_PATHS = buildGroupPaths();
+    private static final List<String> LEFT_ITEM_PATH = findGroupPath("left_item");
     private static final Map<String, AnimationClip> CLIPS = loadClips();
 
     private record Vector(float x, float y, float z) {
@@ -130,14 +132,22 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
         Vector from = Vector.from(element.getAsJsonArray("from"));
         Vector to = Vector.from(element.getAsJsonArray("to"));
         JsonObject faces = element.getAsJsonObject("faces");
-        JsonArray uv;
+
+        int u;
+        int v;
         if (element.has("uv_offset")) {
-            uv = element.getAsJsonArray("uv_offset");
+            JsonArray uv = element.getAsJsonArray("uv_offset");
+            u = Math.round(uv.get(0).getAsFloat());
+            v = Math.round(uv.get(1).getAsFloat());
         } else {
-            uv = faces.getAsJsonObject("north").getAsJsonArray("uv");
+            // Blockbench stores the north/front face rectangle, not the
+            // top-left origin expected by Minecraft's unfolded box UV layout.
+            // Subtract the cube depth to recover the actual box UV origin.
+            JsonArray northUv = faces.getAsJsonObject("north").getAsJsonArray("uv");
+            float depth = to.z() - from.z();
+            u = Math.round(northUv.get(0).getAsFloat() - depth);
+            v = Math.round(northUv.get(1).getAsFloat() - depth);
         }
-        int u = Math.round(uv.get(0).getAsFloat());
-        int v = Math.round(uv.get(1).getAsFloat());
 
         float x = (from.x() - groupOrigin.x()) * PIXEL_TO_MODEL;
         float y = (groupOrigin.y() - to.y()) * PIXEL_TO_MODEL;
@@ -151,6 +161,20 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
         parent.addOrReplaceChild(name,
                 CubeListBuilder.create().texOffs(u, v).addBox(x, y, z, dx, dy, dz),
                 PartPose.offset(0.0F, 0.0F, 0.0F));
+    }
+
+    /**
+     * Applies the full animated bone chain ending at the Blockbench left_item
+     * attachment point, so held items follow the wrist and hand animations.
+     */
+    public void translateToLeftItem(PoseStack poseStack) {
+        if (LEFT_ITEM_PATH.isEmpty()) return;
+        ModelPart part = root();
+        part.translateAndRotate(poseStack);
+        for (String name : LEFT_ITEM_PATH) {
+            part = part.getChild(name);
+            part.translateAndRotate(poseStack);
+        }
     }
 
     @Override
@@ -286,6 +310,15 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
             JsonArray children = node.getAsJsonArray("children");
             if (children != null) collectGroupPaths(children, path, result);
         }
+    }
+
+    private static List<String> findGroupPath(String groupName) {
+        for (Map.Entry<String, JsonObject> entry : GROUPS.entrySet()) {
+            if (groupName.equals(entry.getValue().get("name").getAsString())) {
+                return GROUP_PATHS.getOrDefault(entry.getKey(), List.of());
+            }
+        }
+        return List.of();
     }
 
     private static Map<String, AnimationClip> loadClips() {
