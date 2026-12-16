@@ -1,12 +1,87 @@
 {
-  "parent": "minecraft:block/cube",
+  "ambientocclusion": true,
   "textures": {
     "particle": "programmable_robot:block/computer_side",
-    "north": "programmable_robot:block/computer_back",
-    "south": "programmable_robot:block/computer_front",
-    "east": "programmable_robot:block/computer_side",
-    "west": "programmable_robot:block/computer_side",
-    "up": "programmable_robot:block/computer_top",
-    "down": "programmable_robot:block/computer_bottom"
-  }
+    "back": "programmable_robot:block/computer_back",
+    "front": "programmable_robot:block/computer_front",
+    "side": "programmable_robot:block/computer_side",
+    "top": "programmable_robot:block/computer_top",
+    "bottom": "programmable_robot:block/computer_bottom"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "down": {
+          "texture": "#bottom",
+          "cullface": "down",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#top",
+          "cullface": "up",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "north": {
+          "texture": "#back",
+          "cullface": "north",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#front",
+          "cullface": "south",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#side",
+          "cullface": "east",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#side",
+          "cullface": "west",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    }
+  ]
 }

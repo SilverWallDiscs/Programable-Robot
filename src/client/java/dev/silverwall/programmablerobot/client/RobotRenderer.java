@@ -4,6 +4,7 @@ import dev.silverwall.programmablerobot.entity.RobotEntity;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 
 public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderState, RobotModel> {
@@ -24,10 +25,15 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
 
         // The item layer applies its own tool grip in the right_item bone's local space.
         state.rightHandItemStack = entity.getRobotHand().copy();
+        // Vanilla tools carry the TOOL data component. Use Minecraft's normal
+        // third-person hand transform for them; ordinary items remain untransformed.
+        ItemDisplayContext displayContext = state.rightHandItemStack.has(DataComponents.TOOL)
+                ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
+                : ItemDisplayContext.NONE;
         itemModelResolver.updateForLiving(
                 state.rightHandItemState,
                 state.rightHandItemStack,
-                ItemDisplayContext.NONE,
+                displayContext,
                 entity
         );
 

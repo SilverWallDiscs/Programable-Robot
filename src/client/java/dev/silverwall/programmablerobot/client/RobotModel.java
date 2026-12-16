@@ -37,6 +37,7 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
     private static final Map<String, JsonObject> ELEMENTS = index(SOURCE.getAsJsonArray("elements"));
     private static final Map<String, List<String>> GROUP_PATHS = buildGroupPaths();
     private static final List<String> RIGHT_ITEM_PATH = findGroupPath("right_item");
+    private static final List<String> RIGHT_TOOL_PATH = findGroupPath("right_tool");
     private static final Map<String, AnimationClip> CLIPS = loadClips();
 
     private record Vector(float x, float y, float z) {
@@ -165,13 +166,29 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
 
     /**
      * Applies the animated bone chain ending at the Blockbench right_item
-     * attachment point, so a held tool follows the right wrist and gripper.
+     * attachment point for ordinary, non-tool items.
      */
     public void translateToRightItem(PoseStack poseStack) {
-        if (RIGHT_ITEM_PATH.isEmpty()) return;
+        translateToAttachment(poseStack, RIGHT_ITEM_PATH);
+    }
+
+    /**
+     * Applies the dedicated Blockbench right_tool socket for handheld tools.
+     * Older packed models without that group safely fall back to right_item.
+     */
+    public void translateToRightTool(PoseStack poseStack) {
+        translateToAttachment(poseStack, RIGHT_TOOL_PATH.isEmpty() ? RIGHT_ITEM_PATH : RIGHT_TOOL_PATH);
+    }
+
+    public boolean hasDedicatedToolAttachment() {
+        return !RIGHT_TOOL_PATH.isEmpty();
+    }
+
+    private void translateToAttachment(PoseStack poseStack, List<String> path) {
+        if (path.isEmpty()) return;
         ModelPart part = root();
         part.translateAndRotate(poseStack);
-        for (String name : RIGHT_ITEM_PATH) {
+        for (String name : path) {
             part = part.getChild(name);
             part.translateAndRotate(poseStack);
         }

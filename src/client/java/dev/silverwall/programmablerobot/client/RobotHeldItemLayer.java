@@ -5,6 +5,7 @@ import org.joml.Matrix4f;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.core.component.DataComponents;
 
 /**
  * Draws the robot's equipped stack at the animated Blockbench right_item bone.
@@ -21,18 +22,20 @@ public final class RobotHeldItemLayer extends RenderLayer<RobotRenderState, Robo
         if (state.rightHandItemStack.isEmpty() || state.rightHandItemState.isEmpty()) return;
 
         poseStack.pushPose();
-        getParentModel().translateToRightItem(poseStack);
 
-        // The Blockbench right_item pivot sits between the two gripper fingers.
-        // Minecraft's item is rendered in ItemDisplayContext.NONE, so orient it
-        // entirely in this local hand space instead of mixing in player-hand transforms.
-        // A +Y item axis becomes the robot's outward +X tool axis after the -90° Z turn.
-        poseStack.mulPose(new Matrix4f()
-                .rotateZ((float) Math.toRadians(-90.0D))
-                .rotateX((float) Math.toRadians(60.0D)));
-        poseStack.scale(0.45F, 0.45F, 0.45F);
-        // Move the bottom/grip end of a centered generated item into the gripper.
-        poseStack.translate(0.0F, 0.5F, 0.0F);
+        if (state.rightHandItemStack.has(DataComponents.TOOL)) {
+            // Tools are rendered with Minecraft's handheld third-person transform
+            // and use the dedicated right_tool bone when the packed model provides it.
+            getParentModel().translateToRightTool(poseStack);
+        } else {
+            // Non-tool objects keep the simpler item grip and right_item socket.
+            getParentModel().translateToRightItem(poseStack);
+            poseStack.mulPose(new Matrix4f()
+                    .rotateZ((float) Math.toRadians(-90.0D))
+                    .rotateX((float) Math.toRadians(60.0D)));
+            poseStack.scale(0.45F, 0.45F, 0.45F);
+            poseStack.translate(0.0F, 0.5F, 0.0F);
+        }
 
         state.rightHandItemState.submit(
                 poseStack,

@@ -132,6 +132,9 @@ def main() -> None:
         print(f"Model data: {path} ({len(chunk)} base64 characters)")
 
     extract_texture(model, output)
+    if "right_tool" not in names:
+        print("Warning: model has no 'right_tool' attachment; tools will fall back to 'right_item'.")
+
     print(
         f"Packed {len(data['elements'])} cubes, {len(data['groups'])} groups, "
         f"{len(data['animations'])} clips, {sum(len(a['animators']) for a in data['animations'])} animator tracks."
