@@ -50,7 +50,7 @@ log(coords())
 
 ## Build
 
-The GitHub Actions workflow builds against Java 25 and Gradle 9.8, remaps the mod jar, and uploads it as the artifact **Programmable-Robot-Minecraft-26.4**.
+The GitHub Actions workflow builds against Java 25 and Gradle 9.8, packages the mod with its embedded Python runtime, and uploads it as the artifact **Programmable-Robot-Minecraft-26.4**.
 
 For a local build, install Java 25 and Gradle 9.8, then run:
 

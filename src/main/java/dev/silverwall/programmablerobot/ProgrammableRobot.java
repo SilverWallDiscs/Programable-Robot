@@ -7,7 +7,7 @@ import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModEntities;
 import dev.silverwall.programmablerobot.registry.ModItems;
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.CreativeModeTabs;
 import org.slf4j.Logger;
@@ -30,7 +30,7 @@ public final class ProgrammableRobot implements ModInitializer {
         RobotNetworking.register();
         RobotInteractions.register();
 
-        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS)
+        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS)
                 .register(entries -> {
                     entries.accept(ModItems.COMPUTER);
                     entries.accept(ModItems.ROBOT);

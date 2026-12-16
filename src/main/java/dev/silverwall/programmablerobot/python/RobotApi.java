@@ -191,6 +191,18 @@ public final class RobotApi {
     }
 
     @HostAccess.Export
+    public int drop() {
+        return onServer(() -> {
+            ItemStack hand = robot.getRobotHand();
+            if (hand.isEmpty()) return 0;
+            int count = hand.getCount();
+            spawnDrop(hand.copy());
+            robot.setRobotHand(ItemStack.EMPTY);
+            return count;
+        });
+    }
+
+    @HostAccess.Export
     public int drop(String itemName) {
         return drop(itemName, 64);
     }

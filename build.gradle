@@ -29,7 +29,7 @@ configurations {
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
     // GraalPy provides a real embedded Python runtime (not a command parser).
     shadow "org.graalvm.python:python-embedding:${project.graalpy_version}"
@@ -53,17 +53,20 @@ java {
     withSourcesJar()
 }
 
+// Keep Loom's regular development jar separate from the shaded distribution.
+tasks.named("jar") {
+    archiveClassifier = "dev"
+}
+
+// Minecraft 26.1+ is distributed unobfuscated. Loom's non-remapping plugin
+// uses a regular jar; Shadow adds GraalPy and combines the split client source set.
 shadowJar {
+    from sourceSets.client.output
     configurations = [project.configurations.shadow]
-    archiveClassifier = "dev-shadow"
+    archiveClassifier = ""
     mergeServiceFiles()
 }
 
-tasks.named("remapJar") {
-    dependsOn tasks.named("shadowJar")
-    inputFile.set(tasks.named("shadowJar").flatMap { it.archiveFile })
-}
-
 tasks.named("build") {
-    dependsOn tasks.named("remapJar")
+    dependsOn tasks.named("shadowJar")
 }
