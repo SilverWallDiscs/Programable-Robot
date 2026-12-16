@@ -1,5 +1,8 @@
 package dev.silverwall.programmablerobot.entity;
 
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
@@ -15,8 +18,11 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 
+import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class RobotEntity extends PathfinderMob {
     private String mainPy = """
@@ -26,6 +32,10 @@ public final class RobotEntity extends PathfinderMob {
     private boolean running;
     private String runtimeMessage = "IDLE";
     private final NonNullList<ItemStack> inventory = NonNullList.withSize(27, ItemStack.EMPTY);
+    private final Map<String, String> programFiles = new LinkedHashMap<>();
+    private static final Gson GSON = new Gson();
+    private static final Type PROGRAM_FILES_TYPE =
+            new TypeToken<LinkedHashMap<String, String>>() {}.getType();
     private BlockPos linkedComputerPos;
     
     public RobotEntity(EntityType<? extends PathfinderMob> type, Level level) {
@@ -33,6 +43,7 @@ public final class RobotEntity extends PathfinderMob {
         setNoAi(true);
         setNoGravity(true);
         setPersistenceRequired();
+        programFiles.put("robot/main.py", mainPy);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -88,6 +99,37 @@ public final class RobotEntity extends PathfinderMob {
 
     public void setMainPy(String source) {
         mainPy = source == null ? "" : source.substring(0, Math.min(source.length(), 32_768));
+        programFiles.put("robot/main.py", mainPy);
+    }
+
+    public synchronized void setProgramFiles(Map<String, String> source) {
+        programFiles.clear();
+        if (source != null) {
+            int total = 0;
+            for (Map.Entry<String, String> entry : source.entrySet()) {
+                String path = entry.getKey();
+                String value = entry.getValue();
+                if (path == null || value == null || value.length() > 32_768 ||
+                        path.length() > 128 || path.startsWith("/") || path.contains("..") ||
+                        !(path.endsWith(".py") || path.endsWith(".txt")) ||
+                        path.equals("info.txt") || path.equals("logs/latest.log") ||
+                        !path.matches("[A-Za-z0-9 _./-]+")) continue;
+                if (programFiles.size() >= 64 || total + value.length() > 262_144) break;
+                programFiles.put(path, value);
+                total += value.length();
+            }
+        }
+        programFiles.put("robot/main.py", mainPy);
+    }
+
+    public synchronized Map<String, String> getProgramFiles() {
+        return new LinkedHashMap<>(programFiles);
+    }
+
+    public synchronized String getProgramFile(String path) {
+        if (path == null || path.length() > 128 || path.startsWith("/") ||
+                path.contains("..") || !path.matches("[A-Za-z0-9 _./-]+")) return null;
+        return programFiles.get(path);
     }
 
     public String getRobotName() {
@@ -188,6 +230,7 @@ public final class RobotEntity extends PathfinderMob {
         super.addAdditionalSaveData(output);
         output.putString("main_py", mainPy);
         output.putString("robot_logs", logs);
+        output.putString("robot_program_files", GSON.toJson(programFiles));
         output.putBoolean("has_linked_computer", linkedComputerPos != null);
         if (linkedComputerPos != null) {
             output.putInt("computer_x", linkedComputerPos.getX());
@@ -203,6 +246,15 @@ public final class RobotEntity extends PathfinderMob {
         super.readAdditionalSaveData(input);
         mainPy = input.getStringOr("main_py", mainPy);
         logs = input.getStringOr("robot_logs", logs);
+        programFiles.clear();
+        String savedFiles = input.getStringOr("robot_program_files", "");
+        try {
+            if (!savedFiles.isBlank()) {
+                Map<String, String> restored = GSON.fromJson(savedFiles, PROGRAM_FILES_TYPE);
+                if (restored != null) setProgramFiles(restored);
+            }
+        } catch (RuntimeException ignored) { }
+        programFiles.put("robot/main.py", mainPy);
         if (input.getBooleanOr("has_linked_computer", false)) {
             linkedComputerPos = new BlockPos(
                     input.getIntOr("computer_x", 0),
@@ -222,6 +274,6 @@ public final class RobotEntity extends PathfinderMob {
     @Override
     public ItemStack getPickResult() {
         return dev.silverwall.programmablerobot.item.RobotItem.createStack(
-                mainPy, logs, getCustomName() == null ? null : getCustomName().getString());
+                mainPy, logs, getCustomName() == null ? null : getCustomName().getString(), getProgramFiles());
     }
 }

@@ -37,7 +37,7 @@ public final class RobotInteractions {
             RobotEntity robot = nearestRobot(serverLevel, pos, 12.0D);
             String status = robot == null ? "NO ROBOT CONNECTED" : robot.getRuntimeMessage();
             ServerPlayNetworking.send(serverPlayer,
-                    new ComputerOpenPayload(pos, "robot/main.py", computer.getMainPy(), status));
+                    new ComputerOpenPayload(pos, "robot/main.py", computer.getMainPy(), status, computer.getExplorerEntries()));
             return InteractionResult.SUCCESS;
         });
 
@@ -50,7 +50,8 @@ public final class RobotInteractions {
                 RobotPythonRuntime.stop(robot);
                 ItemStack robotItem = RobotItem.createStack(
                         robot.getMainPy(), robot.getLogs(),
-                        robot.getCustomName() == null ? null : robot.getCustomName().getString());
+                        robot.getCustomName() == null ? null : robot.getCustomName().getString(),
+                        robot.getProgramFiles());
                 if (!player.getInventory().add(robotItem)) {
                     ServerLevel serverLevel = (ServerLevel) player.level();
                     serverLevel.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(

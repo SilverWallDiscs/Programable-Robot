@@ -27,15 +27,20 @@ public final class RobotPythonRuntime {
     private static final ConcurrentHashMap<UUID, RunState> RUNS = new ConcurrentHashMap<>();
 
     private static final String PRELUDE = """
+            import json as _json
+            import sys as _sys
+            import importlib.abc as _abc
+            import importlib.util as _util
+
             move = robot.move
             look = robot.look
             break_block = robot.break_block
             mine = robot.break_block
             use = robot.use
-            surround = lambda: dict(robot.surround())
+            surround = lambda: _json.loads(robot.surroundJson())
             jump = robot.jump
-            inv = lambda: list(robot.inv())
-            coords = lambda: dict(robot.coords())
+            inv = lambda: _json.loads(robot.invJson())
+            coords = lambda: _json.loads(robot.coordsJson())
             drop = robot.drop
             equip = robot.equip
             transfer = robot.transfer
@@ -43,6 +48,26 @@ public final class RobotPythonRuntime {
             log = robot.log
             name = robot.name
             say = robot.say
+
+            class _RobotModuleLoader(_abc.Loader):
+                def __init__(self, source):
+                    self.source = source
+                def create_module(self, spec):
+                    return None
+                def exec_module(self, module):
+                    exec(compile(self.source, module.__spec__.origin, "exec"), module.__dict__)
+
+            class _RobotModuleFinder(_abc.MetaPathFinder):
+                def find_spec(self, fullname, path=None, target=None):
+                    relative = fullname.replace(".", "/")
+                    for candidate in ("modules/" + relative + ".py", relative + ".py"):
+                        source = robot.read_file(candidate)
+                        if source is not None:
+                            loader = _RobotModuleLoader(source)
+                            return _util.spec_from_loader(fullname, loader, origin=candidate)
+                    return None
+
+            _sys.meta_path.insert(0, _RobotModuleFinder())
             """;
 
     private RobotPythonRuntime() {}
@@ -66,6 +91,7 @@ public final class RobotPythonRuntime {
                         .allowIO(false)
                         .allowNativeAccess(false)
                         .allowCreateThread(false)
+                        .option("engine.WarnInterpreterOnly", "false")
                         .out(new RobotConsoleOutput(robot, serverLevel, false))
                         .err(new RobotConsoleOutput(robot, serverLevel, true))
                         .build();
@@ -167,10 +193,11 @@ public final class RobotPythonRuntime {
             robot.appendLog("[" + type + "] " + line);
             ComputerBlockEntity computer = linkedComputer(robot, level);
             if (computer != null) computer.appendLog("[" + type + "] " + line);
-            String speaker = robot.getRobotName();
-            String prefix = stderr ? "[Robot " + speaker + " ERROR] " : "[Robot " + speaker + "] ";
-            level.getServer().getPlayerList().broadcastSystemMessage(
-                    Component.literal(prefix + line), false);
+            if (!stderr) {
+                String prefix = "[Robot " + robot.getRobotName() + "] ";
+                level.getServer().getPlayerList().broadcastSystemMessage(
+                        Component.literal(prefix + line), false);
+            }
         });
     }
 

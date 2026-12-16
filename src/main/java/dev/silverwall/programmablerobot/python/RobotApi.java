@@ -1,5 +1,7 @@
 package dev.silverwall.programmablerobot.python;
 
+import com.google.gson.Gson;
+
 import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import net.fabricmc.fabric.api.entity.FakePlayer;
@@ -176,6 +178,30 @@ public final class RobotApi {
     @HostAccess.Export
     public List<String> inv() {
         return onServer(robot::inventorySummary);
+    }
+
+    // JSON bridges are intentional: GraalPy receives native dict/list values
+    // after json.loads instead of opaque Java ForeignObject instances.
+    @HostAccess.Export
+    public String coordsJson() {
+        return new Gson().toJson(coords());
+    }
+
+    @HostAccess.Export
+    public String invJson() {
+        return new Gson().toJson(inv());
+    }
+
+    @HostAccess.Export
+    public String surroundJson() {
+        return new Gson().toJson(surround());
+    }
+
+    @HostAccess.Export
+    public String read_file(String path) {
+        if (path == null || path.length() > 128 || path.startsWith("/") ||
+                path.contains("..") || path.contains("\\\\")) return null;
+        return robot.getProgramFile(path);
     }
 
     @HostAccess.Export
