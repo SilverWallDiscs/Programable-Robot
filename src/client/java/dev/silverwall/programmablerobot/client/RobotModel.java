@@ -1,5 +1,9 @@
 package dev.silverwall.programmablerobot.client;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -9,262 +13,316 @@ import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.util.Mth;
 
-/**
- * Runtime model converted from the industrial_service_robot.bbmodel supplied
- * with the project. Blockbench Y-up coordinates are converted to Minecraft Y-down
- * coordinates while retaining all named pivots and nested groups.
- */
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.GZIPInputStream;
+
+/** Runtime loader and animation player for the supplied Blockbench robot model. */
 public final class RobotModel extends EntityModel<RobotRenderState> {
-    private static final float BODY_Y = 11.0F;
-    private static final float HEAD_Y = 2.0F;
-    private final ModelPart body;
-    private final ModelPart head;
-    private final ModelPart leftArm;
-    private final ModelPart rightArm;
-    private final ModelPart leftLeg;
-    private final ModelPart rightLeg;
-    private final ModelPart leftElbow;
-    private final ModelPart rightElbow;
-    private final ModelPart leftKnee;
-    private final ModelPart rightKnee;
-    private final ModelPart leftFoot;
-    private final ModelPart rightFoot;
-    private final ModelPart leftAntenna;
-    private final ModelPart rightAntenna;
+    private static final float MODEL_BASE_Y = 14.5F;
+    private static final float PIXEL_TO_MODEL = 1.0F;
+    private static final JsonObject SOURCE = loadSource();
+    private static final Map<String, JsonObject> GROUPS = index(SOURCE.getAsJsonArray("groups"));
+    private static final Map<String, JsonObject> ELEMENTS = index(SOURCE.getAsJsonArray("elements"));
+    private static final Map<String, List<String>> GROUP_PATHS = buildGroupPaths();
+    private static final Map<String, AnimationClip> CLIPS = loadClips();
+
+    private record Vector(float x, float y, float z) {
+        static Vector from(JsonArray array) {
+            return new Vector(array.get(0).getAsFloat(), array.get(1).getAsFloat(), array.get(2).getAsFloat());
+        }
+    }
+
+    private record Transform(float x, float y, float z, float xRot, float yRot, float zRot) {}
+    private record Keyframe(float time, String interpolation, Vector value) {}
+
+    private static final class AnimatorTrack {
+        private final List<Keyframe> rotations = new ArrayList<>();
+        private final List<Keyframe> positions = new ArrayList<>();
+    }
+
+    private static final class AnimationClip {
+        private final float length;
+        private final boolean looping;
+        private final Map<String, AnimatorTrack> tracks;
+
+        private AnimationClip(float length, boolean looping, Map<String, AnimatorTrack> tracks) {
+            this.length = length;
+            this.looping = looping;
+            this.tracks = tracks;
+        }
+    }
+
+    private final Map<String, ModelPart> bones = new HashMap<>();
+    private final Map<String, Transform> baseTransforms = new HashMap<>();
 
     public RobotModel(ModelPart root) {
         super(root);
-        body = root.getChild("body");
-        head = root.getChild("head");
-        leftArm = root.getChild("left_arm");
-        rightArm = root.getChild("right_arm");
-        leftLeg = root.getChild("left_leg");
-        rightLeg = root.getChild("right_leg");
-        leftElbow = leftArm.getChild("left_elbow");
-        rightElbow = rightArm.getChild("right_elbow");
-        leftKnee = leftLeg.getChild("left_knee");
-        rightKnee = rightLeg.getChild("right_knee");
-        leftFoot = leftKnee.getChild("left_foot");
-        rightFoot = rightKnee.getChild("right_foot");
-        leftAntenna = head.getChild("left_antenna");
-        rightAntenna = head.getChild("right_antenna");
+        for (Map.Entry<String, List<String>> entry : GROUP_PATHS.entrySet()) {
+            ModelPart part = root;
+            for (String name : entry.getValue()) {
+                part = part.getChild(name);
+            }
+            bones.put(entry.getKey(), part);
+            baseTransforms.put(entry.getKey(), new Transform(
+                    part.x, part.y, part.z, part.xRot, part.yRot, part.zRot));
+        }
     }
 
     public static LayerDefinition createBodyLayer() {
         MeshDefinition mesh = new MeshDefinition();
         PartDefinition root = mesh.getRoot();
+        int[] cubeIndex = {0};
+        for (JsonElement node : SOURCE.getAsJsonArray("outliner")) {
+            addGroup(root, node.getAsJsonObject(), null, cubeIndex);
+        }
+        JsonObject resolution = SOURCE.getAsJsonObject("resolution");
+        return LayerDefinition.create(mesh,
+                resolution.get("width").getAsInt(), resolution.get("height").getAsInt());
+    }
 
-        PartDefinition body = root.addOrReplaceChild("body",
-                CubeListBuilder.create()
-                .texOffs(16, 27)
-                .addBox(-4.0F, -2.0F, -2.0F, 8.0F, 2.0F, 4.0F)
-                .texOffs(16, 33)
-                .addBox(-3.0F, -3.0F, -2.0F, 6.0F, 1.0F, 4.0F)
-                .texOffs(0, 0)
-                .addBox(-5.0F, -9.0F, -3.0F, 10.0F, 6.0F, 6.0F)
-                .texOffs(0, 42)
-                .addBox(-4.0F, -9.0F, -4.0F, 8.0F, 2.0F, 1.0F)
-                .texOffs(16, 38)
-                .addBox(-3.0F, -7.0F, -4.0F, 6.0F, 3.0F, 1.0F)
-                .texOffs(0, 39)
-                .addBox(-2.0F, -2.0F, -3.0F, 4.0F, 2.0F, 1.0F)
-                .texOffs(40, 27)
-                .addBox(-3.0F, -8.0F, 3.0F, 6.0F, 4.0F, 2.0F)
-                .texOffs(36, 33)
-                .addBox(-2.0F, -10.0F, -2.0F, 4.0F, 1.0F, 4.0F),
-                PartPose.offset(0.0F, 11.0F, 0.0F));
-        PartDefinition head = root.addOrReplaceChild("head",
-                CubeListBuilder.create()
-                .texOffs(32, 0)
-                .addBox(-4.0F, -6.0F, -3.0F, 8.0F, 5.0F, 6.0F)
-                .texOffs(30, 38)
-                .addBox(-3.0F, -5.0F, -4.0F, 6.0F, 3.0F, 1.0F)
-                .texOffs(0, 34)
-                .addBox(-2.0F, -7.0F, -2.0F, 4.0F, 1.0F, 4.0F)
-                .texOffs(58, 19)
-                .addBox(4.0F, -5.0F, -1.0F, 1.0F, 3.0F, 2.0F)
-                .texOffs(58, 19)
-                .addBox(-5.0F, -5.0F, -1.0F, 1.0F, 3.0F, 2.0F),
-                PartPose.offset(0.0F, 2.0F, 0.0F));
-        head.addOrReplaceChild("left_antenna",
-                CubeListBuilder.create()
-                .texOffs(60, 0)
-                .addBox(-0.5F, -2.0F, -0.5F, 1.0F, 2.0F, 1.0F),
-                PartPose.offset(-4.5F, -5.0F, 0.5F));
-        head.addOrReplaceChild("right_antenna",
-                CubeListBuilder.create()
-                .texOffs(60, 0)
-                .addBox(-0.5F, -2.0F, -0.5F, 1.0F, 2.0F, 1.0F),
-                PartPose.offset(4.5F, -5.0F, 0.5F));
+    private static void addGroup(PartDefinition parent, JsonObject node, Vector parentOrigin, int[] cubeIndex) {
+        String uuid = node.get("uuid").getAsString();
+        JsonObject group = GROUPS.get(uuid);
+        if (group == null) return;
 
-        PartDefinition leftArm = root.addOrReplaceChild("left_arm",
-                CubeListBuilder.create()
-                .texOffs(52, 11)
-                .addBox(-1.0F, -2.0F, -2.0F, 2.0F, 4.0F, 4.0F)
-                .texOffs(0, 20)
-                .addBox(-3.0F, -3.0F, -3.0F, 4.0F, 1.0F, 6.0F)
-                .texOffs(32, 19)
-                .addBox(-4.0F, -2.0F, -2.0F, 3.0F, 4.0F, 4.0F),
-                PartPose.offset(-6.0F, 5.0F, 0.0F));
-        PartDefinition leftElbow = leftArm.addOrReplaceChild("left_elbow",
-                CubeListBuilder.create()
-                .texOffs(20, 20)
-                .addBox(-1.0F, -1.0F, -2.0F, 2.0F, 2.0F, 4.0F)
-                .texOffs(0, 12)
-                .addBox(-5.0F, -2.0F, -2.0F, 4.0F, 4.0F, 4.0F),
-                PartPose.offset(-5.0F, 0.0F, 0.0F));
-        PartDefinition leftWrist = leftElbow.addOrReplaceChild("left_wrist",
-                CubeListBuilder.create()
-                .texOffs(44, 38)
-                .addBox(-1.0F, -1.0F, -1.0F, 1.0F, 2.0F, 2.0F),
-                PartPose.offset(-5.0F, 0.0F, 0.0F));
-        PartDefinition leftHand = leftWrist.addOrReplaceChild("left_hand",
-                CubeListBuilder.create()
-                .texOffs(46, 19)
-                .addBox(-2.0F, -2.0F, -2.0F, 2.0F, 4.0F, 4.0F)
-                .texOffs(52, 33)
-                .addBox(-4.0F, -2.0F, -2.0F, 2.0F, 1.0F, 4.0F)
-                .texOffs(52, 33)
-                .addBox(-4.0F, 1.0F, -2.0F, 2.0F, 1.0F, 4.0F)
-                .texOffs(50, 38)
-                .addBox(-3.0F, -1.0F, -1.0F, 1.0F, 2.0F, 2.0F),
-                PartPose.offset(-1.0F, 0.0F, 0.0F));
-        leftHand.addOrReplaceChild("left_item",
-                CubeListBuilder.create(),
-                PartPose.offset(-3.0F, 0.0F, 0.0F));
+        String name = group.get("name").getAsString();
+        Vector origin = Vector.from(group.getAsJsonArray("origin"));
+        Vector rotation = group.has("rotation")
+                ? Vector.from(group.getAsJsonArray("rotation")) : new Vector(0, 0, 0);
 
-        PartDefinition rightArm = root.addOrReplaceChild("right_arm",
-                CubeListBuilder.create()
-                .texOffs(52, 11)
-                .addBox(-1.0F, -2.0F, -2.0F, 2.0F, 4.0F, 4.0F)
-                .texOffs(0, 20)
-                .addBox(-1.0F, -3.0F, -3.0F, 4.0F, 1.0F, 6.0F)
-                .texOffs(32, 19)
-                .addBox(1.0F, -2.0F, -2.0F, 3.0F, 4.0F, 4.0F),
-                PartPose.offset(6.0F, 5.0F, 0.0F));
-        PartDefinition rightElbow = rightArm.addOrReplaceChild("right_elbow",
-                CubeListBuilder.create()
-                .texOffs(20, 20)
-                .addBox(-1.0F, -1.0F, -2.0F, 2.0F, 2.0F, 4.0F)
-                .texOffs(0, 12)
-                .addBox(1.0F, -2.0F, -2.0F, 4.0F, 4.0F, 4.0F),
-                PartPose.offset(5.0F, 0.0F, 0.0F));
-        PartDefinition rightWrist = rightElbow.addOrReplaceChild("right_wrist",
-                CubeListBuilder.create()
-                .texOffs(44, 38)
-                .addBox(0.0F, -1.0F, -1.0F, 1.0F, 2.0F, 2.0F),
-                PartPose.offset(5.0F, 0.0F, 0.0F));
-        PartDefinition rightHand = rightWrist.addOrReplaceChild("right_hand",
-                CubeListBuilder.create()
-                .texOffs(46, 19)
-                .addBox(0.0F, -2.0F, -2.0F, 2.0F, 4.0F, 4.0F)
-                .texOffs(52, 33)
-                .addBox(2.0F, -2.0F, -2.0F, 2.0F, 1.0F, 4.0F)
-                .texOffs(52, 33)
-                .addBox(2.0F, 1.0F, -2.0F, 2.0F, 1.0F, 4.0F)
-                .texOffs(50, 38)
-                .addBox(2.0F, -1.0F, -1.0F, 1.0F, 2.0F, 2.0F),
-                PartPose.offset(1.0F, 0.0F, 0.0F));
-        rightHand.addOrReplaceChild("right_item",
-                CubeListBuilder.create(),
-                PartPose.offset(3.0F, 0.0F, 0.0F));
+        float x = parentOrigin == null ? origin.x() : origin.x() - parentOrigin.x();
+        float y = parentOrigin == null ? MODEL_BASE_Y - origin.y() : parentOrigin.y() - origin.y();
+        float z = parentOrigin == null ? origin.z() : origin.z() - parentOrigin.z();
+        PartPose pose = PartPose.offsetAndRotation(
+                x, y, z,
+                (float) Math.toRadians(-rotation.x()),
+                (float) Math.toRadians(rotation.y()),
+                (float) Math.toRadians(-rotation.z()));
+        PartDefinition part = parent.addOrReplaceChild(name, CubeListBuilder.create(), pose);
 
-        PartDefinition leftLeg = root.addOrReplaceChild("left_leg",
-                CubeListBuilder.create()
-                .texOffs(56, 38)
-                .addBox(-1.0F, 0.0F, -1.0F, 2.0F, 1.0F, 2.0F)
-                .texOffs(0, 27)
-                .addBox(-2.0F, 1.0F, -2.0F, 4.0F, 3.0F, 4.0F),
-                PartPose.offset(-3.0F, 11.0F, 0.0F));
-        PartDefinition leftKnee = leftLeg.addOrReplaceChild("left_knee",
-                CubeListBuilder.create()
-                .texOffs(56, 27)
-                .addBox(-1.0F, -1.0F, -1.0F, 2.0F, 2.0F, 2.0F)
-                .texOffs(58, 24)
-                .addBox(-1.0F, -1.0F, -2.0F, 2.0F, 2.0F, 1.0F)
-                .texOffs(16, 12)
-                .addBox(-2.0F, 1.0F, -2.0F, 4.0F, 4.0F, 4.0F),
-                PartPose.offset(0.0F, 5.0F, 0.0F));
-        leftKnee.addOrReplaceChild("left_foot",
-                CubeListBuilder.create()
-                .texOffs(56, 41)
-                .addBox(-1.0F, -0.5F, -1.0F, 2.0F, 1.0F, 2.0F)
-                .texOffs(32, 11)
-                .addBox(-2.0F, 0.5F, -4.0F, 4.0F, 2.0F, 6.0F)
-                .texOffs(18, 42)
-                .addBox(-2.0F, 1.5F, -5.0F, 4.0F, 1.0F, 1.0F),
-                PartPose.offset(0.0F, 5.5F, 0.0F));
+        JsonArray children = node.getAsJsonArray("children");
+        if (children == null) return;
+        for (JsonElement child : children) {
+            if (child.isJsonObject()) {
+                addGroup(part, child.getAsJsonObject(), origin, cubeIndex);
+            } else if (child.isJsonPrimitive()) {
+                JsonObject element = ELEMENTS.get(child.getAsString());
+                if (element != null && (!element.has("export") || element.get("export").getAsBoolean())) {
+                    addCube(part, element, origin, cubeIndex[0]++);
+                }
+            }
+        }
+    }
 
-        PartDefinition rightLeg = root.addOrReplaceChild("right_leg",
-                CubeListBuilder.create()
-                .texOffs(56, 38)
-                .addBox(-1.0F, 0.0F, -1.0F, 2.0F, 1.0F, 2.0F)
-                .texOffs(0, 27)
-                .addBox(-2.0F, 1.0F, -2.0F, 4.0F, 3.0F, 4.0F),
-                PartPose.offset(3.0F, 11.0F, 0.0F));
-        PartDefinition rightKnee = rightLeg.addOrReplaceChild("right_knee",
-                CubeListBuilder.create()
-                .texOffs(56, 27)
-                .addBox(-1.0F, -1.0F, -1.0F, 2.0F, 2.0F, 2.0F)
-                .texOffs(58, 24)
-                .addBox(-1.0F, -1.0F, -2.0F, 2.0F, 2.0F, 1.0F)
-                .texOffs(16, 12)
-                .addBox(-2.0F, 1.0F, -2.0F, 4.0F, 4.0F, 4.0F),
-                PartPose.offset(0.0F, 5.0F, 0.0F));
-        rightKnee.addOrReplaceChild("right_foot",
-                CubeListBuilder.create()
-                .texOffs(56, 41)
-                .addBox(-1.0F, -0.5F, -1.0F, 2.0F, 1.0F, 2.0F)
-                .texOffs(32, 11)
-                .addBox(-2.0F, 0.5F, -4.0F, 4.0F, 2.0F, 6.0F)
-                .texOffs(18, 42)
-                .addBox(-2.0F, 1.5F, -5.0F, 4.0F, 1.0F, 1.0F),
-                PartPose.offset(0.0F, 5.5F, 0.0F));
+    private static void addCube(PartDefinition parent, JsonObject element, Vector groupOrigin, int index) {
+        if (!"cube".equals(element.has("type") ? element.get("type").getAsString() : "cube")) return;
+        Vector from = Vector.from(element.getAsJsonArray("from"));
+        Vector to = Vector.from(element.getAsJsonArray("to"));
+        JsonObject faces = element.getAsJsonObject("faces");
+        JsonArray uv;
+        if (element.has("uv_offset")) {
+            uv = element.getAsJsonArray("uv_offset");
+        } else {
+            uv = faces.getAsJsonObject("north").getAsJsonArray("uv");
+        }
+        int u = Math.round(uv.get(0).getAsFloat());
+        int v = Math.round(uv.get(1).getAsFloat());
 
-        return LayerDefinition.create(mesh, 64, 64);
+        float x = (from.x() - groupOrigin.x()) * PIXEL_TO_MODEL;
+        float y = (groupOrigin.y() - to.y()) * PIXEL_TO_MODEL;
+        float z = (from.z() - groupOrigin.z()) * PIXEL_TO_MODEL;
+        float dx = (to.x() - from.x()) * PIXEL_TO_MODEL;
+        float dy = (to.y() - from.y()) * PIXEL_TO_MODEL;
+        float dz = (to.z() - from.z()) * PIXEL_TO_MODEL;
+        if (dx <= 0 || dy <= 0 || dz <= 0) return;
+
+        String name = "cube_" + index;
+        parent.addOrReplaceChild(name,
+                CubeListBuilder.create().texOffs(u, v).addBox(x, y, z, dx, dy, dz),
+                PartPose.offset(0.0F, 0.0F, 0.0F));
     }
 
     @Override
     public void setupAnim(RobotRenderState state) {
-        float age = state.ageInTicks;
-        float swing = state.walkAnimationPos * 0.6662F;
-        float amount = Math.max(0.0F, Math.min(1.0F, state.walkAnimationSpeed));
-        float legSwing = Mth.cos(swing) * 0.72F * amount;
-
-        body.y = BODY_Y + Mth.abs(Mth.sin(age * 0.08F)) * 0.045F +
-                Mth.abs(Mth.sin(swing * 2.0F)) * 0.10F * amount;
-        body.zRot = Mth.sin(swing) * 0.025F * amount;
-        head.y = HEAD_Y + Mth.sin(age * 0.08F) * 0.025F;
-        head.yRot = Mth.sin(age * 0.025F) * 0.045F;
-        leftAntenna.zRot = Mth.sin(age * 0.11F) * 0.035F;
-        rightAntenna.zRot = -Mth.sin(age * 0.11F) * 0.035F;
-
-        leftLeg.xRot = legSwing;
-        rightLeg.xRot = -legSwing;
-        leftKnee.xRot = Math.max(0.0F, -Mth.sin(swing)) * 0.22F * amount;
-        rightKnee.xRot = Math.max(0.0F, Mth.sin(swing)) * 0.22F * amount;
-        leftFoot.xRot = -leftKnee.xRot * 0.45F;
-        rightFoot.xRot = -rightKnee.xRot * 0.45F;
-        leftArm.xRot = -Mth.cos(swing) * 0.48F * amount;
-        rightArm.xRot = Mth.cos(swing) * 0.48F * amount;
-        leftElbow.xRot = Math.max(0.0F, Mth.sin(swing)) * 0.12F * amount;
-        rightElbow.xRot = Math.max(0.0F, -Mth.sin(swing)) * 0.12F * amount;
-
-        if (state.airborne) {
-            leftArm.xRot = -0.48F;
-            rightArm.xRot = -0.48F;
-            leftElbow.xRot = -0.16F;
-            rightElbow.xRot = -0.16F;
-            leftLeg.xRot = 0.26F;
-            rightLeg.xRot = 0.26F;
+        for (Map.Entry<String, Transform> entry : baseTransforms.entrySet()) {
+            ModelPart part = bones.get(entry.getKey());
+            Transform base = entry.getValue();
+            part.x = base.x();
+            part.y = base.y();
+            part.z = base.z();
+            part.xRot = base.xRot();
+            part.yRot = base.yRot();
+            part.zRot = base.zRot();
         }
 
-        if (state.mining) {
-            rightArm.xRot = -1.30F + Mth.sin(age * 0.95F) * 0.32F;
-            rightElbow.xRot = -0.28F + Mth.sin(age * 0.95F) * 0.12F;
-            leftArm.xRot = -0.18F;
-            leftElbow.xRot = 0.05F;
-            body.zRot = 0.0F;
+        AnimationClip clip = CLIPS.get(state.animationName);
+        if (clip == null) return;
+        float time = clip.looping
+                ? positiveModulo(state.animationTime, clip.length)
+                : Math.max(0.0F, Math.min(clip.length, state.animationTime));
+
+        for (Map.Entry<String, AnimatorTrack> entry : clip.tracks.entrySet()) {
+            ModelPart part = bones.get(entry.getKey());
+            Transform base = baseTransforms.get(entry.getKey());
+            if (part == null || base == null) continue;
+            AnimatorTrack track = entry.getValue();
+
+            if (!track.rotations.isEmpty()) {
+                Vector value = sample(track.rotations, time);
+                part.xRot = base.xRot() - (float) Math.toRadians(value.x());
+                part.yRot = base.yRot() + (float) Math.toRadians(value.y());
+                part.zRot = base.zRot() - (float) Math.toRadians(value.z());
+            }
+            if (!track.positions.isEmpty()) {
+                Vector value = sample(track.positions, time);
+                part.x = base.x() + value.x();
+                part.y = base.y() - value.y();
+                part.z = base.z() + value.z();
+            }
         }
+    }
+
+    private static Vector sample(List<Keyframe> frames, float time) {
+        if (frames.size() == 1 || time <= frames.get(0).time()) return frames.get(0).value();
+        int last = frames.size() - 1;
+        if (time >= frames.get(last).time()) return frames.get(last).value();
+
+        int nextIndex = 1;
+        while (nextIndex < frames.size() && time > frames.get(nextIndex).time()) nextIndex++;
+        Keyframe a = frames.get(nextIndex - 1);
+        Keyframe b = frames.get(nextIndex);
+        float span = b.time() - a.time();
+        float t = span <= 0.0F ? 0.0F : (time - a.time()) / span;
+        if (!"catmullrom".equalsIgnoreCase(a.interpolation())) {
+            return lerp(a.value(), b.value(), t);
+        }
+
+        Vector p0 = frames.get(Math.max(0, nextIndex - 2)).value();
+        Vector p1 = a.value();
+        Vector p2 = b.value();
+        Vector p3 = frames.get(Math.min(last, nextIndex + 1)).value();
+        return new Vector(
+                catmull(p0.x(), p1.x(), p2.x(), p3.x(), t),
+                catmull(p0.y(), p1.y(), p2.y(), p3.y(), t),
+                catmull(p0.z(), p1.z(), p2.z(), p3.z(), t));
+    }
+
+    private static Vector lerp(Vector a, Vector b, float t) {
+        return new Vector(Mth.lerp(t, a.x(), b.x()), Mth.lerp(t, a.y(), b.y()), Mth.lerp(t, a.z(), b.z()));
+    }
+
+    private static float catmull(float p0, float p1, float p2, float p3, float t) {
+        float t2 = t * t;
+        float t3 = t2 * t;
+        return 0.5F * ((2.0F * p1) + (-p0 + p2) * t +
+                (2.0F * p0 - 5.0F * p1 + 4.0F * p2 - p3) * t2 +
+                (-p0 + 3.0F * p1 - 3.0F * p2 + p3) * t3);
+    }
+
+    private static float positiveModulo(float value, float length) {
+        if (length <= 0.0F) return 0.0F;
+        float result = value % length;
+        return result < 0.0F ? result + length : result;
+    }
+
+    private static JsonObject loadSource() {
+        String base = "/assets/programmable_robot/robot_model_data_";
+        StringBuilder encoded = new StringBuilder(25_000);
+        try {
+            for (int index = 0; index < 4; index++) {
+                String resource = base + index + ".b64";
+                try (InputStream stream = RobotModel.class.getResourceAsStream(resource)) {
+                    if (stream == null) throw new IllegalStateException("Missing Blockbench model data: " + resource);
+                    encoded.append(new String(stream.readAllBytes(), StandardCharsets.US_ASCII).trim());
+                }
+            }
+            byte[] compressed = Base64.getDecoder().decode(encoded.toString());
+            try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(compressed));
+                 InputStreamReader reader = new InputStreamReader(gzip, StandardCharsets.UTF_8)) {
+                return JsonParser.parseReader(reader).getAsJsonObject();
+            }
+        } catch (IOException exception) {
+            throw new ExceptionInInitializerError(exception);
+        }
+    }
+
+    private static Map<String, JsonObject> index(JsonArray items) {
+        Map<String, JsonObject> result = new LinkedHashMap<>();
+        for (JsonElement item : items) {
+            JsonObject object = item.getAsJsonObject();
+            result.put(object.get("uuid").getAsString(), object);
+        }
+        return result;
+    }
+
+    private static Map<String, List<String>> buildGroupPaths() {
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        collectGroupPaths(SOURCE.getAsJsonArray("outliner"), List.of(), result);
+        return result;
+    }
+
+    private static void collectGroupPaths(JsonArray nodes, List<String> parentPath,
+                                          Map<String, List<String>> result) {
+        for (JsonElement nodeElement : nodes) {
+            if (!nodeElement.isJsonObject()) continue;
+            JsonObject node = nodeElement.getAsJsonObject();
+            String uuid = node.get("uuid").getAsString();
+            JsonObject group = GROUPS.get(uuid);
+            if (group == null) continue;
+            List<String> path = new ArrayList<>(parentPath);
+            path.add(group.get("name").getAsString());
+            result.put(uuid, List.copyOf(path));
+            JsonArray children = node.getAsJsonArray("children");
+            if (children != null) collectGroupPaths(children, path, result);
+        }
+    }
+
+    private static Map<String, AnimationClip> loadClips() {
+        Map<String, AnimationClip> result = new LinkedHashMap<>();
+        for (JsonElement clipElement : SOURCE.getAsJsonArray("animations")) {
+            JsonObject clipObject = clipElement.getAsJsonObject();
+            String name = clipObject.get("name").getAsString();
+            float length = clipObject.get("length").getAsFloat();
+            boolean looping = "loop".equalsIgnoreCase(clipObject.get("loop").getAsString());
+            Map<String, AnimatorTrack> tracks = new LinkedHashMap<>();
+            JsonObject animators = clipObject.getAsJsonObject("animators");
+            for (Map.Entry<String, JsonElement> animatorEntry : animators.entrySet()) {
+                JsonObject animator = animatorEntry.getValue().getAsJsonObject();
+                AnimatorTrack track = new AnimatorTrack();
+                for (JsonElement keyElement : animator.getAsJsonArray("keyframes")) {
+                    JsonObject key = keyElement.getAsJsonObject();
+                    JsonArray points = key.getAsJsonArray("data_points");
+                    if (points == null || points.isEmpty()) continue;
+                    JsonObject point = points.get(0).getAsJsonObject();
+                    Vector value = new Vector(parseFloat(point, "x"), parseFloat(point, "y"), parseFloat(point, "z"));
+                    Keyframe frame = new Keyframe(key.get("time").getAsFloat(),
+                            key.has("interpolation") ? key.get("interpolation").getAsString() : "linear", value);
+                    if ("rotation".equals(key.get("channel").getAsString())) track.rotations.add(frame);
+                    else if ("position".equals(key.get("channel").getAsString())) track.positions.add(frame);
+                }
+                track.rotations.sort(Comparator.comparingDouble(Keyframe::time));
+                track.positions.sort(Comparator.comparingDouble(Keyframe::time));
+                tracks.put(animatorEntry.getKey(), track);
+            }
+            result.put(name, new AnimationClip(length, looping, tracks));
+        }
+        return result;
+    }
+
+    private static float parseFloat(JsonObject object, String key) {
+        JsonElement value = object.get(key);
+        if (value == null || value.isJsonNull()) return 0.0F;
+        return Float.parseFloat(value.getAsString());
     }
 }
