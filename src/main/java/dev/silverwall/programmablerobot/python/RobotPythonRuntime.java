@@ -39,6 +39,8 @@ public final class RobotPythonRuntime {
             break_block = robot.break_block
             mine = robot.break_block
             use = robot.use
+            fix_position = robot.fix_position
+            place_block = robot.place_block
             surround = lambda: _json.loads(robot.surroundJson())
             jump = robot.jump
             inv = lambda: _json.loads(robot.invJson())

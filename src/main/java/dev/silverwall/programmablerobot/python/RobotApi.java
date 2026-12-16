@@ -14,6 +14,8 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -188,6 +190,42 @@ public final class RobotApi {
             robot.setRobotHand(fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy());
             return result.consumesAction() ? "Interaction successful" : "No interaction";
         });
+    }
+
+    /**
+     * Places the block item in the robot's hand against the block under its sight ray.
+     * Returns false when the hand is empty, the item is not a BlockItem, or placement fails.
+     */
+    @HostAccess.Export
+    public boolean place_block() {
+        return onServer(() -> {
+            ItemStack held = robot.getRobotHand();
+            if (held.isEmpty() || !(held.getItem() instanceof BlockItem)) return false;
+
+            BlockHitResult hit = traceLooking(6.0D);
+            if (hit == null) return false;
+
+            FakePlayer fakePlayer = FakePlayer.get(level);
+            fakePlayer.setPos(robot.getX(), robot.getY(), robot.getZ());
+            fakePlayer.setYRot(robot.getYRot());
+            fakePlayer.setXRot(robot.getXRot());
+            fakePlayer.setItemInHand(InteractionHand.MAIN_HAND, held.copy());
+
+            ItemStack inHand = fakePlayer.getItemInHand(InteractionHand.MAIN_HAND);
+            InteractionResult result = inHand.useOn(
+                    new UseOnContext(fakePlayer, InteractionHand.MAIN_HAND, hit)
+            );
+            robot.setRobotHand(fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy());
+            return result.consumesAction();
+        });
+    }
+
+    /**
+     * Attempts to center the robot on the block directly below its feet.
+     */
+    @HostAccess.Export
+    public boolean fix_position() {
+        return onServer(robot::fixPosition);
     }
 
     @HostAccess.Export

@@ -22,6 +22,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.AABB;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
@@ -298,6 +299,39 @@ public final class RobotEntity extends PathfinderMob {
         targetX = destination.x;
         targetZ = destination.z;
         return future;
+    }
+
+    /**
+     * Attempts to center the robot horizontally on the block directly below it.
+     * Movement respects the robot's collision box and never teleports through walls.
+     */
+    public boolean fixPosition() {
+        if (level().isClientSide() || isRemoved() || action != Action.NONE || !onGround()) {
+            return false;
+        }
+
+        BlockPos supportPos = BlockPos.containing(getX(), getY() - 1.0E-3D, getZ());
+        double targetX = supportPos.getX() + 0.5D;
+        double targetZ = supportPos.getZ() + 0.5D;
+        double dx = targetX - getX();
+        double dz = targetZ - getZ();
+
+        if (Math.abs(dx) < 1.0E-4D && Math.abs(dz) < 1.0E-4D) {
+            return true;
+        }
+
+        AABB destination = getBoundingBox().move(dx, 0.0D, dz);
+        if (!level().noCollision(this, destination)) {
+            return false;
+        }
+
+        move(MoverType.SELF, new Vec3(dx, 0.0D, dz));
+        setDeltaMovement(Vec3.ZERO);
+        walkAnimationGraceTicks = 0;
+        getEntityData().set(DATA_WALKING, false);
+
+        return Math.abs(getX() - targetX) <= 0.025D &&
+                Math.abs(getZ() - targetZ) <= 0.025D;
     }
 
     public CompletableFuture<Boolean> beginJump(Direction direction) {

@@ -24,9 +24,13 @@ public final class RobotHeldItemLayer extends RenderLayer<RobotRenderState, Robo
         poseStack.pushPose();
 
         if (state.rightHandItemStack.has(DataComponents.TOOL)) {
-            // Tools are rendered with Minecraft's handheld third-person transform
-            // and use the dedicated right_tool bone when the packed model provides it.
+            // Use the model's dedicated tool socket (or right_item as compatibility
+            // fallback), then apply the exact vanilla third-person hand transform.
+            // ItemModelResolver is already set to THIRD_PERSON_RIGHT_HAND in the renderer.
             getParentModel().translateToRightTool(poseStack);
+            poseStack.mulPose(new Matrix4f().rotateX((float) Math.toRadians(-90.0D)));
+            poseStack.mulPose(new Matrix4f().rotateY((float) Math.toRadians(180.0D)));
+            poseStack.translate(1.0F / 16.0F, 0.125F, -0.625F);
         } else {
             // Non-tool objects keep the simpler item grip and right_item socket.
             getParentModel().translateToRightItem(poseStack);
