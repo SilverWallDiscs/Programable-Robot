@@ -4,6 +4,7 @@ import dev.silverwall.programmablerobot.network.ComputerActionPayload;
 import dev.silverwall.programmablerobot.client.ProgrammableRobotClient;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.EditBox;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.CharacterEvent;
@@ -14,6 +15,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -417,11 +419,38 @@ public final class ComputerScreen extends Screen {
             contextMenu = false;
             return true;
         }
+        if (event.key() == InputConstants.KEY_TAB && editor != null && !isReadOnly() &&
+                editor.isFocused() && !contextMenu) {
+            insertEditorIndent();
+            return true;
+        }
         if (event.isCopy() && "logs/latest.log".equals(currentFile)) {
             copyLog();
             return true;
         }
         return super.keyPressed(event);
+    }
+
+    private void insertEditorIndent() {
+        try {
+            Class<?> current = editor.getClass();
+            while (current != null) {
+                for (Field field : current.getDeclaredFields()) {
+                    if (!EditBox.class.isAssignableFrom(field.getType())) continue;
+                    field.setAccessible(true);
+                    EditBox inner = (EditBox) field.get(editor);
+                    if (inner != null) {
+                        inner.insertText("    ");
+                        status = "INDENTED";
+                        return;
+                    }
+                }
+                current = current.getSuperclass();
+            }
+            status = "TAB INSERTION FAILED";
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            status = "TAB INSERTION FAILED";
+        }
     }
 
     @Override
