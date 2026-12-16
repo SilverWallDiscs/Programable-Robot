@@ -40,6 +40,8 @@ public final class RobotEntity extends PathfinderMob {
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_ACTION_TICKS =
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_WALK_ANIMATION_TICKS =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.INT);
 
     private enum Action {
         NONE,
@@ -72,6 +74,10 @@ public final class RobotEntity extends PathfinderMob {
     private double jumpDistance;
     private int actionTicks;
     private boolean actionBlocked;
+    // Keep the walk clip alive briefly between adjacent Python move() calls so
+    // one-block steps form a continuous walk instead of restarting every call.
+    private int walkAnimationGraceTicks;
+    private static final int WALK_ANIMATION_GRACE_TICKS = 4;
     private BlockPos miningTarget;
     private float miningProgress;
     private float miningProgressPerTick;
@@ -99,6 +105,7 @@ public final class RobotEntity extends PathfinderMob {
         builder.define(DATA_WALKING, false);
         builder.define(DATA_JUMPING, false);
         builder.define(DATA_ACTION_TICKS, 0);
+        builder.define(DATA_WALK_ANIMATION_TICKS, 0);
     }
 
     @Override
@@ -115,6 +122,7 @@ public final class RobotEntity extends PathfinderMob {
             setDeltaMovement(Vec3.ZERO);
             if (action == Action.NONE) {
                 moveWithGravity(0.0D, 0.0D);
+                tickWalkAnimationGrace();
             } else {
                 tickAction();
             }
@@ -144,6 +152,7 @@ public final class RobotEntity extends PathfinderMob {
     private void tickAction() {
         actionTicks++;
         getEntityData().set(DATA_ACTION_TICKS, actionTicks);
+        if (action == Action.WALK) advanceWalkAnimation();
         switch (action) {
             case WALK -> tickWalk();
             case JUMP -> tickJump();
@@ -255,7 +264,18 @@ public final class RobotEntity extends PathfinderMob {
         actionTicks = 0;
         actionBlocked = false;
         getEntityData().set(DATA_ACTION_TICKS, 0);
-        getEntityData().set(DATA_WALKING, next == Action.WALK);
+        if (next == Action.WALK) {
+            // DATA_WALKING stays true during the short inter-step grace period.
+            // Only reset the clip when the robot really returned to idle.
+            if (!getEntityData().get(DATA_WALKING)) {
+                getEntityData().set(DATA_WALK_ANIMATION_TICKS, 0);
+            }
+            walkAnimationGraceTicks = 0;
+            getEntityData().set(DATA_WALKING, true);
+        } else {
+            walkAnimationGraceTicks = 0;
+            getEntityData().set(DATA_WALKING, false);
+        }
         getEntityData().set(DATA_JUMPING, next == Action.JUMP);
         getEntityData().set(DATA_MINING, next == Action.MINE);
         actionFuture = new CompletableFuture<>();
@@ -315,8 +335,17 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     private void finishAction(boolean success) {
+        boolean finishedWalking = action == Action.WALK;
         getEntityData().set(DATA_MINING, false);
-        getEntityData().set(DATA_WALKING, false);
+        // Do not cut the walk clip at the end of each move() call. Leave a tiny
+        // grace period for the Python worker to queue its next adjacent move.
+        if (finishedWalking) {
+            walkAnimationGraceTicks = WALK_ANIMATION_GRACE_TICKS;
+            getEntityData().set(DATA_WALKING, true);
+        } else {
+            walkAnimationGraceTicks = 0;
+            getEntityData().set(DATA_WALKING, false);
+        }
         getEntityData().set(DATA_JUMPING, false);
         getEntityData().set(DATA_ACTION_TICKS, 0);
 
@@ -353,6 +382,26 @@ public final class RobotEntity extends PathfinderMob {
 
     public int getActionAnimationTicks() {
         return getEntityData().get(DATA_ACTION_TICKS);
+    }
+
+    public int getWalkAnimationTicks() {
+        return getEntityData().get(DATA_WALK_ANIMATION_TICKS);
+    }
+
+    private void advanceWalkAnimation() {
+        getEntityData().set(DATA_WALK_ANIMATION_TICKS,
+                getEntityData().get(DATA_WALK_ANIMATION_TICKS) + 1);
+    }
+
+    private void tickWalkAnimationGrace() {
+        if (!getEntityData().get(DATA_WALKING)) return;
+        if (walkAnimationGraceTicks > 0) {
+            advanceWalkAnimation();
+            walkAnimationGraceTicks--;
+        }
+        if (walkAnimationGraceTicks <= 0) {
+            getEntityData().set(DATA_WALKING, false);
+        }
     }
 
     private void pickupNearbyItems() {
