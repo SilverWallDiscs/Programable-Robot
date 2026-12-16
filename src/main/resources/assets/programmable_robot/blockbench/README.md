@@ -1,14 +1,17 @@
 # Blockbench workflow
 
-The current robot is rendered by the vanilla placeholder model in Java:
-`src/client/java/dev/silverwall/programmablerobot/client/RobotModel.java`.
+The runtime robot model is converted from the supplied industrial_service_robot.bbmodel into
+src/client/java/dev/silverwall/programmablerobot/client/RobotModel.java. The matching
+64x64 texture is installed at assets/programmable_robot/textures/entity/robot.png.
 
-When the final Blockbench model is ready:
+The conversion retains the six required top-level parts (body, head,
+left_arm, right_arm, left_leg, and right_leg) and the nested pivots for
+antennas, elbows, wrists, hands, knees, and feet.
 
-1. Keep the entity id `programmable_robot:robot` stable so existing worlds and commands keep working.
-2. Export the model as a Java Entity Model and replace the placeholder geometry in `RobotModel.java`.
-3. Keep the model layer id in `ProgrammableRobotClient` stable, or update the renderer registration together with it.
-4. Put the final texture in `assets/programmable_robot/textures/entity/robot.png` and update `RobotRenderer`.
-5. Put animation source/export files in `assets/programmable_robot/animations/`. The first release deliberately has no GeckoLib dependency; animation playback can be added later without changing the robot's Python API or NBT layout.
+When editing the model in Blockbench, keep those six group names unchanged.
+Group origins define the animation pivots. The model currently uses box UVs and
+has no authored Blockbench animation tracks; walking, jumping, mining, and idle
+motion are driven by RobotModel.setupAnim.
 
-Do not put a raw `.bbmodel` file in the runtime texture/model path and expect Minecraft to load it automatically. Keep the editable Blockbench project here for source control, then export the runtime model/texture/animation format chosen by the implementation.
+Keep the original .bbmodel in your Blockbench workspace for future edits. Minecraft
+loads the converted Java model and PNG texture, not the .bbmodel directly.

@@ -10,7 +10,7 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
             Identifier.fromNamespaceAndPath("programmable_robot", "textures/entity/robot.png");
 
     public RobotRenderer(EntityRendererProvider.Context context) {
-        super(context, new RobotModel(context.bakeLayer(ProgrammableRobotClient.ROBOT_LAYER)), 0.35F);
+        super(context, new RobotModel(context.bakeLayer(ProgrammableRobotClient.ROBOT_LAYER)), 0.55F);
     }
 
     @Override
@@ -20,6 +20,7 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
     public void extractRenderState(RobotEntity entity, RobotRenderState state, float partialTick) {
         super.extractRenderState(entity, state, partialTick);
         state.mining = entity.isMining();
+        state.airborne = !entity.onGround();
     }
 
     @Override
