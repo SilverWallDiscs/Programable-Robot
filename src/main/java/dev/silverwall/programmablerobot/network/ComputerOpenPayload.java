@@ -6,18 +6,20 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-public record ComputerOpenPayload(BlockPos pos, String code, String status) implements CustomPacketPayload {
+public record ComputerOpenPayload(BlockPos pos, String file, String content, String status) implements CustomPacketPayload {
     public static final Type<ComputerOpenPayload> TYPE =
             new Type<>(ProgrammableRobot.id("computer_open"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, ComputerOpenPayload> CODEC = StreamCodec.of(
             (buffer, payload) -> {
                 buffer.writeBlockPos(payload.pos());
-                buffer.writeUtf(payload.code(), 32_768);
+                buffer.writeUtf(payload.file(), 128);
+                buffer.writeUtf(payload.content(), 32_768);
                 buffer.writeUtf(payload.status(), 240);
             },
             buffer -> new ComputerOpenPayload(
                     buffer.readBlockPos(),
+                    buffer.readUtf(128),
                     buffer.readUtf(32_768),
                     buffer.readUtf(240)
             )

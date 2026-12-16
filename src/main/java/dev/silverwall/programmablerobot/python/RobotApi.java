@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -283,10 +284,46 @@ public final class RobotApi {
     }
 
     @HostAccess.Export
+    public String name() {
+        return onServer(robot::getRobotName);
+    }
+
+    @HostAccess.Export
+    public String name(String newName) {
+        return onServer(() -> {
+            robot.setRobotName(newName);
+            String result = robot.getRobotName();
+            robot.appendLog("[NAME] Robot renamed to " + result);
+            return result;
+        });
+    }
+
+    @HostAccess.Export
+    public void say(String message) {
+        String safe = message == null ? "None" : message.replace('\n', ' ')
+                .substring(0, Math.min(message.length(), 500));
+        level.getServer().execute(() -> {
+            if (robot.isRemoved()) return;
+            String line = "[Robot " + robot.getRobotName() + "] " + safe;
+            robot.appendLog("[SAY] " + safe);
+            ProgrammableRobot.LOGGER.info(line);
+            level.getServer().getPlayerList().broadcastSystemMessage(Component.literal(line), false);
+        });
+    }
+
+    @HostAccess.Export
     public void log(String message) {
         String safe = message == null ? "None" : message.substring(0, Math.min(message.length(), 500));
-        level.getServer().execute(() ->
-                ProgrammableRobot.LOGGER.info("[Robot {}] {}", robot.getUUID(), safe));
+        level.getServer().execute(() -> {
+            if (robot.isRemoved()) return;
+            robot.appendLog("[INFO] " + safe);
+            ProgrammableRobot.LOGGER.info("[Robot {}] {}", robot.getUUID(), safe);
+            net.minecraft.core.BlockPos linkedPos = robot.getLinkedComputerPos();
+            if (linkedPos != null && level.hasChunkAt(linkedPos) &&
+                    level.getBlockEntity(linkedPos) instanceof dev.silverwall.programmablerobot.block.ComputerBlockEntity computer) {
+                computer.appendLog("[INFO] " + safe);
+            }
+        });
     }
 
     private BlockPos frontBlock() {

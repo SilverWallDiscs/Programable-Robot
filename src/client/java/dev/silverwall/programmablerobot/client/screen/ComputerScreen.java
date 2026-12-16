@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Component;
 
 public final class ComputerScreen extends Screen {
     private final BlockPos computerPos;
+    private String currentFile;
     private String source;
     private String status;
     private MultiLineEditBox editor;
@@ -20,10 +21,11 @@ public final class ComputerScreen extends Screen {
     private int panelWidth;
     private int panelHeight;
 
-    public ComputerScreen(BlockPos computerPos, String source, String status) {
+    public ComputerScreen(BlockPos computerPos, String file, String content, String status) {
         super(Component.literal("Programmable Robot"));
         this.computerPos = computerPos;
-        this.source = source == null ? "" : source;
+        this.currentFile = file == null ? "robot/main.py" : file;
+        this.source = content == null ? "" : content;
         this.status = status == null ? "UNKNOWN" : status;
     }
 
@@ -48,12 +50,23 @@ public final class ComputerScreen extends Screen {
                 .setCursorColor(0xFF47FFB0)
                 .setShowBackground(false)
                 .setShowDecorations(true)
-                .build(font, editorWidth, editorHeight, Component.literal("robot/main.py"));
+                .build(font, editorWidth, editorHeight, Component.literal(currentFile));
         editor.setCharacterLimit(32_768);
-        editor.setLineLimit(800);
+        editor.setLineLimit(900);
         editor.setValue(source);
         editor.setFocused(true);
         addRenderableWidget(editor);
+
+        int fileX = panelX + 12;
+        addRenderableWidget(Button.builder(Component.literal("main.py"),
+                        button -> openFile("robot/main.py"))
+                .bounds(fileX, panelY + 57, 101, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("info.txt"),
+                        button -> openFile("info.txt"))
+                .bounds(fileX, panelY + 82, 101, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("latest.log"),
+                        button -> openFile("logs/latest.log"))
+                .bounds(fileX, panelY + 107, 101, 20).build());
 
         int buttonY = panelY + panelHeight - 31;
         int right = panelX + panelWidth - 10;
@@ -65,14 +78,27 @@ public final class ComputerScreen extends Screen {
                 .bounds(right - 56, buttonY, 48, 20).build());
     }
 
+    private void openFile(String file) {
+        if (currentFile.equals("robot/main.py") && editor != null) {
+            source = editor.getValue();
+        }
+        currentFile = file;
+        status = "OPENING " + file;
+        ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "open", file, ""));
+    }
+
     private void send(String action) {
+        if (!currentFile.equals("robot/main.py")) {
+            status = "READ-ONLY FILE";
+            return;
+        }
         source = editor == null ? source : editor.getValue();
         status = switch (action) {
             case "run" -> "STARTING...";
             case "stop" -> "STOPPING...";
             default -> "SAVING...";
         };
-        ClientPlayNetworking.send(new ComputerActionPayload(computerPos, action, source));
+        ClientPlayNetworking.send(new ComputerActionPayload(computerPos, action, currentFile, source));
     }
 
     @Override
@@ -86,11 +112,9 @@ public final class ComputerScreen extends Screen {
 
         graphics.text(font, "PROGRAMMABLE ROBOT  //  SYSTEM CONSOLE",
                 panelX + 10, panelY + 9, 0xFF55F5B5, false);
-        graphics.text(font, "C:\\", panelX + 17, panelY + 45, 0xFF8AB8AA, false);
-        graphics.text(font, "  [DIR] robot", panelX + 17, panelY + 62, 0xFF74D8B2, false);
-        graphics.text(font, "    > main.py", panelX + 17, panelY + 77, 0xFFFFFFFF, false);
-        graphics.text(font, "FILES", panelX + 17, panelY + 102, 0xFF547E72, false);
-        graphics.text(font, "robot/main.py", panelX + 132, panelY + 44, 0xFF82C9AE, false);
+        graphics.text(font, "C:\\PROGRAMMABLE_ROBOT", panelX + 17, panelY + 45, 0xFF8AB8AA, false);
+        graphics.text(font, "FILES", panelX + 17, panelY + 138, 0xFF547E72, false);
+        graphics.text(font, currentFile, panelX + 132, panelY + 44, 0xFF82C9AE, false);
         graphics.text(font, "LINK: " + status, panelX + 10, panelY + panelHeight - 23,
                 status.startsWith("ERROR") ? 0xFFFF7777 : 0xFF70DFAA, false);
         graphics.fill(panelX, panelY, panelX + panelWidth, panelY + 1, 0xFF36DFA0);

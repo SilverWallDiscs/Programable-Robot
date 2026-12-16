@@ -1,12 +1,18 @@
 package dev.silverwall.programmablerobot.python;
 
+import dev.silverwall.programmablerobot.ProgrammableRobot;
+import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -35,20 +41,18 @@ public final class RobotPythonRuntime {
             transfer = robot.transfer
             sleep = robot.sleep
             log = robot.log
+            name = robot.name
+            say = robot.say
             """;
 
     private RobotPythonRuntime() {}
 
     public static void start(RobotEntity robot) {
-        if (!(robot.level() instanceof ServerLevel serverLevel)) {
-            return;
-        }
+        if (!(robot.level() instanceof ServerLevel serverLevel)) return;
 
         UUID id = robot.getUUID();
         RunState state = new RunState();
-        if (RUNS.putIfAbsent(id, state) != null) {
-            return;
-        }
+        if (RUNS.putIfAbsent(id, state) != null) return;
 
         robot.setRunning(true);
         robot.setRuntimeMessage("RUNNING");
@@ -62,12 +66,12 @@ public final class RobotPythonRuntime {
                         .allowIO(false)
                         .allowNativeAccess(false)
                         .allowCreateThread(false)
+                        .out(new RobotConsoleOutput(robot, serverLevel, false))
+                        .err(new RobotConsoleOutput(robot, serverLevel, true))
                         .build();
 
                 state.context = context;
-                if (state.cancelled) {
-                    return;
-                }
+                if (state.cancelled) return;
 
                 RobotApi api = new RobotApi(robot, serverLevel);
                 Value bindings = context.getBindings("python");
@@ -77,30 +81,30 @@ public final class RobotPythonRuntime {
 
                 if (!state.cancelled) {
                     serverLevel.getServer().execute(() -> {
-                        if (!robot.isRemoved()) {
-                            robot.setRuntimeMessage("FINISHED");
-                        }
+                        if (!robot.isRemoved()) robot.setRuntimeMessage("FINISHED");
                     });
                 }
             } catch (PolyglotException exception) {
                 if (!state.cancelled) {
-                    String message = exception.getMessage() == null ? "Python runtime error" : exception.getMessage();
-                    message = message.replace('\n', ' ');
-                    String finalMessage = message.substring(0, Math.min(message.length(), 220));
+                    String message = exception.getMessage() == null
+                            ? "Python runtime error" : exception.getMessage();
+                    message = message.replace('\r', ' ').replace('\n', ' ');
+                    String safe = message.substring(0, Math.min(message.length(), 4_000));
+                    recordLog(robot, serverLevel, "ERROR", safe);
                     serverLevel.getServer().execute(() -> {
-                        if (!robot.isRemoved()) {
-                            robot.setRuntimeMessage("ERROR: " + finalMessage);
-                        }
+                        if (!robot.isRemoved()) robot.setRuntimeMessage("ERROR: " +
+                                safe.substring(0, Math.min(safe.length(), 220)));
                     });
                 }
             } catch (Throwable throwable) {
                 if (!state.cancelled) {
-                    String message = throwable.getMessage() == null ? throwable.getClass().getSimpleName() : throwable.getMessage();
-                    String finalMessage = message.substring(0, Math.min(message.length(), 220));
+                    String message = throwable.getMessage() == null
+                            ? throwable.getClass().getSimpleName() : throwable.getMessage();
+                    String safe = message.substring(0, Math.min(message.length(), 4_000));
+                    recordLog(robot, serverLevel, "ERROR", safe);
                     serverLevel.getServer().execute(() -> {
-                        if (!robot.isRemoved()) {
-                            robot.setRuntimeMessage("ERROR: " + finalMessage);
-                        }
+                        if (!robot.isRemoved()) robot.setRuntimeMessage("ERROR: " +
+                                safe.substring(0, Math.min(safe.length(), 220)));
                     });
                 }
             } finally {
@@ -113,9 +117,7 @@ public final class RobotPythonRuntime {
                 }
                 RUNS.remove(id, state);
                 serverLevel.getServer().execute(() -> {
-                    if (!robot.isRemoved()) {
-                        robot.setRunning(false);
-                    }
+                    if (!robot.isRemoved()) robot.setRunning(false);
                 });
             }
         });
@@ -135,6 +137,79 @@ public final class RobotPythonRuntime {
         }
         robot.setRunning(false);
         robot.setRuntimeMessage("STOPPED");
+    }
+
+    private static void recordLog(RobotEntity robot, ServerLevel level, String type, String message) {
+        level.getServer().execute(() -> {
+            if (robot.isRemoved()) return;
+            String line = "[" + type + "] " + message;
+            robot.appendLog(line);
+            ProgrammableRobot.LOGGER.info("[Robot {}] {}", robot.getUUID(), line);
+            ComputerBlockEntity computer = linkedComputer(robot, level);
+            if (computer != null) computer.appendLog(line);
+        });
+    }
+
+    private static ComputerBlockEntity linkedComputer(RobotEntity robot, ServerLevel level) {
+        if (robot.getLinkedComputerPos() == null || !level.hasChunkAt(robot.getLinkedComputerPos())) {
+            return null;
+        }
+        if (level.getBlockEntity(robot.getLinkedComputerPos()) instanceof ComputerBlockEntity computer) {
+            return computer;
+        }
+        return null;
+    }
+
+    private static void broadcast(RobotEntity robot, ServerLevel level, String line, boolean stderr) {
+        level.getServer().execute(() -> {
+            if (robot.isRemoved()) return;
+            String type = stderr ? "STDERR" : "PRINT";
+            robot.appendLog("[" + type + "] " + line);
+            ComputerBlockEntity computer = linkedComputer(robot, level);
+            if (computer != null) computer.appendLog("[" + type + "] " + line);
+            String speaker = robot.getRobotName();
+            String prefix = stderr ? "[Robot " + speaker + " ERROR] " : "[Robot " + speaker + "] ";
+            level.getServer().getPlayerList().broadcastSystemMessage(
+                    Component.literal(prefix + line), false);
+        });
+    }
+
+    private static final class RobotConsoleOutput extends OutputStream {
+        private final RobotEntity robot;
+        private final ServerLevel level;
+        private final boolean stderr;
+        private final ByteArrayOutputStream line = new ByteArrayOutputStream();
+
+        private RobotConsoleOutput(RobotEntity robot, ServerLevel level, boolean stderr) {
+            this.robot = robot;
+            this.level = level;
+            this.stderr = stderr;
+        }
+
+        @Override
+        public synchronized void write(int value) {
+            if (value == '\n') {
+                emit();
+            } else if (value != '\r' && line.size() < 2_000) {
+                line.write(value);
+            }
+        }
+
+        @Override
+        public synchronized void write(byte[] bytes, int offset, int length) {
+            for (int i = offset; i < offset + length; i++) write(bytes[i]);
+        }
+
+        @Override
+        public synchronized void flush() {
+            if (line.size() > 0) emit();
+        }
+
+        private void emit() {
+            String message = new String(line.toByteArray(), StandardCharsets.UTF_8);
+            line.reset();
+            if (!message.isBlank()) broadcast(robot, level, message, stderr);
+        }
     }
 
     private static final class RunState {

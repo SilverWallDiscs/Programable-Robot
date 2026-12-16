@@ -1,18 +1,18 @@
 package dev.silverwall.programmablerobot.entity;
 
-import dev.silverwall.programmablerobot.registry.ModItems;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -22,10 +22,12 @@ public final class RobotEntity extends PathfinderMob {
     private String mainPy = """
             print("Robot online")
             """;
+    private String logs = "Robot log started.\n";
     private boolean running;
     private String runtimeMessage = "IDLE";
     private final NonNullList<ItemStack> inventory = NonNullList.withSize(27, ItemStack.EMPTY);
-
+    private BlockPos linkedComputerPos;
+    
     public RobotEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
         setNoAi(true);
@@ -88,6 +90,50 @@ public final class RobotEntity extends PathfinderMob {
         mainPy = source == null ? "" : source.substring(0, Math.min(source.length(), 32_768));
     }
 
+    public String getRobotName() {
+        Component customName = getCustomName();
+        return customName == null ? "Robot" : customName.getString();
+    }
+
+    public void setRobotName(String value) {
+        String safe = value == null ? "" : value.strip();
+        safe = safe.substring(0, Math.min(safe.length(), 32));
+        if (safe.isEmpty()) {
+            setCustomName(null);
+            setCustomNameVisible(false);
+        } else {
+            setCustomName(Component.literal(safe));
+            setCustomNameVisible(true);
+        }
+    }
+
+    public String getLogs() {
+        return logs;
+    }
+
+    public void setLogs(String value) {
+        logs = value == null ? "" : value.substring(0, Math.min(value.length(), 30_000));
+    }
+
+    public void appendLog(String line) {
+        String safeLine = line == null ? "" : line.substring(0, Math.min(line.length(), 2_000));
+        String next = logs + safeLine + "\n";
+        if (next.length() > 30_000) {
+            int start = next.length() - 30_000;
+            int newline = next.indexOf('\n', start);
+            next = next.substring(newline >= 0 ? newline + 1 : start);
+        }
+        logs = next;
+    }
+
+    public BlockPos getLinkedComputerPos() {
+        return linkedComputerPos;
+    }
+
+    public void setLinkedComputerPos(BlockPos pos) {
+        linkedComputerPos = pos;
+    }
+
     public boolean isRunning() {
         return running;
     }
@@ -141,6 +187,13 @@ public final class RobotEntity extends PathfinderMob {
     protected void addAdditionalSaveData(ValueOutput output) {
         super.addAdditionalSaveData(output);
         output.putString("main_py", mainPy);
+        output.putString("robot_logs", logs);
+        output.putBoolean("has_linked_computer", linkedComputerPos != null);
+        if (linkedComputerPos != null) {
+            output.putInt("computer_x", linkedComputerPos.getX());
+            output.putInt("computer_y", linkedComputerPos.getY());
+            output.putInt("computer_z", linkedComputerPos.getZ());
+        }
         output.store("robot_inventory", ItemStack.CODEC.listOf(), new ArrayList<>(inventory));
         output.store("robot_hand", ItemStack.CODEC, getRobotHand());
     }
@@ -149,6 +202,16 @@ public final class RobotEntity extends PathfinderMob {
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
         mainPy = input.getStringOr("main_py", mainPy);
+        logs = input.getStringOr("robot_logs", logs);
+        if (input.getBooleanOr("has_linked_computer", false)) {
+            linkedComputerPos = new BlockPos(
+                    input.getIntOr("computer_x", 0),
+                    input.getIntOr("computer_y", 0),
+                    input.getIntOr("computer_z", 0)
+            );
+        } else {
+            linkedComputerPos = null;
+        }
         List<ItemStack> saved = input.read("robot_inventory", ItemStack.CODEC.listOf()).orElse(List.of());
         for (int i = 0; i < inventory.size(); i++) {
             inventory.set(i, i < saved.size() ? saved.get(i) : ItemStack.EMPTY);
@@ -158,6 +221,7 @@ public final class RobotEntity extends PathfinderMob {
 
     @Override
     public ItemStack getPickResult() {
-        return dev.silverwall.programmablerobot.item.RobotItem.createStack(mainPy);
+        return dev.silverwall.programmablerobot.item.RobotItem.createStack(
+                mainPy, logs, getCustomName() == null ? null : getCustomName().getString());
     }
 }

@@ -6,7 +6,6 @@ import dev.silverwall.programmablerobot.item.RobotItem;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
-import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -14,9 +13,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -31,10 +28,7 @@ public final class RobotInteractions {
                 return InteractionResult.PASS;
             }
             BlockPos pos = hit.getBlockPos();
-            if (!level.getBlockState(pos).is(ModBlocks.COMPUTER)) {
-                return InteractionResult.PASS;
-            }
-
+            if (!level.getBlockState(pos).is(ModBlocks.COMPUTER)) return InteractionResult.PASS;
             if (!(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) {
                 return InteractionResult.PASS;
             }
@@ -42,7 +36,8 @@ public final class RobotInteractions {
             ServerLevel serverLevel = (ServerLevel) serverPlayer.level();
             RobotEntity robot = nearestRobot(serverLevel, pos, 12.0D);
             String status = robot == null ? "NO ROBOT CONNECTED" : robot.getRuntimeMessage();
-            ServerPlayNetworking.send(serverPlayer, new ComputerOpenPayload(pos, computer.getMainPy(), status));
+            ServerPlayNetworking.send(serverPlayer,
+                    new ComputerOpenPayload(pos, "robot/main.py", computer.getMainPy(), status));
             return InteractionResult.SUCCESS;
         });
 
@@ -53,7 +48,9 @@ public final class RobotInteractions {
 
             if (player.isShiftKeyDown()) {
                 RobotPythonRuntime.stop(robot);
-                ItemStack robotItem = RobotItem.createStack(robot.getMainPy());
+                ItemStack robotItem = RobotItem.createStack(
+                        robot.getMainPy(), robot.getLogs(),
+                        robot.getCustomName() == null ? null : robot.getCustomName().getString());
                 if (!player.getInventory().add(robotItem)) {
                     ServerLevel serverLevel = (ServerLevel) player.level();
                     serverLevel.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(

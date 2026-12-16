@@ -23,7 +23,7 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ComputerOpenPayload.TYPE, (payload, context) -> {
             context.client().execute(() ->
                     context.client().setScreenAndShow(
-                            new ComputerScreen(payload.pos(), payload.code(), payload.status())
+                            new ComputerScreen(payload.pos(), payload.file(), payload.content(), payload.status())
                     )
             );
         });
