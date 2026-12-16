@@ -29,7 +29,9 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
             state.animationTime = actionSeconds;
         } else if (entity.isWalking()) {
             state.animationName = "animation.robot.walk";
-            state.animationTime = entity.getActionAnimationTicks() * 0.114F;
+            // This clock is continuous across adjacent move() calls and only
+            // resets after the entity has genuinely returned to idle.
+            state.animationTime = entity.getWalkAnimationTicks() * 0.114F;
         } else {
             state.animationName = "animation.robot.idle";
             state.animationTime = state.ageInTicks / 20.0F;
