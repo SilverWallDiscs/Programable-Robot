@@ -16,6 +16,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 import java.lang.reflect.Type;
@@ -205,10 +207,6 @@ public final class RobotEntity extends PathfinderMob {
         }
 
         moveWithGravity(0.0D, 0.0D);
-        if (actionTicks % 5 == 0) {
-            swing(InteractionHand.MAIN_HAND);
-        }
-
         miningProgress = Math.min(1.0F, miningProgress + miningProgressPerTick);
         int stage = Math.min(9, (int) (miningProgress * 10.0F));
         if (stage != lastMiningStage) {
