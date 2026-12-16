@@ -34,6 +34,12 @@ import java.util.function.BooleanSupplier;
 public final class RobotEntity extends PathfinderMob {
     private static final EntityDataAccessor<Boolean> DATA_MINING =
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_WALKING =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_JUMPING =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_ACTION_TICKS =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.INT);
 
     private enum Action {
         NONE,
@@ -90,6 +96,9 @@ public final class RobotEntity extends PathfinderMob {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DATA_MINING, false);
+        builder.define(DATA_WALKING, false);
+        builder.define(DATA_JUMPING, false);
+        builder.define(DATA_ACTION_TICKS, 0);
     }
 
     @Override
@@ -134,6 +143,7 @@ public final class RobotEntity extends PathfinderMob {
 
     private void tickAction() {
         actionTicks++;
+        getEntityData().set(DATA_ACTION_TICKS, actionTicks);
         switch (action) {
             case WALK -> tickWalk();
             case JUMP -> tickJump();
@@ -244,6 +254,10 @@ public final class RobotEntity extends PathfinderMob {
         action = next;
         actionTicks = 0;
         actionBlocked = false;
+        getEntityData().set(DATA_ACTION_TICKS, 0);
+        getEntityData().set(DATA_WALKING, next == Action.WALK);
+        getEntityData().set(DATA_JUMPING, next == Action.JUMP);
+        getEntityData().set(DATA_MINING, next == Action.MINE);
         actionFuture = new CompletableFuture<>();
         return actionFuture;
     }
@@ -301,7 +315,10 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     private void finishAction(boolean success) {
-        if (action == Action.MINE) getEntityData().set(DATA_MINING, false);
+        getEntityData().set(DATA_MINING, false);
+        getEntityData().set(DATA_WALKING, false);
+        getEntityData().set(DATA_JUMPING, false);
+        getEntityData().set(DATA_ACTION_TICKS, 0);
 
         if (action == Action.MINE && miningTarget != null &&
                 level() instanceof ServerLevel serverLevel) {
@@ -324,6 +341,18 @@ public final class RobotEntity extends PathfinderMob {
 
     public boolean isMining() {
         return getEntityData().get(DATA_MINING);
+    }
+
+    public boolean isWalking() {
+        return getEntityData().get(DATA_WALKING);
+    }
+
+    public boolean isJumping() {
+        return getEntityData().get(DATA_JUMPING);
+    }
+
+    public int getActionAnimationTicks() {
+        return getEntityData().get(DATA_ACTION_TICKS);
     }
 
     private void pickupNearbyItems() {
