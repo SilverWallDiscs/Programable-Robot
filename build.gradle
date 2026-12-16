@@ -1,0 +1,69 @@
+plugins {
+    id "net.fabricmc.fabric-loom" version "${loom_version}"
+    id "com.gradleup.shadow" version "9.2.2"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+loom {
+    splitEnvironmentSourceSets()
+
+    mods {
+        "programmable_robot" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+configurations {
+    shadow
+    implementation.extendsFrom(shadow)
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // GraalPy provides a real embedded Python runtime (not a command parser).
+    shadow "org.graalvm.python:python-embedding:${project.graalpy_version}"
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = "UTF-8"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+    withSourcesJar()
+}
+
+shadowJar {
+    configurations = [project.configurations.shadow]
+    archiveClassifier = "dev-shadow"
+    mergeServiceFiles()
+}
+
+tasks.named("remapJar") {
+    dependsOn tasks.named("shadowJar")
+    inputFile.set(tasks.named("shadowJar").flatMap { it.archiveFile })
+}
+
+tasks.named("build") {
+    dependsOn tasks.named("remapJar")
+}

@@ -1,0 +1,79 @@
+package dev.silverwall.programmablerobot.interaction;
+
+import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
+import dev.silverwall.programmablerobot.entity.RobotEntity;
+import dev.silverwall.programmablerobot.item.RobotItem;
+import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
+import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
+import dev.silverwall.programmablerobot.registry.ModBlocks;
+import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.Comparator;
+
+public final class RobotInteractions {
+    private RobotInteractions() {}
+
+    public static void register() {
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (level.isClientSide() || !(player instanceof ServerPlayer serverPlayer)) {
+                return InteractionResult.PASS;
+            }
+            BlockPos pos = hit.getBlockPos();
+            if (!level.getBlockState(pos).is(ModBlocks.COMPUTER)) {
+                return InteractionResult.PASS;
+            }
+
+            if (!(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) {
+                return InteractionResult.PASS;
+            }
+
+            ServerLevel serverLevel = serverPlayer.serverLevel();
+            RobotEntity robot = nearestRobot(serverLevel, pos, 12.0D);
+            String status = robot == null ? "NO ROBOT CONNECTED" : robot.getRuntimeMessage();
+            ServerPlayNetworking.send(serverPlayer, new ComputerOpenPayload(pos, computer.getMainPy(), status));
+            return InteractionResult.SUCCESS;
+        });
+
+        UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+            if (!(entity instanceof RobotEntity robot) || level.isClientSide()) {
+                return InteractionResult.PASS;
+            }
+
+            if (player.isShiftKeyDown()) {
+                RobotPythonRuntime.stop(robot);
+                ItemStack robotItem = RobotItem.createStack(robot.getMainPy());
+                if (!player.getInventory().add(robotItem)) {
+                    player.drop(robotItem, false);
+                }
+                robot.discard();
+                return InteractionResult.SUCCESS;
+            }
+
+            if (robot.isRunning()) {
+                RobotPythonRuntime.stop(robot);
+            } else {
+                RobotPythonRuntime.start(robot);
+            }
+            return InteractionResult.SUCCESS;
+        });
+    }
+
+    public static RobotEntity nearestRobot(ServerLevel level, BlockPos origin, double radius) {
+        AABB search = new AABB(origin).inflate(radius);
+        return level.getEntitiesOfClass(RobotEntity.class, search).stream()
+                .min(Comparator.comparingDouble(entity -> entity.distanceToSqr(Vec3.atCenterOf(origin))))
+                .orElse(null);
+    }
+}

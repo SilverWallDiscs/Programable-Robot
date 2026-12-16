@@ -1,0 +1,30 @@
+package dev.silverwall.programmablerobot.network;
+
+import dev.silverwall.programmablerobot.ProgrammableRobot;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+public record ComputerOpenPayload(BlockPos pos, String code, String status) implements CustomPacketPayload {
+    public static final Type<ComputerOpenPayload> TYPE =
+            new Type<>(ProgrammableRobot.id("computer_open"));
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, ComputerOpenPayload> CODEC = StreamCodec.of(
+            (buffer, payload) -> {
+                buffer.writeBlockPos(payload.pos());
+                buffer.writeUtf(payload.code(), 32_768);
+                buffer.writeUtf(payload.status(), 240);
+            },
+            buffer -> new ComputerOpenPayload(
+                    buffer.readBlockPos(),
+                    buffer.readUtf(32_768),
+                    buffer.readUtf(240)
+            )
+    );
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+}

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "programmable_robot",
+  "version": "${version}",
+  "name": "Programmable Robot",
+  "description": "A Python-programmable robot with an in-game computer and persistent code.",
+  "authors": ["SilverWallDiscs"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.silverwall.programmablerobot.ProgrammableRobot"
+    ],
+    "client": [
+      "dev.silverwall.programmablerobot.client.ProgrammableRobotClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

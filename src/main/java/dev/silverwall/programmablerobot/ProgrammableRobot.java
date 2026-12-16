@@ -1,0 +1,39 @@
+package dev.silverwall.programmablerobot;
+
+import dev.silverwall.programmablerobot.interaction.RobotInteractions;
+import dev.silverwall.programmablerobot.network.RobotNetworking;
+import dev.silverwall.programmablerobot.registry.ModBlockEntities;
+import dev.silverwall.programmablerobot.registry.ModBlocks;
+import dev.silverwall.programmablerobot.registry.ModEntities;
+import dev.silverwall.programmablerobot.registry.ModItems;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.CreativeModeTabs;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public final class ProgrammableRobot implements ModInitializer {
+    public static final String MOD_ID = "programmable_robot";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
+    }
+
+    @Override
+    public void onInitialize() {
+        ModBlocks.register();
+        ModBlockEntities.register();
+        ModItems.register();
+        ModEntities.register();
+        RobotNetworking.register();
+        RobotInteractions.register();
+
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS)
+                .register(entries -> {
+                    entries.accept(ModItems.COMPUTER);
+                    entries.accept(ModItems.ROBOT);
+                });
+    }
+}
