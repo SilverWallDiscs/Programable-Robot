@@ -37,10 +37,12 @@ public final class ComputerBlockEntity extends BlockEntity {
             ROBOT CONTROL
             move() / move("forward") / move("back") / move("left") / move("right")
             move("north") / move("south") / move("east") / move("west")
-            look("north")     Turn to face a cardinal direction.
-            looking()         Block ID directly in front, e.g. minecraft:diamond_ore.
-            looking(3)        Block ID three blocks ahead.
-            break_block()     Mine the block in front with visible crack progress.
+            look("north")     Turn horizontally to face north.
+            look("north", -15) Face north and aim 15 degrees down; -90 down, +90 up.
+            looking()         Block or living-entity ID along the sight ray (5 blocks).
+            looking(3)        Block/entity ID up to three blocks along the sight ray.
+            hit()              Attack the living entity in the sight ray (max reach 5).
+            break_block()     Mine the block in the front sight ray with visible crack progress.
                                The held tool changes mining speed. Alias: mine().
             use()              Interact with the block in front.
             surround()         Python dictionary of adjacent blocks and five ahead.
@@ -49,8 +51,10 @@ public final class ComputerBlockEntity extends BlockEntity {
             inv()              Python list of inventory contents.
             equip("minecraft:pickaxe")
             drop() / drop("minecraft:stone", 8)
-            transfer("minecraft:stone", "r")  Chest to robot.
-            transfer("minecraft:stone", "s")  Robot to chest.
+            transfer("minecraft:stone", "r")     Move all matching chest items to robot.
+            transfer("minecraft:stone", "r", 64) Move up to 64 from chest to robot.
+            transfer("minecraft:stone", "s")     Move all matching robot items to chest.
+            transfer("minecraft:stone", "s", 64) Move up to 64 from robot to chest.
             name("Rover") / name()
             print("Hello") / say("Hello")
             log("message")
