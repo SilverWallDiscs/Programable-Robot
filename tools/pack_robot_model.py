@@ -24,7 +24,17 @@ DEFAULT_OUTPUT = Path("src/main/resources/assets/programmable_robot")
 
 def compact_element(element: dict[str, Any]) -> dict[str, Any]:
     allowed = ("uuid", "name", "type", "from", "to", "uv_offset", "faces", "export")
-    return {key: element[key] for key in allowed if key in element}
+    compacted = {key: element[key] for key in allowed if key in element}
+
+    # Minecraft's CubeListBuilder expects the unfolded box UV origin.
+    # Blockbench stores the north-face rectangle instead when uv_offset is
+    # absent, so restore the box origin by subtracting the cube's Z depth.
+    if "uv_offset" not in compacted and "faces" in element and "north" in element["faces"]:
+        depth = element["to"][2] - element["from"][2]
+        north_uv = element["faces"]["north"]["uv"]
+        compacted["uv_offset"] = [north_uv[0] - depth, north_uv[1] - depth]
+
+    return compacted
 
 
 def compact_group(group: dict[str, Any]) -> dict[str, Any]:
