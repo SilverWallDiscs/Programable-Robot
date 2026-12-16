@@ -17,6 +17,7 @@ public final class RobotNetworking {
 
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(ComputerOpenPayload.TYPE, ComputerOpenPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ComputerDiagnosticPayload.TYPE, ComputerDiagnosticPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ComputerActionPayload.TYPE, ComputerActionPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(ComputerActionPayload.TYPE, (payload, context) -> {
@@ -47,6 +48,11 @@ public final class RobotNetworking {
                 if (payload.code().length() > 32_768 || !computer.saveFile(file, payload.code())) return;
                 if (file.equals("robot/main.py") && robot != null) robot.setMainPy(payload.code());
                 send(player, computer, file, computer.readFile(file), status(robot));
+                if (file.endsWith(".py")) {
+                    RobotPythonRuntime.validateSyntax(level, player, computer, file, payload.code());
+                } else {
+                    sendDiagnostic(player, pos, file, 0, "", payload.code().hashCode());
+                }
                 return;
             }
 
@@ -118,6 +124,26 @@ public final class RobotNetworking {
 
     private static String status(RobotEntity robot) {
         return robot == null ? "NO ROBOT CONNECTED" : robot.getRuntimeMessage();
+    }
+
+    public static void sendDiagnostic(ServerPlayer player, BlockPos pos, String file,
+                                       int line, String message, int revision) {
+        if (player == null || player.isRemoved()) return;
+        ServerPlayNetworking.send(player, new ComputerDiagnosticPayload(
+                pos, file, Math.max(0, line),
+                message == null ? "" : message.substring(0, Math.min(message.length(), 240)),
+                revision
+        ));
+    }
+
+    public static void broadcastDiagnostic(ServerLevel level, BlockPos pos, String file,
+                                            int line, String message, int revision) {
+        if (level == null || pos == null) return;
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(Vec3.atCenterOf(pos)) <= 8.0D * 8.0D) {
+                sendDiagnostic(player, pos, file, line, message, revision);
+            }
+        }
     }
 
     private static void send(ServerPlayer player, ComputerBlockEntity computer, String file,

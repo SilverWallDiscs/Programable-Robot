@@ -4,7 +4,7 @@ A Fabric mod for **Minecraft 26.4** and **Fabric Loader 0.20.1**. It adds a comp
 
 ## Current prototype
 
-- **Computer:** right-click to open a dark terminal-style file explorer/editor.
+- **Computer:** right-click to open a dark terminal-style file explorer/editor with Python line numbers, live syntax checks, and runtime error highlighting.
 - **Computer files:** `robot/main.py` (editable), `info.txt` (command reference), and `logs/latest.log` (robot output and Python errors).
 - **Robot:** a stationary entity registered as `programmable_robot:robot`. It can be summoned with `/summon programmable_robot:robot`.
 - **Code storage:** the computer saves `main.py` in block entity data. A nearby robot receives the saved program; the robot also stores its own copy.
@@ -24,7 +24,7 @@ Use the left-hand file buttons to select:
 
 The robot keeps its recent log in entity data. When it is launched from a computer, messages are also copied to that computer's persistent `logs/latest.log` file. Log data is bounded to avoid unlimited world-save growth.
 
-Python `print("hello")` sends a chat message to all players, similar to the Minecraft `/say` command, and writes the same line to the log. Python exceptions are saved as `[ERROR]` log entries and reflected in the computer status.
+Python `print("hello")` sends a chat message to all players, similar to the Minecraft `/say` command, and writes the same line to the log. Python syntax is checked after each editor auto-save. Syntax and runtime errors are sent to the open computer editor with their source line highlighted in red; runtime exceptions also appear in the log with their line number.
 
 ## Python API
 

@@ -8,6 +8,8 @@ import net.minecraft.server.level.ServerLevel;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.PolyglotException;
+import org.graalvm.polyglot.Source;
+import org.graalvm.polyglot.SourceSection;
 import org.graalvm.polyglot.Value;
 
 import java.io.ByteArrayOutputStream;
@@ -15,6 +17,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -25,6 +28,7 @@ public final class RobotPythonRuntime {
         return thread;
     });
     private static final ConcurrentHashMap<UUID, RunState> RUNS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, AtomicInteger> VALIDATION_TOKENS = new ConcurrentHashMap<>();
 
     private static final String PRELUDE = """
             import json as _json
@@ -76,6 +80,44 @@ public final class RobotPythonRuntime {
 
     private RobotPythonRuntime() {}
 
+    /**
+     * Parse Python source away from the server tick. Older validation jobs are
+     * discarded so their results cannot overwrite diagnostics for newer edits.
+     */
+    public static void validateSyntax(ServerLevel level, net.minecraft.server.level.ServerPlayer player,
+                                      ComputerBlockEntity computer, String file, String code) {
+        String key = level.dimension().location() + ":" + computer.getBlockPos() + ":" + file;
+        AtomicInteger token = VALIDATION_TOKENS.computeIfAbsent(key, ignored -> new AtomicInteger());
+        int validationToken = token.incrementAndGet();
+        int sourceRevision = code.hashCode();
+
+        EXECUTOR.submit(() -> {
+            int line = 0;
+            String message = "";
+            try (Context context = Context.newBuilder("python")
+                    .option("engine.WarnInterpreterOnly", "false")
+                    .build()) {
+                context.parse(Source.newBuilder("python", code, file).buildLiteral());
+            } catch (PolyglotException exception) {
+                line = sourceLine(exception);
+                message = shortDiagnostic(exception.getMessage());
+            } catch (Throwable throwable) {
+                line = 1;
+                message = shortDiagnostic(throwable.getMessage() == null
+                        ? throwable.getClass().getSimpleName() : throwable.getMessage());
+            }
+
+            final int resultLine = line;
+            final String resultMessage = message;
+            level.getServer().execute(() -> {
+                if (player.isRemoved() || token.get() != validationToken) return;
+                if (level.getBlockEntity(computer.getBlockPos()) != computer) return;
+                dev.silverwall.programmablerobot.network.RobotNetworking.sendDiagnostic(
+                        player, computer.getBlockPos(), file, resultLine, resultMessage, sourceRevision);
+            });
+        });
+    }
+
     public static void start(RobotEntity robot) {
         if (!(robot.level() instanceof ServerLevel serverLevel)) return;
 
@@ -107,7 +149,7 @@ public final class RobotPythonRuntime {
                 Value bindings = context.getBindings("python");
                 bindings.putMember("robot", api);
                 context.eval("python", PRELUDE);
-                context.eval("python", robot.getMainPy());
+                context.eval(Source.newBuilder("python", robot.getMainPy(), "robot/main.py").buildLiteral());
 
                 if (!state.cancelled) {
                     serverLevel.getServer().execute(() -> {
@@ -120,10 +162,16 @@ public final class RobotPythonRuntime {
                             ? "Python runtime error" : exception.getMessage();
                     message = message.replace('\r', ' ').replace('\n', ' ');
                     String safe = message.substring(0, Math.min(message.length(), 4_000));
-                    recordLog(robot, serverLevel, "ERROR", safe);
+                    int line = sourceLine(exception);
+                    String file = sourceFile(exception);
+                    String shortMessage = shortDiagnostic(message);
+                    recordLog(robot, serverLevel, "ERROR",
+                            "line " + line + " " + shortMessage + " | " + safe);
                     serverLevel.getServer().execute(() -> {
-                        if (!robot.isRemoved()) robot.setRuntimeMessage("ERROR: " +
-                                safe.substring(0, Math.min(safe.length(), 220)));
+                        if (!robot.isRemoved()) {
+                            robot.setRuntimeMessage("ERROR LINE " + line + ": " + shortMessage);
+                            notifyRuntimeDiagnostic(robot, serverLevel, file, line, shortMessage);
+                        }
                     });
                 }
             } catch (Throwable throwable) {
@@ -171,6 +219,52 @@ public final class RobotPythonRuntime {
         robot.cancelRobotAction();
         robot.setRunning(false);
         robot.setRuntimeMessage("STOPPED");
+    }
+
+    private static int sourceLine(PolyglotException exception) {
+        try {
+            SourceSection section = exception.getSourceLocation();
+            return section != null && section.isAvailable() ? Math.max(1, section.getStartLine()) : 1;
+        } catch (RuntimeException ignored) {
+            return 1;
+        }
+    }
+
+    private static String sourceFile(PolyglotException exception) {
+        try {
+            SourceSection section = exception.getSourceLocation();
+            if (section != null && section.isAvailable()) {
+                String name = section.getSource().getName();
+                if (name != null && name.endsWith(".py")) return name;
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return "robot/main.py";
+    }
+
+    private static String shortDiagnostic(String message) {
+        if (message == null || message.isBlank()) return "Python error";
+        String first = message.replace('\r', ' ').split("\\n", 2)[0].strip();
+        int colon = first.indexOf(": ");
+        if (colon >= 0 && (first.startsWith("SyntaxError") || first.startsWith("NameError") ||
+                first.startsWith("TypeError") || first.startsWith("IndentationError"))) {
+            first = first.substring(colon + 2);
+        }
+        return first.substring(0, Math.min(first.length(), 220));
+    }
+
+    private static void notifyRuntimeDiagnostic(RobotEntity robot, ServerLevel level,
+                                                String file, int line, String message) {
+        net.minecraft.core.BlockPos pos = robot.getLinkedComputerPos();
+        if (pos == null || !level.hasChunkAt(pos) ||
+                !(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) return;
+        String source = computer.readFile(file);
+        if (source == null) {
+            file = "robot/main.py";
+            source = computer.getMainPy();
+        }
+        dev.silverwall.programmablerobot.network.RobotNetworking.broadcastDiagnostic(
+                level, pos, file, line, message, source.hashCode());
     }
 
     private static void recordLog(RobotEntity robot, ServerLevel level, String type, String message) {

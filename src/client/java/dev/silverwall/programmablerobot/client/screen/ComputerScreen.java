@@ -45,6 +45,8 @@ public final class ComputerScreen extends Screen {
     private boolean pendingOpen = false;
     private String lastSaveSent = "";
     private int readOnlyScrollLine = 0;
+    private int diagnosticLine = 0;
+    private String diagnosticMessage = "";
 
     public ComputerScreen(BlockPos computerPos, String file, String content, String status, String entries) {
         super(Component.literal("Programmable Robot"));
@@ -101,9 +103,9 @@ public final class ComputerScreen extends Screen {
             editor = null;
             return;
         }
-        int editorX = panelX + 194;
+        int editorX = panelX + 230;
         int editorY = panelY + 78;
-        int editorWidth = Math.max(100, panelWidth - 210);
+        int editorWidth = Math.max(80, panelWidth - 246);
         int editorHeight = Math.max(80, panelHeight - 132);
         editor = MultiLineEditBox.builder()
                 .setX(editorX).setY(editorY)
@@ -131,6 +133,21 @@ public final class ComputerScreen extends Screen {
     }
 
     public String currentFile() { return currentFile; }
+
+    public void acceptDiagnostic(String file, int line, String message, int revision) {
+        if (file == null || !file.equals(currentFile) || !isPythonFile()) return;
+        String currentText = editor == null ? source : editor.getValue();
+        if (currentText.hashCode() != revision) return;
+
+        diagnosticLine = Math.max(0, line);
+        diagnosticMessage = message == null ? "" : message;
+        if (diagnosticLine > 0 && !diagnosticMessage.isBlank()) {
+            status = "ERROR · LINE " + diagnosticLine + ": " + diagnosticMessage;
+        } else {
+            diagnosticLine = 0;
+            status = diagnosticMessage.isBlank() ? "PYTHON OK" : diagnosticMessage;
+        }
+    }
 
     public boolean matches(BlockPos pos, String file) {
         return computerPos.equals(pos) && currentFile.equals(file);
@@ -189,6 +206,9 @@ public final class ComputerScreen extends Screen {
         String value = editor.getValue();
         if (!value.equals(lastEditorValue)) {
             lastEditorValue = value;
+            diagnosticLine = 0;
+            diagnosticMessage = "";
+            status = "CHECKING...";
             autoSaveDirty = true;
             autoSaveDelay = 0;
         } else if (autoSaveDirty && ++autoSaveDelay >= 12) {
@@ -577,6 +597,15 @@ public final class ComputerScreen extends Screen {
 
         graphics.text(font, "● " + status, panelX + 12, panelY + panelHeight - 23,
                 status.startsWith("ERROR") ? 0xFFFF7B72 : 0xFF3FB950, false);
+        if (diagnosticLine > 0 && !diagnosticMessage.isBlank() && isPythonFile()) {
+            String diagnostic = "▲ " + diagnosticMessage;
+            int maxWidth = Math.max(40, panelWidth - 430);
+            while (font.width(diagnostic) > maxWidth && diagnostic.length() > 4) {
+                diagnostic = diagnostic.substring(0, diagnostic.length() - 4) + "...";
+            }
+            graphics.text(font, diagnostic, panelX + 230, panelY + panelHeight - 23,
+                    0xFFFF7B72, false);
+        }
 
         if (contextMenu) {
             graphics.fill(menuX, menuY, menuX + 156, menuY + 72, 0xFF202631);
@@ -615,10 +644,11 @@ public final class ComputerScreen extends Screen {
 
     private void drawPythonSyntax(GuiGraphicsExtractor graphics) {
         if (editor == null) return;
-        int editorX = panelX + 194;
+        int editorX = panelX + 230;
         int editorY = panelY + 78;
-        int editorWidth = Math.max(100, panelWidth - 210);
+        int editorWidth = Math.max(80, panelWidth - 246);
         int editorHeight = Math.max(80, panelHeight - 132);
+        int gutterX = panelX + 198;
         int textX = editorX + 4;
         int textY = editorY + 4;
         int lineHeight = font.lineHeight;
@@ -627,10 +657,22 @@ public final class ComputerScreen extends Screen {
         int scrollOffset = (int) (scroll - (double) firstLine * lineHeight);
         String[] lines = editor.getValue().split("\\n", -1);
 
-        graphics.enableScissor(textX, textY, editorX + editorWidth - 8, editorY + editorHeight - 4);
+        graphics.fill(gutterX, editorY, editorX, editorY + editorHeight, 0xFF111720);
+        graphics.fill(editorX - 1, editorY, editorX, editorY + editorHeight, 0xFF283241);
+        graphics.enableScissor(gutterX, textY, editorX + editorWidth - 8, editorY + editorHeight - 4);
         for (int lineIndex = firstLine; lineIndex < lines.length; lineIndex++) {
             int y = textY + (lineIndex - firstLine) * lineHeight - scrollOffset;
             if (y >= editorY + editorHeight - 5) break;
+
+            boolean errorLine = diagnosticLine == lineIndex + 1;
+            if (errorLine) {
+                graphics.fill(gutterX, y - 2, panelX + panelWidth - 20,
+                        y + lineHeight, 0x663F151B);
+            }
+
+            String number = Integer.toString(lineIndex + 1);
+            int numberColor = errorLine ? 0xFFFF7B72 : 0xFF6E7B8B;
+            graphics.text(font, number, editorX - 10 - font.width(number), y, numberColor, false);
             drawPythonLine(graphics, lines[lineIndex], textX, y);
         }
         graphics.disableScissor();
