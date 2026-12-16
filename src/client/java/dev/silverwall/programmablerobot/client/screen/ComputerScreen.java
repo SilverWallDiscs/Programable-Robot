@@ -12,7 +12,7 @@ import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.client.util.InputUtil;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -297,8 +297,8 @@ public final class ComputerScreen extends Screen {
         double mouseY = event.y();
         // Read the raw mouse button from MouseInput, not the compatibility accessor on Click.
         int button = event.buttonInfo().button();
-        boolean leftClick = button == InputUtil.MOUSE_BUTTON_LEFT;
-        boolean rightClick = button == InputUtil.MOUSE_BUTTON_RIGHT;
+        boolean leftClick = button == InputConstants.MOUSE_BUTTON_LEFT;
+        boolean rightClick = button == InputConstants.MOUSE_BUTTON_RIGHT;
         if (promptMode != 0) return true;
 
         if (contextMenu && leftClick) {
