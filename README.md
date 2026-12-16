@@ -9,7 +9,7 @@ A Fabric mod for **Minecraft 26.4** and **Fabric Loader 0.20.1**. It adds a comp
 - **Robot:** a stationary entity registered as `programmable_robot:robot`. It can be summoned with `/summon programmable_robot:robot`.
 - **Code storage:** the computer saves `main.py` in block entity data. A nearby robot receives the saved program; the robot also stores its own copy.
 - **Robot item:** sneak + right-click to pick up. The item preserves the Python source, files, log contents, custom name, all 27 inventory slots, and the held item.
-- **Equipped item:** the active `equip()` stack is rendered between the robot's left-hand grippers and follows the animated arm.
+- **Equipped item:** the active `equip()` stack is rendered between the robot's right-hand grippers and follows the animated arm.
 - **Python:** GraalPy is embedded. Scripts run away from the Minecraft tick thread; world actions are marshalled back to the server thread. Host class lookup, filesystem access, native access, and thread creation are disabled.
 
 ## Computer file explorer
@@ -98,4 +98,4 @@ The distributable mod jar is created in `build/libs/`.
 
 ## Models and animation
 
-The robot uses its Blockbench model with UV offsets corrected for the torso and a left-hand attachment point for equipped items, alongside its animated walking and mining arm animations. See `assets/programmable_robot/blockbench/README.md` for the prepared Blockbench replacement workflow. The robot model layer and texture lookup are kept separate from server-side behaviour and Python runtime.
+The robot uses its Blockbench model with UV offsets corrected for the torso and a right-hand attachment point for equipped items, alongside its animated walking and mining arm animations. See `assets/programmable_robot/blockbench/README.md` for the prepared Blockbench replacement workflow. The robot model layer and texture lookup are kept separate from server-side behaviour and Python runtime.
