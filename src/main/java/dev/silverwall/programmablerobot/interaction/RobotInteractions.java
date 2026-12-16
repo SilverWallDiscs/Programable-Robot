@@ -55,7 +55,8 @@ public final class RobotInteractions {
                 ItemStack robotItem = RobotItem.createStack(
                         robot.getMainPy(), robot.getLogs(),
                         robot.getCustomName() == null ? null : robot.getCustomName().getString(),
-                        robot.getProgramFiles());
+                        robot.getProgramFiles(), robot.getRobotInventory(), robot.getRobotHand(),
+                        robot.level().registryAccess());
                 if (!player.getInventory().add(robotItem)) {
                     ServerLevel serverLevel = (ServerLevel) player.level();
                     serverLevel.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(
