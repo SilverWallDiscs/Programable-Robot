@@ -228,7 +228,7 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
     public void setupAnim(RobotRenderState state) {
         float age = state.ageInTicks;
         float swing = state.walkAnimationPos * 0.6662F;
-        float amount = Mth.clamp(state.walkAnimationSpeed, 0.0F, 1.0F);
+        float amount = Math.max(0.0F, Math.min(1.0F, state.walkAnimationSpeed));
         float legSwing = Mth.cos(swing) * 0.72F * amount;
 
         body.y = BODY_Y + Mth.abs(Mth.sin(age * 0.08F)) * 0.045F +
