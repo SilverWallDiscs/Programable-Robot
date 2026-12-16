@@ -25,6 +25,9 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
     shadow "org.graalvm.python:python-embedding:${project.graalpy_version}"
+    // GraalPy delegates Python regular-expression execution to the Truffle regex language.
+    // Include it explicitly in the shaded runtime so Context can resolve language id "regex".
+    shadow "org.graalvm.regex:regex:${project.graalpy_version}"
 }
 
 processResources {
