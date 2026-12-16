@@ -13,6 +13,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -42,9 +43,12 @@ public final class RobotInteractions {
         });
 
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
-            if (!(entity instanceof RobotEntity robot) || level.isClientSide()) {
-                return InteractionResult.PASS;
-            }
+            if (!(entity instanceof RobotEntity robot)) return InteractionResult.PASS;
+            if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+            // SUCCESS on the client consumes the click and sends the interaction packet.
+            // Returning PASS client-side would prevent the server toggle from ever running.
+            if (level.isClientSide()) return InteractionResult.SUCCESS;
+            if (player.isSpectator()) return InteractionResult.FAIL;
 
             if (player.isShiftKeyDown()) {
                 RobotPythonRuntime.stop(robot);
