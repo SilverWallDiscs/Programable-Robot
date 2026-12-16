@@ -1,7 +1,6 @@
 package dev.silverwall.programmablerobot.python;
 
 import com.google.gson.Gson;
-
 import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import net.fabricmc.fabric.api.entity.FakePlayer;
@@ -46,40 +45,68 @@ public final class RobotApi {
 
     @HostAccess.Export
     public boolean move(String directionName) {
-        return onServer(() -> {
+        CompletableFuture<Boolean> action = onServer(() -> {
             Direction direction = parseDirection(directionName);
-            if (direction == null) return false;
-            AABB destination = robot.getBoundingBox().move(
-                    direction.getStepX(), direction.getStepY(), direction.getStepZ());
-            if (!level.noCollision(robot, destination)) return false;
-            robot.setPos(
-                    robot.getX() + direction.getStepX(),
-                    robot.getY() + direction.getStepY(),
-                    robot.getZ() + direction.getStepZ()
-            );
-            robot.setDeltaMovement(Vec3.ZERO);
+            if (direction == null || !direction.getAxis().isHorizontal()) {
+                return CompletableFuture.completedFuture(false);
+            }
             updateFacing(direction);
-            return true;
+            return robot.beginWalk(direction);
         });
+        return awaitAction(action);
     }
 
     @HostAccess.Export
     public boolean look(String directionName) {
         return onServer(() -> {
             Direction direction = parseCardinal(directionName);
-            if (direction == null) return false;
+            if (direction == null || !direction.getAxis().isHorizontal()) return false;
             updateFacing(direction);
             return true;
         });
     }
 
     @HostAccess.Export
-    public boolean break_block() {
+    public String looking() {
+        return looking(1);
+    }
+
+    @HostAccess.Export
+    public String looking(int distance) {
         return onServer(() -> {
-            BlockPos target = frontBlock();
-            if (level.getBlockState(target).isAir()) return false;
-            return level.destroyBlock(target, true, robot);
+            int safeDistance = Math.max(1, Math.min(16, distance));
+            BlockPos target = robot.blockPosition().relative(robot.getDirection(), safeDistance);
+            return describe(target);
         });
+    }
+
+    @HostAccess.Export
+    public boolean break_block() {
+        CompletableFuture<Boolean> action = onServer(() -> {
+            BlockPos target = frontBlock();
+            BlockState state = level.getBlockState(target);
+            if (state.isAir() || state.getDestroySpeed(level, target) < 0.0F) {
+                return CompletableFuture.completedFuture(false);
+            }
+
+            FakePlayer fakePlayer = FakePlayer.get(level);
+            fakePlayer.setPos(robot.getX(), robot.getY(), robot.getZ());
+            fakePlayer.setYRot(robot.getYRot());
+            fakePlayer.setXRot(robot.getXRot());
+            fakePlayer.setItemInHand(InteractionHand.MAIN_HAND, robot.getRobotHand().copy());
+
+            float progressPerTick = state.getDestroyProgress(fakePlayer, level, target);
+            if (progressPerTick <= 0.0F) {
+                return CompletableFuture.completedFuture(false);
+            }
+
+            return robot.beginMining(target, progressPerTick, () -> {
+                boolean destroyed = level.destroyBlock(target, true, fakePlayer);
+                robot.setRobotHand(fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy());
+                return destroyed;
+            });
+        });
+        return awaitAction(action);
     }
 
     @HostAccess.Export
@@ -149,19 +176,17 @@ public final class RobotApi {
 
     @HostAccess.Export
     public boolean jump(String directionName) {
-        return onServer(() -> {
+        CompletableFuture<Boolean> action = onServer(() -> {
             Direction direction = directionName == null || directionName.isBlank()
                     ? null : parseCardinal(directionName);
-            if (directionName != null && !directionName.isBlank() && direction == null) return false;
-            int dx = direction == null ? 0 : direction.getStepX();
-            int dz = direction == null ? 0 : direction.getStepZ();
-            AABB destination = robot.getBoundingBox().move(dx, 1, dz);
-            if (!level.noCollision(robot, destination)) return false;
-            robot.setPos(robot.getX() + dx, robot.getY() + 1.0D, robot.getZ() + dz);
-            robot.setDeltaMovement(Vec3.ZERO);
+            if (directionName != null && !directionName.isBlank() &&
+                    (direction == null || !direction.getAxis().isHorizontal())) {
+                return CompletableFuture.completedFuture(false);
+            }
             if (direction != null) updateFacing(direction);
-            return true;
+            return robot.beginJump(direction);
         });
+        return awaitAction(action);
     }
 
     @HostAccess.Export
@@ -200,7 +225,7 @@ public final class RobotApi {
     @HostAccess.Export
     public String read_file(String path) {
         if (path == null || path.length() > 128 || path.startsWith("/") ||
-                path.contains("..") || path.contains("\\\\")) return null;
+                path.contains("\\\\")) return null;
         return robot.getProgramFile(path);
     }
 
@@ -344,12 +369,25 @@ public final class RobotApi {
             if (robot.isRemoved()) return;
             robot.appendLog("[INFO] " + safe);
             ProgrammableRobot.LOGGER.info("[Robot {}] {}", robot.getUUID(), safe);
-            net.minecraft.core.BlockPos linkedPos = robot.getLinkedComputerPos();
+            BlockPos linkedPos = robot.getLinkedComputerPos();
             if (linkedPos != null && level.hasChunkAt(linkedPos) &&
                     level.getBlockEntity(linkedPos) instanceof dev.silverwall.programmablerobot.block.ComputerBlockEntity computer) {
                 computer.appendLog("[INFO] " + safe);
             }
         });
+    }
+
+    private boolean awaitAction(CompletableFuture<Boolean> action) {
+        try {
+            return action.get(300, TimeUnit.SECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            level.getServer().execute(robot::cancelRobotAction);
+            return false;
+        } catch (Exception exception) {
+            level.getServer().execute(robot::cancelRobotAction);
+            throw new IllegalStateException("Robot action failed: " + exception.getMessage(), exception);
+        }
     }
 
     private BlockPos frontBlock() {

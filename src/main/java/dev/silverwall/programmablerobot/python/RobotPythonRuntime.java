@@ -34,6 +34,7 @@ public final class RobotPythonRuntime {
 
             move = robot.move
             look = robot.look
+            looking = robot.looking
             break_block = robot.break_block
             mine = robot.break_block
             use = robot.use
@@ -143,7 +144,10 @@ public final class RobotPythonRuntime {
                 }
                 RUNS.remove(id, state);
                 serverLevel.getServer().execute(() -> {
-                    if (!robot.isRemoved()) robot.setRunning(false);
+                    if (!robot.isRemoved()) {
+                        robot.cancelRobotAction();
+                        robot.setRunning(false);
+                    }
                 });
             }
         });
@@ -161,6 +165,7 @@ public final class RobotPythonRuntime {
                 }
             }
         }
+        robot.cancelRobotAction();
         robot.setRunning(false);
         robot.setRuntimeMessage("STOPPED");
     }

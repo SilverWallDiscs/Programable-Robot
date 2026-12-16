@@ -19,6 +19,7 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
     @Override
     public void extractRenderState(RobotEntity entity, RobotRenderState state, float partialTick) {
         super.extractRenderState(entity, state, partialTick);
+        state.mining = entity.isMining();
     }
 
     @Override
