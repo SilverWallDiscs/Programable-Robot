@@ -12,6 +12,7 @@ import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -39,6 +40,8 @@ public final class ComputerScreen extends Screen {
     private String lastEditorValue = "";
     private int autoSaveDelay = 0;
     private boolean autoSaveDirty = false;
+    private boolean pendingOpen = false;
+    private String lastSaveSent = "";
 
     public ComputerScreen(BlockPos computerPos, String file, String content, String status, String entries) {
         super(Component.literal("Programmable Robot"));
@@ -83,6 +86,7 @@ public final class ComputerScreen extends Screen {
     }
 
     private boolean isMain() { return "robot/main.py".equals(currentFile); }
+    private boolean isPythonFile() { return currentFile != null && currentFile.toLowerCase().endsWith(".py"); }
 
     @Override
     protected void init() {
@@ -100,7 +104,7 @@ public final class ComputerScreen extends Screen {
         int editorHeight = Math.max(80, panelHeight - 132);
         editor = MultiLineEditBox.builder()
                 .setX(editorX).setY(editorY)
-                .setTextColor(0xFFE6EDF3)
+                .setTextColor(isPythonFile() ? 0x00000000 : 0xFFE6EDF3)
                 .setTextShadow(false)
                 .setCursorColor(0xFF58A6FF)
                 .setShowBackground(false)
@@ -122,6 +126,10 @@ public final class ComputerScreen extends Screen {
         return computerPos.equals(pos) && currentFile.equals(file);
     }
 
+    public boolean belongsTo(BlockPos pos) {
+        return computerPos.equals(pos);
+    }
+
     public void acceptServerUpdate(String file, String content, String newStatus, String newEntries) {
         if (file == null || !file.equals(currentFile)) return;
         source = content == null ? "" : content;
@@ -130,10 +138,30 @@ public final class ComputerScreen extends Screen {
             entriesText = newEntries;
             parseEntries();
         }
-        if (editor != null && !editor.getValue().equals(source)) editor.setValue(source);
-        lastEditorValue = source;
-        autoSaveDirty = false;
-        autoSaveDelay = 0;
+
+        if (pendingOpen) {
+            if (editor != null) editor.setValue(source);
+            lastEditorValue = source;
+            lastSaveSent = source;
+            autoSaveDirty = false;
+            autoSaveDelay = 0;
+            pendingOpen = false;
+            return;
+        }
+
+        if (editor != null) {
+            String localText = editor.getValue();
+            lastEditorValue = localText;
+            if (localText.equals(source)) {
+                lastSaveSent = source;
+                autoSaveDirty = false;
+                autoSaveDelay = 0;
+            } else if (!localText.equals(lastSaveSent)) {
+                // A late acknowledgement must never overwrite newer text typed locally.
+                autoSaveDirty = true;
+                autoSaveDelay = 0;
+            }
+        }
     }
 
     @Override
@@ -155,6 +183,7 @@ public final class ComputerScreen extends Screen {
             autoSaveDirty = false;
             autoSaveDelay = 0;
             source = value;
+            lastSaveSent = value;
             ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "save", currentFile, source));
             status = "AUTO-SAVED";
         }
@@ -167,10 +196,19 @@ public final class ComputerScreen extends Screen {
         }
     }
 
-    private void openFile(String path) {
-        saveBeforeFileOperation();
+    private void prepareFileSwitch(String path) {
         contextMenu = false;
         currentFile = path;
+        pendingOpen = true;
+        autoSaveDirty = false;
+        autoSaveDelay = 0;
+        clearWidgets();
+        init();
+    }
+
+    private void openFile(String path) {
+        saveBeforeFileOperation();
+        prepareFileSwitch(path);
         status = "OPENING " + path;
         ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "open", path, ""));
     }
@@ -216,7 +254,9 @@ public final class ComputerScreen extends Screen {
                 promptMode = 0;
                 return;
             }
-            ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "create_file", path, currentFile));
+            String previousFile = currentFile;
+            prepareFileSwitch(path);
+            ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "create_file", path, previousFile));
             status = "CREATING " + path;
         } else {
             ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "create_dir", path, currentFile));
@@ -234,7 +274,11 @@ public final class ComputerScreen extends Screen {
             return;
         }
         saveBeforeFileOperation();
-        ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "delete", selectedPath, currentFile));
+        String activeFile = currentFile;
+        boolean deletingActive = activeFile.equals(selectedPath) || activeFile.startsWith(selectedPath + "/");
+        if (deletingActive) prepareFileSwitch("robot/main.py");
+        ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "delete", selectedPath,
+                deletingActive ? "robot/main.py" : activeFile));
         status = "DELETING " + selectedPath;
     }
 
@@ -248,12 +292,14 @@ public final class ComputerScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double mouseX = event.x();
         double mouseY = event.y();
-        int button = event.button();
+        // Read the raw GLFW button from MouseInput, not the compatibility accessor on Click.
+        int button = event.buttonInfo().button();
+        boolean leftClick = button == GLFW.GLFW_MOUSE_BUTTON_LEFT;
+        boolean rightClick = button == GLFW.GLFW_MOUSE_BUTTON_RIGHT;
         if (promptMode != 0) return true;
 
-        if (contextMenu && button == 0) {
-            if (mouseX >= menuX && mouseX <= menuX + 156 &&
-                    mouseY >= menuY && mouseY < menuY + 72) {
+        if (contextMenu && leftClick) {
+            if (inside(mouseX, mouseY, menuX, menuY, 156, 72)) {
                 int item = (int) ((mouseY - menuY) / 24.0);
                 contextMenu = false;
                 if (item == 0) openPrompt(1);
@@ -264,18 +310,18 @@ public final class ComputerScreen extends Screen {
             contextMenu = false;
         }
 
-        if (button == 1 && mouseX >= panelX + 8 && mouseX <= panelX + 184 &&
-                mouseY >= panelY + 64 && mouseY <= panelY + panelHeight - 42) {
+        boolean inExplorer = inside(mouseX, mouseY, panelX + 8, panelY + 64, 176, panelHeight - 106);
+        if (rightClick && inExplorer) {
             int row = (int) ((mouseY - (panelY + 82)) / 17.0);
             List<Entry> visible = visibleEntries();
             if (row >= 0 && row < visible.size()) selectedPath = visible.get(row).path();
-            menuX = Math.min((int) mouseX, width - 140);
-            menuY = Math.min((int) mouseY, height - 68);
+            menuX = Math.max(0, Math.min((int) mouseX, width - 156));
+            menuY = Math.max(0, Math.min((int) mouseY, height - 72));
             contextMenu = true;
             return true;
         }
 
-        if (button == 0 && mouseX >= panelX + 8 && mouseX <= panelX + 184 &&
+        if (leftClick && inExplorer &&
                 mouseY >= panelY + 82 && mouseY <= panelY + panelHeight - 42) {
             int row = (int) ((mouseY - (panelY + 82)) / 17.0);
             List<Entry> visible = visibleEntries();
@@ -284,30 +330,40 @@ public final class ComputerScreen extends Screen {
                 selectedPath = entry.path();
                 if (entry.directory()) {
                     if (!expanded.add(entry.path())) expanded.remove(entry.path());
-                } else openFile(entry.path());
+                } else {
+                    openFile(entry.path());
+                }
                 return true;
             }
+            return true;
         }
 
-        if (button == 0 && "logs/latest.log".equals(currentFile) &&
-                mouseX >= panelX + panelWidth - 94 && mouseX <= panelX + panelWidth - 14 &&
-                mouseY >= panelY + 42 && mouseY <= panelY + 65) {
+        if (leftClick && "logs/latest.log".equals(currentFile) &&
+                inside(mouseX, mouseY, panelX + panelWidth - 94, panelY + 42, 80, 23)) {
             copyLog();
             return true;
         }
 
-        if (button == 0 && mouseY >= panelY + panelHeight - 36 && mouseY <= panelY + panelHeight - 8) {
-            if (isMain()) {
-                if (inside(mouseX, mouseY, panelX + panelWidth - 198, panelY + panelHeight - 36, 62, 26)) send("save");
-                else if (inside(mouseX, mouseY, panelX + panelWidth - 134, panelY + panelHeight - 36, 64, 26)) send("run");
-                else if (inside(mouseX, mouseY, panelX + panelWidth - 68, panelY + panelHeight - 36, 60, 26)) send("stop");
-                else return super.mouseClicked(event, doubleClick);
-                return true;
-            }
-            if (!isReadOnly() && inside(mouseX, mouseY, panelX + panelWidth - 78, panelY + panelHeight - 36, 66, 26)) {
+        if (leftClick && isMain() &&
+                mouseY >= panelY + panelHeight - 36 && mouseY <= panelY + panelHeight - 8) {
+            if (inside(mouseX, mouseY, panelX + panelWidth - 198, panelY + panelHeight - 36, 62, 26)) {
                 send("save");
                 return true;
             }
+            if (inside(mouseX, mouseY, panelX + panelWidth - 134, panelY + panelHeight - 36, 64, 26)) {
+                send("run");
+                return true;
+            }
+            if (inside(mouseX, mouseY, panelX + panelWidth - 68, panelY + panelHeight - 36, 60, 26)) {
+                send("stop");
+                return true;
+            }
+        }
+
+        if (leftClick && !isMain() && !isReadOnly() &&
+                inside(mouseX, mouseY, panelX + panelWidth - 78, panelY + panelHeight - 36, 66, 26)) {
+            send("save");
+            return true;
         }
         return super.mouseClicked(event, doubleClick);
     }
@@ -352,6 +408,7 @@ public final class ComputerScreen extends Screen {
         graphics.fill(panelX, panelY + 30, panelX + panelWidth, panelY + 31, 0xFF343B48);
         graphics.fill(panelX + 8, panelY + 66, panelX + 184, panelY + panelHeight - 42, 0xFF202630);
         graphics.fill(panelX + 190, panelY + 66, panelX + panelWidth - 10, panelY + panelHeight - 42, 0xFF0D1117);
+        if (editor != null && isPythonFile()) drawPythonSyntax(graphics);
         super.extractRenderState(graphics);
 
         graphics.text(font, "◈  ROBOT WORKSPACE", panelX + 12, panelY + 10, 0xFFE6EDF3, false);
@@ -419,6 +476,116 @@ public final class ComputerScreen extends Screen {
             graphics.text(font, "ENTER to create  •  ESC to cancel", dx + 12, dy + 54, 0xFF8B949E, false);
         }
         graphics.fill(panelX, panelY + panelHeight - 1, panelX + panelWidth, panelY + panelHeight, 0xFF303846);
+    }
+
+
+    private static final Set<String> PY_KEYWORDS = Set.of(
+            "def", "class", "return", "yield", "async", "await", "if", "elif", "else",
+            "for", "while", "break", "continue", "try", "except", "finally", "raise",
+            "with", "as", "pass", "lambda", "global", "nonlocal", "assert", "del",
+            "in", "is", "not", "and", "or", "match", "case"
+    );
+    private static final Set<String> PY_BUILTINS = Set.of(
+            "print", "len", "range", "str", "int", "float", "bool", "list", "dict",
+            "tuple", "set", "sum", "min", "max", "abs", "round", "enumerate", "zip",
+            "map", "filter", "open", "type", "super", "object", "isinstance", "hasattr"
+    );
+
+    private void drawPythonSyntax(GuiGraphicsExtractor graphics) {
+        if (editor == null) return;
+        int editorX = panelX + 194;
+        int editorY = panelY + 78;
+        int editorWidth = Math.max(100, panelWidth - 210);
+        int editorHeight = Math.max(80, panelHeight - 132);
+        int textX = editorX + 4;
+        int textY = editorY + 4;
+        int lineHeight = font.lineHeight;
+        double scroll = editor.scrollAmount();
+        int firstLine = Math.max(0, (int) (scroll / lineHeight));
+        int scrollOffset = (int) (scroll - (double) firstLine * lineHeight);
+        String[] lines = editor.getValue().split("\\n", -1);
+
+        graphics.enableScissor(textX, textY, editorX + editorWidth - 8, editorY + editorHeight - 4);
+        for (int lineIndex = firstLine; lineIndex < lines.length; lineIndex++) {
+            int y = textY + (lineIndex - firstLine) * lineHeight - scrollOffset;
+            if (y >= editorY + editorHeight - 5) break;
+            drawPythonLine(graphics, lines[lineIndex], textX, y);
+        }
+        graphics.disableScissor();
+    }
+
+    private void drawPythonLine(GuiGraphicsExtractor graphics, String line, int startX, int y) {
+        int i = 0;
+        int x = startX;
+        String previousWord = "";
+        while (i < line.length()) {
+            int begin = i;
+            char ch = line.charAt(i);
+            int color;
+
+            if (ch == '#') {
+                color = 0xFF8B949E;
+                i = line.length();
+            } else if (ch == '\'' || ch == '"') {
+                color = 0xFF98C379;
+                boolean triple = i + 2 < line.length() &&
+                        line.charAt(i + 1) == ch && line.charAt(i + 2) == ch;
+                i += triple ? 3 : 1;
+                while (i < line.length()) {
+                    if (line.charAt(i) == '\\\\') {
+                        i = Math.min(line.length(), i + 2);
+                        continue;
+                    }
+                    if (line.charAt(i) == ch) {
+                        if (!triple) { i++; break; }
+                        if (i + 2 < line.length() && line.charAt(i + 1) == ch && line.charAt(i + 2) == ch) {
+                            i += 3;
+                            break;
+                        }
+                    }
+                    i++;
+                }
+            } else if (Character.isDigit(ch)) {
+                color = 0xFF79C0FF;
+                i++;
+                while (i < line.length()) {
+                    char n = line.charAt(i);
+                    if (Character.isLetterOrDigit(n) || n == '_' || n == '.') i++;
+                    else break;
+                }
+            } else if (Character.isJavaIdentifierStart(ch)) {
+                i++;
+                while (i < line.length() && Character.isJavaIdentifierPart(line.charAt(i))) i++;
+                String word = line.substring(begin, i);
+                int next = i;
+                while (next < line.length() && Character.isWhitespace(line.charAt(next))) next++;
+                boolean call = next < line.length() && line.charAt(next) == '(';
+                if (word.equals("import") || word.equals("from") || word.equals("as")) {
+                    color = 0xFFFF79C6;
+                } else if (word.equals("def") || word.equals("class") || PY_KEYWORDS.contains(word)) {
+                    color = 0xFFC792EA;
+                } else if (word.equals("True") || word.equals("False") || word.equals("None")) {
+                    color = 0xFFFFB86C;
+                } else if (call) {
+                    color = 0xFFC792EA;
+                } else if (PY_BUILTINS.contains(word)) {
+                    color = 0xFF56B6C2;
+                } else if (previousWord.equals("def") || previousWord.equals("class")) {
+                    color = 0xFFC792EA;
+                } else {
+                    color = 0xFFE6EDF3;
+                }
+                previousWord = word;
+            } else {
+                i++;
+                if ("+-=*/%<>!&|^~".indexOf(ch) >= 0) color = 0xFFD19A66;
+                else color = 0xFF8B949E;
+            }
+
+            String token = line.substring(begin, i);
+            graphics.text(font, token, x, y, color, false);
+            x += font.width(token);
+        }
     }
 
     private static boolean inside(double mx, double my, int x, int y, int w, int h) {

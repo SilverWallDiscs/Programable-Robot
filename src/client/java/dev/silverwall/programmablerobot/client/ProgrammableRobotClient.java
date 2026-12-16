@@ -27,10 +27,13 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(ComputerOpenPayload.TYPE, (payload, context) -> {
             context.client().execute(() -> {
-                if (activeComputerScreen != null && activeComputerScreen.matches(payload.pos(), payload.file())) {
-                    activeComputerScreen.acceptServerUpdate(
-                            payload.file(), payload.content(), payload.status(), payload.entries()
-                    );
+                if (activeComputerScreen != null && activeComputerScreen.belongsTo(payload.pos())) {
+                    // Ignore late replies for the previously opened file on this same computer.
+                    if (activeComputerScreen.matches(payload.pos(), payload.file())) {
+                        activeComputerScreen.acceptServerUpdate(
+                                payload.file(), payload.content(), payload.status(), payload.entries()
+                        );
+                    }
                 } else {
                     ComputerScreen next = new ComputerScreen(
                             payload.pos(), payload.file(), payload.content(), payload.status(), payload.entries()
