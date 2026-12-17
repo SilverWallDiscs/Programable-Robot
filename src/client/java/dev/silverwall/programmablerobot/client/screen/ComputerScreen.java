@@ -591,8 +591,13 @@ public final class ComputerScreen extends Screen {
             graphics.enableScissor(viewX, viewY, viewRight, viewBottom);
             for (int i = readOnlyScrollLine; i < Math.min(lines.length, readOnlyScrollLine + visibleLines); i++) {
                 String line = lines[i];
-                if (line.length() > 100) line = line.substring(0, 97) + "...";
-                graphics.text(font, line, viewX, viewY + (i - readOnlyScrollLine) * 10, 0xFFB7C5D3, false);
+                int lineY = viewY + (i - readOnlyScrollLine) * 10;
+                if ("config/info.txt".equals(currentFile)) {
+                    drawInfoLine(graphics, line, viewX, lineY);
+                } else {
+                    if (line.length() > 100) line = line.substring(0, 97) + "...";
+                    graphics.text(font, line, viewX, lineY, 0xFFB7C5D3, false);
+                }
             }
             graphics.disableScissor();
 
@@ -771,6 +776,58 @@ public final class ComputerScreen extends Screen {
             graphics.text(font, token, x, y, color, false);
             x += font.width(token);
         }
+    }
+
+    private void drawInfoLine(GuiGraphicsExtractor graphics, String line, int x, int y) {
+        final int defaultColor = 0xFFB7C5D3;
+        int color = defaultColor;
+        StringBuilder segment = new StringBuilder();
+        int drawX = x;
+
+        for (int i = 0; i < line.length(); i++) {
+            char current = line.charAt(i);
+            if (current == '\u00A7' && i + 1 < line.length()) {
+                if (!segment.isEmpty()) {
+                    String value = segment.toString();
+                    graphics.text(font, value, drawX, y, color, false);
+                    drawX += font.width(value);
+                    segment.setLength(0);
+                }
+
+                int nextColor = legacyTextColor(Character.toLowerCase(line.charAt(++i)));
+                if (nextColor >= 0) color = nextColor;
+                else color = defaultColor;
+            } else {
+                segment.append(current);
+            }
+        }
+
+        if (!segment.isEmpty()) {
+            graphics.text(font, segment.toString(), drawX, y, color, false);
+        }
+    }
+
+    private static int legacyTextColor(char code) {
+        return switch (code) {
+            case '0' -> 0xFF000000;
+            case '1' -> 0xFF0000AA;
+            case '2' -> 0xFF00AA00;
+            case '3' -> 0xFF00AAAA;
+            case '4' -> 0xFFAA0000;
+            case '5' -> 0xFFAA00AA;
+            case '6' -> 0xFFFFAA00;
+            case '7' -> 0xFFAAAAAA;
+            case '8' -> 0xFF555555;
+            case '9' -> 0xFF5555FF;
+            case 'a' -> 0xFF55FF55;
+            case 'b' -> 0xFF55FFFF;
+            case 'c' -> 0xFFFF5555;
+            case 'd' -> 0xFFFF55FF;
+            case 'e' -> 0xFFFFFF55;
+            case 'f' -> 0xFFFFFFFF;
+            case 'r' -> 0xFFB7C5D3;
+            default -> -1;
+        };
     }
 
     private static boolean inside(double mx, double my, int x, int y, int w, int h) {

@@ -214,6 +214,14 @@ jobs:
               "src/client/java/dev/silverwall/programmablerobot/client/ProgrammableRobotClient.java"
           ).read_text(encoding="utf-8")
           log_payload = (root / "network/ComputerLogUpdatePayload.java").read_text(encoding="utf-8")
+          computer_guide = (root / "block/ComputerBlockEntity.java").read_text(encoding="utf-8")
+          computer_screen = Path(
+              "src/client/java/dev/silverwall/programmablerobot/client/screen/ComputerScreen.java"
+          ).read_text(encoding="utf-8")
+          assert "§b" in computer_guide and "§e[09] PYTHON TIPS" in computer_guide
+          assert "§amove()" in computer_guide and "§aprint(" in computer_guide
+          assert "drawInfoLine" in computer_screen and "legacyTextColor" in computer_screen
+          assert '"config/info.txt".equals(currentFile)' in computer_screen
           assert "PICK UP" in screen and "EntityPortraitWidget" in screen
           assert "SCREEN_WIDTH = 196" in screen and "SCREEN_HEIGHT = 276" in screen, "Robot screen is not compact"
           assert "drawSlotGrid" in screen, "Inventory slot grids are not drawn"
