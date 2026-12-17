@@ -6,6 +6,7 @@ import dev.silverwall.programmablerobot.registry.ModBlockEntities;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModEntities;
 import dev.silverwall.programmablerobot.registry.ModItems;
+import dev.silverwall.programmablerobot.registry.ModSounds;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.resources.Identifier;
@@ -24,6 +25,7 @@ public final class ProgrammableRobot implements ModInitializer {
     @Override
     public void onInitialize() {
         ModBlocks.register();
+        ModSounds.register();
         ModBlockEntities.register();
         ModItems.register();
         ModEntities.register();
@@ -34,6 +36,8 @@ public final class ProgrammableRobot implements ModInitializer {
                 .register(entries -> {
                     entries.accept(ModItems.COMPUTER);
                     entries.accept(ModItems.ROBOT);
+                    entries.accept(ModItems.CHARGING_STATION);
+                    entries.accept(ModItems.WINDING_THE_RAM_DISC);
                 });
     }
 }
