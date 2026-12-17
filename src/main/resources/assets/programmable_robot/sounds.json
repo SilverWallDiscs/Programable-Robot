@@ -1,0 +1,60 @@
+{
+  "completed_task": {
+    "sounds": [
+      "programmable_robot:completed_task"
+    ]
+  },
+  "enter_computer": {
+    "sounds": [
+      "programmable_robot:enter_computer"
+    ]
+  },
+  "charging": {
+    "sounds": [
+      "programmable_robot:charging"
+    ]
+  },
+  "task_error": {
+    "sounds": [
+      "programmable_robot:task_error"
+    ]
+  },
+  "voice_1": {
+    "sounds": [
+      "programmable_robot:voice_1"
+    ]
+  },
+  "voice_2": {
+    "sounds": [
+      "programmable_robot:voice_2"
+    ]
+  },
+  "voice_3": {
+    "sounds": [
+      "programmable_robot:Voice_3"
+    ]
+  },
+  "robot_hurt_1": {
+    "sounds": [
+      "programmable_robot:robot_hurt1"
+    ]
+  },
+  "robot_hurt_2": {
+    "sounds": [
+      "programmable_robot:robot_hurt2"
+    ]
+  },
+  "robot_hurt_3": {
+    "sounds": [
+      "programmable_robot:robot_hurt3"
+    ]
+  },
+  "winding_the_ram": {
+    "sounds": [
+      {
+        "name": "programmable_robot:winding_the_ram",
+        "stream": true
+      }
+    ]
+  }
+}
