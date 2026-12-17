@@ -12,6 +12,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
@@ -31,6 +32,7 @@ public final class RobotMenu extends AbstractContainerMenu {
 
     private final RobotEntity robot;
     private final int robotEntityId;
+    private final int[] clientInfo = new int[2];
 
     // Client constructor: the slot contents arrive through vanilla menu sync.
     public RobotMenu(int containerId, Inventory playerInventory, RobotMenuData data) {
@@ -77,10 +79,43 @@ public final class RobotMenu extends AbstractContainerMenu {
 
         // The player inventory is included so items can be moved in and out.
         addStandardInventorySlots(playerInventory, 12, 268);
+
+        // Running state and battery are synchronized separately from the entity
+        // because they are server-owned values, not vanilla entity metadata.
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return robot == null ? clientInfo[0] : (robot.isRunning() ? 1 : 0);
+            }
+
+            @Override
+            public void set(int value) {
+                clientInfo[0] = value;
+            }
+        });
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return robot == null ? clientInfo[1] : robot.getBatteryLevel();
+            }
+
+            @Override
+            public void set(int value) {
+                clientInfo[1] = Math.max(0, Math.min(100, value));
+            }
+        });
     }
 
     public int getRobotEntityId() {
         return robotEntityId;
+    }
+
+    public boolean isRobotRunning() {
+        return clientInfo[0] != 0;
+    }
+
+    public int getRobotBatteryLevel() {
+        return Math.max(0, Math.min(100, clientInfo[1]));
     }
 
     @Override

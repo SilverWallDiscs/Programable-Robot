@@ -28,9 +28,7 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
     private static final int RUN_HEIGHT = 22;
 
     public RobotScreen(RobotMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title);
-        imageWidth = 372;
-        imageHeight = 354;
+        super(menu, inventory, title, 372, 354);
         titleLabelX = 12;
         titleLabelY = 10;
         inventoryLabelX = 12;
@@ -38,7 +36,7 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
     }
 
     @Override
-    protected void extractBackground(GuiGraphicsExtractor graphics) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         int x = leftPos;
         int y = topPos;
 
@@ -93,13 +91,13 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
         Entity entity = Minecraft.getInstance().level == null
                 ? null : Minecraft.getInstance().level.getEntity(menu.getRobotEntityId());
         if (entity instanceof RobotEntity robot) {
-            String status = robot.isRunning() ? "RUNNING" : "IDLE";
+            String status = menu.isRobotRunning() ? "RUNNING" : "IDLE";
             graphics.text(font, status, x + 144, y + 42,
-                    robot.isRunning() ? ACCENT : 0xFF38434D, false);
-            graphics.text(font, "BATTERY " + robot.getBatteryLevel() + "%", x + 144, y + 57,
+                    menu.isRobotRunning() ? ACCENT : 0xFF38434D, false);
+            graphics.text(font, "BATTERY " + menu.getRobotBatteryLevel() + "%", x + 144, y + 57,
                     0xFF303943, false);
             graphics.fill(x + 144, y + 72, x + 200, y + 78, 0xFF68717A);
-            int width = 56 * robot.getBatteryLevel() / 100;
+            int width = 56 * menu.getRobotBatteryLevel() / 100;
             if (width > 0) graphics.fill(x + 144, y + 72, x + 144 + width, y + 78, ACCENT);
         }
     }
