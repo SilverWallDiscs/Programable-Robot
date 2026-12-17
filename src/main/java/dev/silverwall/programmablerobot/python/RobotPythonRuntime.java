@@ -3,7 +3,6 @@ package dev.silverwall.programmablerobot.python;
 import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
@@ -47,7 +46,17 @@ public final class RobotPythonRuntime {
             place_block = robot.place_block
             surround = lambda: _json.loads(robot.surroundJson())
             jump = robot.jump
-            inv = lambda: _json.loads(robot.invJson())
+            def inv(item=None):
+                if item is None:
+                    return _json.loads(robot.invJson())
+                return robot.countItem(str(item))
+            def has(item=None):
+                if item is None:
+                    return robot.hasItems()
+                return robot.hasItem(str(item))
+            has_item = has
+            has_items = lambda: robot.hasItems()
+            read_file = robot.read_file
             coords = lambda: _json.loads(robot.coordsJson())
             drop = robot.drop
             equip = robot.equip
@@ -56,6 +65,8 @@ public final class RobotPythonRuntime {
             log = robot.log
             name = robot.name
             say = robot.say
+            wget = lambda url, path="main.py": robot.wget(str(url), path)
+            pastebin = lambda code, path="main.py": robot.pastebin(str(code), path)
 
             class _RobotModuleLoader(_abc.Loader):
                 def __init__(self, source):
@@ -85,8 +96,8 @@ public final class RobotPythonRuntime {
      * discarded so their results cannot overwrite diagnostics for newer edits.
      */
     public static void validateSyntax(ServerLevel level, net.minecraft.server.level.ServerPlayer player,
-                                      ComputerBlockEntity computer, String file, String code) {
-        String key = level.dimension().toString() + ":" + computer.getBlockPos() + ":" + file;
+                                      RobotEntity robot, String file, String code) {
+        String key = level.dimension().toString() + ":" + robot.getUUID() + ":" + file;
         AtomicInteger token = VALIDATION_TOKENS.computeIfAbsent(key, ignored -> new AtomicInteger());
         int validationToken = token.incrementAndGet();
         int sourceRevision = code.hashCode();
@@ -110,10 +121,14 @@ public final class RobotPythonRuntime {
             final int resultLine = line;
             final String resultMessage = message;
             level.getServer().execute(() -> {
-                if (player.isRemoved() || token.get() != validationToken) return;
-                if (level.getBlockEntity(computer.getBlockPos()) != computer) return;
+                if (player.isRemoved() || robot.isRemoved() || token.get() != validationToken) return;
+                net.minecraft.core.BlockPos computerPos = robot.getLinkedComputerPos();
+                if (computerPos == null || !level.hasChunkAt(computerPos) ||
+                        !(level.getBlockEntity(computerPos) instanceof ComputerBlockEntity)) return;
                 dev.silverwall.programmablerobot.network.RobotNetworking.sendDiagnostic(
-                        player, computer.getBlockPos(), file, resultLine, resultMessage, sourceRevision);
+                        player, computerPos,
+                        dev.silverwall.programmablerobot.network.RobotNetworking.virtualPath(robot, file),
+                        resultLine, resultMessage, sourceRevision);
             });
         });
     }
@@ -149,7 +164,7 @@ public final class RobotPythonRuntime {
                 Value bindings = context.getBindings("python");
                 bindings.putMember("robot", api);
                 context.eval("python", PRELUDE);
-                context.eval(Source.newBuilder("python", robot.getMainPy(), "robot/main.py").buildLiteral());
+                context.eval(Source.newBuilder("python", robot.getMainPy(), "main.py").buildLiteral());
 
                 if (!state.cancelled) {
                     serverLevel.getServer().execute(() -> {
@@ -239,7 +254,7 @@ public final class RobotPythonRuntime {
             }
         } catch (RuntimeException ignored) {
         }
-        return "robot/main.py";
+        return "main.py";
     }
 
     private static String shortDiagnostic(String message) {
@@ -257,35 +272,22 @@ public final class RobotPythonRuntime {
                                                 String file, int line, String message) {
         net.minecraft.core.BlockPos pos = robot.getLinkedComputerPos();
         if (pos == null || !level.hasChunkAt(pos) ||
-                !(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) return;
-        String source = computer.readFile(file);
+                !(level.getBlockEntity(pos) instanceof ComputerBlockEntity)) return;
+        String source = robot.getProgramFile(file);
         if (source == null) {
-            file = "robot/main.py";
-            source = computer.getMainPy();
+            file = "main.py";
+            source = robot.getMainPy();
         }
         dev.silverwall.programmablerobot.network.RobotNetworking.broadcastDiagnostic(
-                level, pos, file, line, message, source.hashCode());
+                level, pos, dev.silverwall.programmablerobot.network.RobotNetworking.virtualPath(robot, file),
+                line, message, source.hashCode());
     }
 
     private static void recordLog(RobotEntity robot, ServerLevel level, String type, String message) {
         level.getServer().execute(() -> {
             if (robot.isRemoved()) return;
-            String line = "[" + type + "] " + message;
-            robot.appendLog(line);
-            ProgrammableRobot.LOGGER.info("[Robot {}] {}", robot.getUUID(), line);
-            ComputerBlockEntity computer = linkedComputer(robot, level);
-            if (computer != null) computer.appendLog(line);
+            robot.appendLog("[" + type + "] " + message);
         });
-    }
-
-    private static ComputerBlockEntity linkedComputer(RobotEntity robot, ServerLevel level) {
-        if (robot.getLinkedComputerPos() == null || !level.hasChunkAt(robot.getLinkedComputerPos())) {
-            return null;
-        }
-        if (level.getBlockEntity(robot.getLinkedComputerPos()) instanceof ComputerBlockEntity computer) {
-            return computer;
-        }
-        return null;
     }
 
     private static void broadcast(RobotEntity robot, ServerLevel level, String line, boolean stderr) {
@@ -293,13 +295,6 @@ public final class RobotPythonRuntime {
             if (robot.isRemoved()) return;
             String type = stderr ? "STDERR" : "PRINT";
             robot.appendLog("[" + type + "] " + line);
-            ComputerBlockEntity computer = linkedComputer(robot, level);
-            if (computer != null) computer.appendLog("[" + type + "] " + line);
-            if (!stderr) {
-                String prefix = "[Robot " + robot.getRobotName() + "] ";
-                level.getServer().getPlayerList().broadcastSystemMessage(
-                        Component.literal(prefix + line), false);
-            }
         });
     }
 

@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.NbtOps;
@@ -34,8 +36,11 @@ public final class RobotItem extends Item {
     private static final String FILES_KEY = "robot_program_files";
     private static final String INVENTORY_KEY = "robot_inventory";
     private static final String HAND_KEY = "robot_hand";
+    private static final String DIRECTORIES_KEY = "robot_program_dirs";
     private static final Gson GSON = new Gson();
     private static final Type FILES_TYPE = new TypeToken<LinkedHashMap<String, String>>() {}.getType();
+    private static final Type DIRECTORIES_TYPE = new TypeToken<LinkedHashSet<String>>() {}.getType();
+    private static final Set<String> DEFAULT_DIRECTORIES = Set.of("modules", "config", "logs");
 
     public RobotItem(Properties properties) {
         super(properties);
@@ -102,8 +107,16 @@ public final class RobotItem extends Item {
     public static ItemStack createStack(String program, String logs, String robotName,
                                         Map<String, String> files, List<ItemStack> inventory,
                                         ItemStack hand, HolderLookup.Provider registries) {
+        return createStack(program, logs, robotName, files, inventory, hand, registries, DEFAULT_DIRECTORIES);
+    }
+
+    public static ItemStack createStack(String program, String logs, String robotName,
+                                        Map<String, String> files, List<ItemStack> inventory,
+                                        ItemStack hand, HolderLookup.Provider registries,
+                                        Set<String> directories) {
         ItemStack stack = createStack(program, logs, robotName, files);
         CompoundTag tag = stack.get(DataComponents.CUSTOM_DATA).copyTag();
+        tag.putString(DIRECTORIES_KEY, GSON.toJson(directories == null ? DEFAULT_DIRECTORIES : directories));
         RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registries);
 
         List<ItemStack> savedInventory = new ArrayList<>(27);
@@ -119,6 +132,18 @@ public final class RobotItem extends Item {
 
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         return stack;
+    }
+
+    public static Set<String> getProgramDirectories(ItemStack stack) {
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null || data.isEmpty()) return DEFAULT_DIRECTORIES;
+        try {
+            Set<String> dirs = GSON.fromJson(
+                    data.copyTag().getString(DIRECTORIES_KEY).orElse("[]"), DIRECTORIES_TYPE);
+            return dirs == null ? DEFAULT_DIRECTORIES : dirs;
+        } catch (RuntimeException exception) {
+            return DEFAULT_DIRECTORIES;
+        }
     }
 
     public static List<ItemStack> getRobotInventory(ItemStack stack, HolderLookup.Provider registries) {
@@ -168,6 +193,7 @@ public final class RobotItem extends Item {
         ItemStack held = context.getItemInHand();
         robot.setMainPy(getProgram(held));
         robot.setProgramFiles(getProgramFiles(held));
+        robot.setProgramDirectories(getProgramDirectories(held));
         robot.setLogs(getLogs(held));
         robot.setRobotName(getRobotName(held));
         List<ItemStack> savedInventory = getRobotInventory(held, serverLevel.registryAccess());

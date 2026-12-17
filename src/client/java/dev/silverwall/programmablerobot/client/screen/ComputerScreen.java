@@ -23,8 +23,12 @@ import java.util.List;
 import java.util.Set;
 
 public final class ComputerScreen extends Screen {
-    private record Entry(boolean directory, String path) {
-        String name() { int slash = path.lastIndexOf('/'); return slash < 0 ? path : path.substring(slash + 1); }
+    private record Entry(boolean directory, String path, String displayName) {
+        String name() {
+            if (displayName != null && !displayName.isBlank()) return displayName;
+            int slash = path.lastIndexOf('/');
+            return slash < 0 ? path : path.substring(slash + 1);
+        }
         String parent() { int slash = path.lastIndexOf('/'); return slash < 0 ? "" : path.substring(0, slash); }
         int depth() { return (int) path.chars().filter(ch -> ch == '/').count(); }
     }
@@ -33,7 +37,7 @@ public final class ComputerScreen extends Screen {
     private String currentFile, source, status, entriesText;
     private final List<Entry> entries = new ArrayList<>();
     private final Set<String> expanded = new HashSet<>();
-    private String selectedPath = "robot";
+    private String selectedPath = "config";
     private MultiLineEditBox editor;
     private int panelX, panelY, panelWidth, panelHeight, menuX, menuY;
     private boolean contextMenu;
@@ -51,30 +55,27 @@ public final class ComputerScreen extends Screen {
     public ComputerScreen(BlockPos computerPos, String file, String content, String status, String entries) {
         super(Component.literal("Programmable Robot"));
         this.computerPos = computerPos;
-        this.currentFile = file == null ? "robot/main.py" : file;
+        this.currentFile = file == null ? "config/info.txt" : file;
         this.source = content == null ? "" : content;
         this.status = status == null ? "UNKNOWN" : status;
         this.entriesText = entries == null ? "" : entries;
-        expanded.addAll(List.of("", "robot", "modules", "config", "logs"));
+        expanded.addAll(List.of("", "config"));
         parseEntries();
     }
 
     private void parseEntries() {
         entries.clear();
         for (String line : entriesText.split("\\R")) {
-            if (line.length() < 3 || line.charAt(1) != '|') continue;
-            if (line.charAt(0) == 'D' || line.charAt(0) == 'F')
-                entries.add(new Entry(line.charAt(0) == 'D', line.substring(2)));
+            String[] parts = line.split("\\|", 3);
+            if (parts.length >= 2 && (parts[0].equals("D") || parts[0].equals("F"))) {
+                String displayName = parts.length == 3 ? parts[2] : null;
+                entries.add(new Entry(parts[0].equals("D"), parts[1], displayName));
+            }
         }
         entries.sort(Comparator.comparing(Entry::path, String.CASE_INSENSITIVE_ORDER));
         if (entries.isEmpty()) {
-            entries.add(new Entry(true, "robot"));
-            entries.add(new Entry(true, "modules"));
-            entries.add(new Entry(true, "config"));
-            entries.add(new Entry(true, "logs"));
-            entries.add(new Entry(false, "robot/main.py"));
-            entries.add(new Entry(false, "info.txt"));
-            entries.add(new Entry(false, "logs/latest.log"));
+            entries.add(new Entry(true, "config", null));
+            entries.add(new Entry(false, "config/info.txt", null));
         }
     }
 
@@ -87,10 +88,22 @@ public final class ComputerScreen extends Screen {
     }
 
     private boolean isReadOnly() {
-        return "info.txt".equals(currentFile) || "logs/latest.log".equals(currentFile);
+        return "config/info.txt".equals(currentFile) || currentFile.endsWith("logs/latest.log");
     }
 
-    private boolean isMain() { return "robot/main.py".equals(currentFile); }
+    private boolean isMain() { return isMainPath(currentFile); }
+
+    private static boolean isMainPath(String path) {
+        return path != null && (path.equals("main.py") || path.endsWith("/main.py"));
+    }
+
+    private static String mainPathFor(String path) {
+        if (path != null && path.startsWith("@")) {
+            int slash = path.indexOf('/');
+            if (slash > 0) return path.substring(0, slash) + "/main.py";
+        }
+        return "config/info.txt";
+    }
     private boolean isPythonFile() { return currentFile != null && currentFile.toLowerCase().endsWith(".py"); }
 
     @Override
@@ -157,6 +170,12 @@ public final class ComputerScreen extends Screen {
         return computerPos.equals(pos);
     }
 
+    public void acceptExplorerUpdate(String newEntries) {
+        if (newEntries == null || newEntries.equals(entriesText)) return;
+        entriesText = newEntries;
+        parseEntries();
+    }
+
     public void acceptServerUpdate(String file, String content, String newStatus, String newEntries) {
         if (file == null || !file.equals(currentFile)) return;
         source = content == null ? "" : content;
@@ -172,7 +191,7 @@ public final class ComputerScreen extends Screen {
             lastSaveSent = source;
             autoSaveDirty = false;
             autoSaveDelay = 0;
-            readOnlyScrollLine = "logs/latest.log".equals(currentFile) ? maxReadOnlyScrollLine() : 0;
+            readOnlyScrollLine = currentFile.endsWith("logs/latest.log") ? maxReadOnlyScrollLine() : 0;
             pendingOpen = false;
             return;
         }
@@ -324,22 +343,24 @@ public final class ComputerScreen extends Screen {
     private void deleteSelected() {
         contextMenu = false;
         if (selectedPath == null || selectedPath.isBlank() ||
-                selectedPath.equals("robot/main.py") || selectedPath.equals("info.txt") ||
-                selectedPath.equals("logs/latest.log")) {
+                isMainPath(selectedPath) || selectedPath.equals("config/info.txt") ||
+                selectedPath.endsWith("logs/latest.log") ||
+                (selectedPath.startsWith("@") && !selectedPath.contains("/"))) {
             status = "THIS ITEM IS PROTECTED";
             return;
         }
         saveBeforeFileOperation();
         String activeFile = currentFile;
         boolean deletingActive = activeFile.equals(selectedPath) || activeFile.startsWith(selectedPath + "/");
-        if (deletingActive) prepareFileSwitch("robot/main.py");
+        String fallbackMain = mainPathFor(activeFile);
+        if (deletingActive) prepareFileSwitch(fallbackMain);
         ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "delete", selectedPath,
-                deletingActive ? "robot/main.py" : activeFile));
+                deletingActive ? fallbackMain : activeFile));
         status = "DELETING " + selectedPath;
     }
 
     private void copyLog() {
-        if (!"logs/latest.log".equals(currentFile)) return;
+        if (!currentFile.endsWith("logs/latest.log")) return;
         Minecraft.getInstance().keyboardHandler.setClipboard(source);
         status = "LOG COPIED TO CLIPBOARD";
     }
@@ -394,7 +415,7 @@ public final class ComputerScreen extends Screen {
             return true;
         }
 
-        if (leftClick && "logs/latest.log".equals(currentFile) &&
+        if (leftClick && currentFile.endsWith("logs/latest.log") &&
                 inside(mouseX, mouseY, panelX + panelWidth - 94, panelY + 42, 80, 23)) {
             copyLog();
             return true;
@@ -468,7 +489,7 @@ public final class ComputerScreen extends Screen {
             insertEditorIndent();
             return true;
         }
-        if (event.isCopy() && "logs/latest.log".equals(currentFile)) {
+        if (event.isCopy() && currentFile.endsWith("logs/latest.log")) {
             copyLog();
             return true;
         }
@@ -553,7 +574,7 @@ public final class ComputerScreen extends Screen {
         }
 
         if (isReadOnly()) {
-            if ("logs/latest.log".equals(currentFile)) {
+            if (currentFile.endsWith("logs/latest.log")) {
                 graphics.fill(panelX + panelWidth - 92, panelY + 42, panelX + panelWidth - 12, panelY + 64, 0xFF26394B);
                 graphics.text(font, "COPY LOG", panelX + panelWidth - 82, panelY + 49, 0xFF79C0FF, false);
             }

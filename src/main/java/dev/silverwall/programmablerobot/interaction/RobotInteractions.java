@@ -35,10 +35,15 @@ public final class RobotInteractions {
             }
 
             ServerLevel serverLevel = (ServerLevel) serverPlayer.level();
-            RobotEntity robot = nearestRobot(serverLevel, pos, 12.0D);
+            RobotEntity robot = nearestRobot(serverLevel, pos, 3.0D);
+            if (robot != null) {
+                robot.setLinkedComputerPos(pos);
+                computer.migrateLegacyProgramTo(robot);
+            }
             String status = robot == null ? "NO ROBOT CONNECTED" : robot.getRuntimeMessage();
             ServerPlayNetworking.send(serverPlayer,
-                    new ComputerOpenPayload(pos, "robot/main.py", computer.getMainPy(), status, computer.getExplorerEntries()));
+                    new ComputerOpenPayload(pos, "config/info.txt", computer.readFile("config/info.txt"), status,
+                            computer.getExplorerEntries(serverLevel)));
             return InteractionResult.SUCCESS;
         });
 
@@ -56,7 +61,7 @@ public final class RobotInteractions {
                         robot.getMainPy(), robot.getLogs(),
                         robot.getCustomName() == null ? null : robot.getCustomName().getString(),
                         robot.getProgramFiles(), robot.getRobotInventory(), robot.getRobotHand(),
-                        robot.level().registryAccess());
+                        robot.level().registryAccess(), robot.getProgramDirectories());
                 if (!player.getInventory().add(robotItem)) {
                     ServerLevel serverLevel = (ServerLevel) player.level();
                     serverLevel.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(
@@ -77,8 +82,10 @@ public final class RobotInteractions {
 
     public static RobotEntity nearestRobot(ServerLevel level, BlockPos origin, double radius) {
         AABB search = new AABB(origin).inflate(radius);
-        return level.getEntitiesOfClass(RobotEntity.class, search).stream()
-                .min(Comparator.comparingDouble(entity -> entity.distanceToSqr(Vec3.atCenterOf(origin))))
+        Vec3 center = Vec3.atCenterOf(origin);
+        return level.getEntitiesOfClass(RobotEntity.class, search,
+                        entity -> entity.isAlive() && entity.distanceToSqr(center) <= radius * radius).stream()
+                .min(Comparator.comparingDouble(entity -> entity.distanceToSqr(center)))
                 .orElse(null);
     }
 }

@@ -27,8 +27,12 @@ import net.minecraft.world.phys.AABB;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 
@@ -59,9 +63,13 @@ public final class RobotEntity extends PathfinderMob {
     private String runtimeMessage = "IDLE";
     private final NonNullList<ItemStack> inventory = NonNullList.withSize(27, ItemStack.EMPTY);
     private final Map<String, String> programFiles = new LinkedHashMap<>();
+    private final LinkedHashSet<String> programDirectories = new LinkedHashSet<>();
+    private int computerLinkScanTicks;
     private static final Gson GSON = new Gson();
     private static final Type PROGRAM_FILES_TYPE =
             new TypeToken<LinkedHashMap<String, String>>() {}.getType();
+    private static final Type PROGRAM_DIRECTORIES_TYPE =
+            new TypeToken<LinkedHashSet<String>>() {}.getType();
     private BlockPos linkedComputerPos;
 
     // The robot uses a small, explicit physics step so Python actions can wait
@@ -90,7 +98,9 @@ public final class RobotEntity extends PathfinderMob {
         setNoAi(true);
         setNoGravity(true);
         setPersistenceRequired();
-        programFiles.put("robot/main.py", mainPy);
+        programDirectories.addAll(List.of("modules", "config", "logs"));
+        programFiles.put("main.py", mainPy);
+        setRobotName(createGeneratedRobotName());
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -128,6 +138,10 @@ public final class RobotEntity extends PathfinderMob {
                 tickAction();
             }
             pickupNearbyItems();
+            if (++computerLinkScanTicks >= 5) {
+                computerLinkScanTicks = 0;
+                updateComputerLink();
+            }
         }
     }
 
@@ -441,7 +455,7 @@ public final class RobotEntity extends PathfinderMob {
     private void pickupNearbyItems() {
         for (ItemEntity itemEntity : level().getEntitiesOfClass(
                 ItemEntity.class, getBoundingBox().inflate(0.65D))) {
-            if (!itemEntity.isAlive() || itemEntity.getItem().isEmpty()) continue;
+            if (!itemEntity.isAlive() || itemEntity.getItem().isEmpty() || itemEntity.hasPickUpDelay()) continue;
             ItemStack offered = itemEntity.getItem();
 
             for (int slot = 0; slot < inventory.size() && !offered.isEmpty(); slot++) {
@@ -468,39 +482,162 @@ public final class RobotEntity extends PathfinderMob {
         return mainPy;
     }
 
-    public void setMainPy(String source) {
+    public synchronized void setMainPy(String source) {
         mainPy = source == null ? "" : source.substring(0, Math.min(source.length(), 32_768));
-        programFiles.put("robot/main.py", mainPy);
+        programFiles.put("main.py", mainPy);
     }
 
     public synchronized void setProgramFiles(Map<String, String> source) {
         programFiles.clear();
+        programDirectories.clear();
+        programDirectories.addAll(List.of("modules", "config", "logs"));
         if (source != null) {
             int total = 0;
             for (Map.Entry<String, String> entry : source.entrySet()) {
-                String path = entry.getKey();
+                String rawPath = entry.getKey();
                 String value = entry.getValue();
-                if (path == null || value == null || value.length() > 32_768 ||
-                        path.length() > 128 || path.startsWith("/") || path.contains("..") ||
-                        !(path.endsWith(".py") || path.endsWith(".txt")) ||
-                        path.equals("info.txt") || path.equals("logs/latest.log") ||
-                        !path.matches("[A-Za-z0-9 _./-]+")) continue;
+                if (rawPath == null || value == null || value.length() > 32_768) continue;
+                String path = normalizeProgramPath(rawPath);
+                if (path == null || path.equals("info.txt") || path.equals("logs/latest.log")) continue;
                 if (programFiles.size() >= 64 || total + value.length() > 262_144) break;
                 programFiles.put(path, value);
+                addParentDirectories(path);
                 total += value.length();
             }
         }
-        programFiles.put("robot/main.py", mainPy);
+        mainPy = programFiles.getOrDefault("main.py", mainPy);
+        programFiles.put("main.py", mainPy);
     }
 
     public synchronized Map<String, String> getProgramFiles() {
-        return new LinkedHashMap<>(programFiles);
+        Map<String, String> result = new LinkedHashMap<>(programFiles);
+        result.put("logs/latest.log", logs);
+        return result;
     }
 
-    public synchronized String getProgramFile(String path) {
-        if (path == null || path.length() > 128 || path.startsWith("/") ||
-                path.contains("..") || !path.matches("[A-Za-z0-9 _./-]+")) return null;
+    public synchronized Set<String> getProgramDirectories() {
+        return new LinkedHashSet<>(programDirectories);
+    }
+
+    public synchronized void setProgramDirectories(Set<String> source) {
+        programDirectories.clear();
+        programDirectories.addAll(List.of("modules", "config", "logs"));
+        if (source != null) {
+            for (String raw : source) {
+                String path = normalizeDirectoryPath(raw);
+                if (path != null && !path.equals("robot") && programDirectories.size() < 64) {
+                    programDirectories.add(path);
+                    addParentDirectories(path);
+                }
+            }
+        }
+        for (String path : programFiles.keySet()) addParentDirectories(path);
+    }
+
+    public synchronized String getProgramFile(String rawPath) {
+        String path = normalizeProgramPath(rawPath);
+        if (path == null) return null;
+        if (path.equals("logs/latest.log")) return logs;
+        if (path.equals("main.py")) return mainPy;
         return programFiles.get(path);
+    }
+
+    public synchronized boolean saveProgramFile(String rawPath, String value) {
+        String path = normalizeProgramPath(rawPath);
+        if (path == null || path.equals("logs/latest.log") || value == null ||
+                value.length() > 32_768) return false;
+        int total = getProgramFiles().values().stream().mapToInt(String::length).sum();
+        String old = programFiles.get(path);
+        total -= old == null ? 0 : old.length();
+        if (total + value.length() > 262_144) return false;
+        addParentDirectories(path);
+        programFiles.put(path, value);
+        if (path.equals("main.py")) mainPy = value;
+        return true;
+    }
+
+    public synchronized boolean createProgramFile(String rawPath) {
+        String path = normalizeProgramPath(rawPath);
+        if (path == null || path.equals("main.py") || path.equals("logs/latest.log") ||
+                programFiles.containsKey(path) || programDirectories.size() + programFiles.size() >= 64) return false;
+        String parent = parentOf(path);
+        if (!parent.isEmpty() && !programDirectories.contains(parent)) return false;
+        programFiles.put(path, "");
+        return true;
+    }
+
+    public synchronized boolean createProgramDirectory(String rawPath) {
+        String path = normalizeDirectoryPath(rawPath);
+        if (path == null || programFiles.containsKey(path) || programDirectories.contains(path) ||
+                programDirectories.size() + programFiles.size() >= 64) return false;
+        String parent = parentOf(path);
+        if (!parent.isEmpty() && !programDirectories.contains(parent)) return false;
+        programDirectories.add(path);
+        return true;
+    }
+
+    public synchronized boolean deleteProgramPath(String rawPath) {
+        String path = normalizeDirectoryPath(rawPath);
+        if (path == null || path.isEmpty() || path.equals("main.py") ||
+                path.equals("logs") || path.equals("logs/latest.log")) return false;
+        if (programFiles.remove(path) != null) return true;
+        if (!programDirectories.contains(path)) return false;
+        String prefix = path + "/";
+        programFiles.keySet().removeIf(file -> file.startsWith(prefix));
+        programDirectories.removeIf(dir -> dir.equals(path) || dir.startsWith(prefix));
+        return true;
+    }
+
+    public synchronized String getProgramExplorerEntries(String virtualRoot) {
+        StringBuilder result = new StringBuilder();
+        programDirectories.stream().sorted().forEach(path ->
+                result.append("D|").append(virtualRoot).append('/').append(path).append('\n'));
+        programFiles.keySet().stream().sorted().forEach(path ->
+                result.append("F|").append(virtualRoot).append('/').append(path).append('\n'));
+        result.append("F|").append(virtualRoot).append("/logs/latest.log\n");
+        return result.toString();
+    }
+
+    public synchronized void importProgramData(Map<String, String> source, Set<String> directories) {
+        if (source != null && !source.isEmpty()) {
+            String importedLogs = source.get("logs/latest.log");
+            if (importedLogs != null) setLogs(importedLogs);
+            setProgramFiles(source);
+        }
+        if (directories != null) setProgramDirectories(directories);
+    }
+
+    public synchronized boolean hasCustomProgramData() {
+        return programFiles.size() > 1 || programDirectories.size() > 3 || !mainPy.equals("print(\"Robot online\")\n");
+    }
+
+    private void addParentDirectories(String path) {
+        String parent = parentOf(path);
+        while (!parent.isEmpty()) {
+            programDirectories.add(parent);
+            parent = parentOf(parent);
+        }
+    }
+
+    private static String normalizeProgramPath(String raw) {
+        if (raw == null || raw.isBlank() || raw.length() > 128 ||
+                raw.startsWith("/") || raw.startsWith("\\\\") || raw.contains("\\\\") ||
+                raw.contains("..") || !raw.matches("[A-Za-z0-9 _./-]+")) return null;
+        String path = raw.equals("robot/main.py") ? "main.py" : raw;
+        if (!(path.endsWith(".py") || path.endsWith(".txt"))) return null;
+        return path;
+    }
+
+    private static String normalizeDirectoryPath(String raw) {
+        if (raw == null || raw.isBlank() || raw.length() > 128 ||
+                raw.startsWith("/") || raw.contains("\\\\") || raw.contains("..") ||
+                !raw.matches("[A-Za-z0-9 _./-]+")) return null;
+        return raw;
+    }
+
+    private static String parentOf(String path) {
+        int slash = path.lastIndexOf('/');
+        return slash < 0 ? "" : path.substring(0, slash);
     }
 
     public String getRobotName() {
@@ -510,14 +647,24 @@ public final class RobotEntity extends PathfinderMob {
 
     public void setRobotName(String value) {
         String safe = value == null ? "" : value.strip();
+        safe = safe.replaceAll("[^A-Za-z0-9 _.-]", "").strip();
         safe = safe.substring(0, Math.min(safe.length(), 32));
-        if (safe.isEmpty()) {
-            setCustomName(null);
-            setCustomNameVisible(false);
-        } else {
-            setCustomName(Component.literal(safe));
-            setCustomNameVisible(true);
+        if (safe.isEmpty() || safe.equals(".") || safe.equals("..")) safe = createGeneratedRobotName();
+        setCustomName(Component.literal(safe));
+        setCustomNameVisible(true);
+        if (level() instanceof ServerLevel serverLevel && linkedComputerPos != null) {
+            dev.silverwall.programmablerobot.network.RobotNetworking.refreshComputerExplorer(serverLevel, linkedComputerPos);
         }
+    }
+
+    private static String createGeneratedRobotName() {
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        String alphabet = "abcdefghijklmnopqrstuvwxyz";
+        StringBuilder prefix = new StringBuilder(4);
+        for (int i = 0; i < 4; i++) prefix.append(alphabet.charAt(random.nextInt(alphabet.length())));
+        String[] names = {"botlin", "mochi", "pippin", "niblet", "biscuit", "sprout",
+                "bloop", "miso", "toki", "wisp", "pixel", "bean", "bubbles", "nori", "doodle"};
+        return prefix + "-" + names[random.nextInt(names.length)] + "-" + random.nextInt(1000, 10_000);
     }
 
     public String getLogs() {
@@ -544,7 +691,40 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public void setLinkedComputerPos(BlockPos pos) {
+        if (Objects.equals(linkedComputerPos, pos)) return;
+        BlockPos previous = linkedComputerPos;
         linkedComputerPos = pos;
+        if (level() instanceof ServerLevel serverLevel) {
+            if (previous != null) dev.silverwall.programmablerobot.network.RobotNetworking.refreshComputerExplorer(serverLevel, previous);
+            if (pos != null) {
+                if (serverLevel.getBlockEntity(pos) instanceof dev.silverwall.programmablerobot.block.ComputerBlockEntity computer) {
+                    computer.migrateLegacyProgramTo(this);
+                }
+                dev.silverwall.programmablerobot.network.RobotNetworking.refreshComputerExplorer(serverLevel, pos);
+            }
+        }
+    }
+
+    private void updateComputerLink() {
+        if (!(level() instanceof ServerLevel serverLevel)) return;
+        BlockPos origin = blockPosition();
+        BlockPos nearest = null;
+        double nearestDistance = 9.0001D;
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dy = -3; dy <= 3; dy++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    BlockPos candidate = origin.offset(dx, dy, dz);
+                    if (!serverLevel.hasChunkAt(candidate) ||
+                            !(serverLevel.getBlockEntity(candidate) instanceof dev.silverwall.programmablerobot.block.ComputerBlockEntity)) continue;
+                    double distance = Vec3.atCenterOf(candidate).distanceToSqr(position());
+                    if (distance <= 9.0D && distance < nearestDistance) {
+                        nearest = candidate.immutable();
+                        nearestDistance = distance;
+                    }
+                }
+            }
+        }
+        setLinkedComputerPos(nearest);
     }
 
     public boolean isRunning() {
@@ -602,6 +782,7 @@ public final class RobotEntity extends PathfinderMob {
         output.putString("main_py", mainPy);
         output.putString("robot_logs", logs);
         output.putString("robot_program_files", GSON.toJson(programFiles));
+        output.putString("robot_program_directories", GSON.toJson(programDirectories));
         output.putBoolean("has_linked_computer", linkedComputerPos != null);
         if (linkedComputerPos != null) {
             output.putInt("computer_x", linkedComputerPos.getX());
@@ -615,6 +796,7 @@ public final class RobotEntity extends PathfinderMob {
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
+        if (getCustomName() == null) setRobotName(createGeneratedRobotName());
         mainPy = input.getStringOr("main_py", mainPy);
         logs = input.getStringOr("robot_logs", logs);
         programFiles.clear();
@@ -625,7 +807,14 @@ public final class RobotEntity extends PathfinderMob {
                 if (restored != null) setProgramFiles(restored);
             }
         } catch (RuntimeException ignored) { }
-        programFiles.put("robot/main.py", mainPy);
+        String savedDirectories = input.getStringOr("robot_program_directories", "");
+        try {
+            if (!savedDirectories.isBlank()) {
+                Set<String> restored = GSON.fromJson(savedDirectories, PROGRAM_DIRECTORIES_TYPE);
+                if (restored != null) setProgramDirectories(restored);
+            }
+        } catch (RuntimeException ignored) { }
+        programFiles.put("main.py", mainPy);
         if (input.getBooleanOr("has_linked_computer", false)) {
             linkedComputerPos = new BlockPos(
                     input.getIntOr("computer_x", 0),
@@ -646,6 +835,6 @@ public final class RobotEntity extends PathfinderMob {
     public ItemStack getPickResult() {
         return dev.silverwall.programmablerobot.item.RobotItem.createStack(
                 mainPy, logs, getCustomName() == null ? null : getCustomName().getString(),
-                getProgramFiles(), inventory, getRobotHand(), level().registryAccess());
+                getProgramFiles(), inventory, getRobotHand(), level().registryAccess(), getProgramDirectories());
     }
 }

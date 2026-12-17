@@ -33,6 +33,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -245,6 +254,15 @@ public final class RobotApi {
             return new UseOutcome(summary, fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy());
         }
 
+        // Item-specific block use must run first; bone meal implements its
+        // behavior in Item.useOn rather than BlockState.useItemOn.
+        ItemStack hand = fakePlayer.getItemInHand(InteractionHand.MAIN_HAND);
+        InteractionResult itemResult = hand.isEmpty() ? InteractionResult.PASS
+                : hand.useOn(new UseOnContext(fakePlayer, InteractionHand.MAIN_HAND, blockHit));
+        if (itemResult.consumesAction()) {
+            return new UseOutcome("Item used successfully", fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy());
+        }
+
         BlockState state = level.getBlockState(target);
         InteractionResult result = state.useItemOn(
                 fakePlayer.getItemInHand(InteractionHand.MAIN_HAND),
@@ -376,6 +394,29 @@ public final class RobotApi {
     @HostAccess.Export
     public List<String> inv() {
         return onServer(robot::inventorySummary);
+    }
+
+    @HostAccess.Export
+    public int countItem(String itemName) {
+        return onServer(() -> {
+            if (itemName == null || itemName.isBlank()) return 0;
+            int count = matches(robot.getRobotHand(), itemName) ? robot.getRobotHand().getCount() : 0;
+            for (ItemStack stack : robot.getRobotInventory()) {
+                if (matches(stack, itemName)) count += stack.getCount();
+            }
+            return count;
+        });
+    }
+
+    @HostAccess.Export
+    public boolean hasItem(String itemName) {
+        return countItem(itemName) > 0;
+    }
+
+    @HostAccess.Export
+    public boolean hasItems() {
+        return onServer(() -> !robot.getRobotHand().isEmpty() ||
+                robot.getRobotInventory().stream().anyMatch(stack -> !stack.isEmpty()));
     }
 
     // JSON bridges are intentional: GraalPy receives native dict/list values
@@ -556,11 +597,6 @@ public final class RobotApi {
             if (robot.isRemoved()) return;
             robot.appendLog("[INFO] " + safe);
             ProgrammableRobot.LOGGER.info("[Robot {}] {}", robot.getUUID(), safe);
-            BlockPos linkedPos = robot.getLinkedComputerPos();
-            if (linkedPos != null && level.hasChunkAt(linkedPos) &&
-                    level.getBlockEntity(linkedPos) instanceof dev.silverwall.programmablerobot.block.ComputerBlockEntity computer) {
-                computer.appendLog("[INFO] " + safe);
-            }
         });
     }
 
@@ -714,7 +750,89 @@ public final class RobotApi {
 
     private void spawnDrop(ItemStack stack) {
         if (stack.isEmpty()) return;
-        level.addFreshEntity(new ItemEntity(level, robot.getX(), robot.getY() + 0.35D, robot.getZ(), stack));
+        Vec3 direction = robot.getLookAngle().normalize();
+        Vec3 spawn = robot.position().add(0.0D, 0.35D, 0.0D).add(direction.scale(0.55D));
+        ItemEntity dropped = new ItemEntity(level, spawn.x, spawn.y, spawn.z, stack);
+        dropped.setPickUpDelay(40);
+        dropped.setDeltaMovement(direction.scale(0.28D).add(0.0D, 0.12D, 0.0D));
+        level.addFreshEntity(dropped);
+    }
+
+    @HostAccess.Export
+    public String wget(String url, String path) {
+        return downloadAndSave(url, path);
+    }
+
+    @HostAccess.Export
+    public String pastebin(String pasteId, String path) {
+        if (pasteId == null || pasteId.isBlank()) return "Pastebin ID is required";
+        String id = pasteId.strip();
+        try {
+            URI input = URI.create(id);
+            if (input.getHost() != null) {
+                if (!input.getHost().equalsIgnoreCase("pastebin.com") &&
+                        !input.getHost().equalsIgnoreCase("www.pastebin.com")) {
+                    return "Pastebin only accepts pastebin.com links or IDs";
+                }
+                String[] parts = input.getPath().split("/");
+                id = parts.length == 0 ? "" : parts[parts.length - 1];
+            }
+        } catch (IllegalArgumentException ignored) { }
+        if (!id.matches("[A-Za-z0-9]{4,16}")) return "Invalid Pastebin ID";
+        return downloadAndSave("https://pastebin.com/raw/" + id, path);
+    }
+
+    private String downloadAndSave(String url, String targetPath) {
+        if (url == null || url.isBlank()) return "URL is required";
+        String safePath = targetPath == null || targetPath.isBlank() ? "main.py" : targetPath.strip();
+        try {
+            URI uri = URI.create(url.strip());
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null ||
+                    uri.getUserInfo() != null) return "Only public HTTPS URLs are supported";
+            for (InetAddress address : InetAddress.getAllByName(uri.getHost())) {
+                if (address.isAnyLocalAddress() || address.isLoopbackAddress() ||
+                        address.isLinkLocalAddress() || address.isSiteLocalAddress() ||
+                        address.isMulticastAddress()) {
+                    return "Private or local network addresses are blocked";
+                }
+            }
+
+            HttpClient client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(5))
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .build();
+            HttpRequest request = HttpRequest.newBuilder(uri)
+                    .timeout(Duration.ofSeconds(10))
+                    .header("User-Agent", "ProgrammableRobot/1.0")
+                    .header("Accept", "text/plain, text/*, application/octet-stream")
+                    .GET()
+                    .build();
+            HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                try (InputStream ignored = response.body()) { }
+                return "Download failed: HTTP " + response.statusCode();
+            }
+            byte[] bytes;
+            try (InputStream input = response.body()) {
+                bytes = input.readNBytes(32_769);
+            }
+            if (bytes.length > 32_768) return "Downloaded file is too large (32 KB maximum)";
+            String content = new String(bytes, StandardCharsets.UTF_8);
+            if (content.indexOf('\u0000') >= 0) return "Downloaded content is not text";
+            boolean saved = onServer(() -> robot.saveProgramFile(safePath, content));
+            if (!saved) return "Could not save file: " + safePath;
+            robot.appendLog("[DOWNLOAD] Saved " + safePath + " (" + bytes.length + " bytes)");
+            return "Downloaded " + bytes.length + " bytes to " + safePath;
+        } catch (IllegalArgumentException exception) {
+            return "Invalid URL or file path";
+        } catch (IOException exception) {
+            return "Download failed: " + exception.getMessage();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return "Download interrupted";
+        } catch (RuntimeException exception) {
+            return "Download failed: " + exception.getMessage();
+        }
     }
 
     private record UseOutcome(String message, ItemStack remaining) {}

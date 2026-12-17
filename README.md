@@ -5,10 +5,10 @@ A Fabric mod for **Minecraft 26.4** and **Fabric Loader 0.20.1**. It adds a comp
 ## Current prototype
 
 - **Computer:** right-click to open a dark terminal-style file explorer/editor with Python line numbers, live syntax checks, and runtime error highlighting.
-- **Computer files:** `robot/main.py` (editable), `info.txt` (command reference), and `logs/latest.log` (robot output and Python errors).
-- **Robot:** a stationary entity registered as `programmable_robot:robot`. It can be summoned with `/summon programmable_robot:robot`.
-- **Code storage:** the computer saves `main.py` in block entity data. A nearby robot receives the saved program; the robot also stores its own copy.
-- **Robot item:** sneak + right-click to pick up. The item preserves the Python source, files, log contents, custom name, all 27 inventory slots, and the held item.
+- **Computer:** stores only the built-in `config/info.txt` help file. Robots within 3 blocks appear as separate named folders in the explorer.
+- **Robot:** a stationary entity registered as `programmable_robot:robot`. It can be summoned with `/summon programmable_robot:robot` and receives a generated name such as `jfwe-botlin-4923`.
+- **Code storage:** every robot owns its own `main.py`, `modules/`, `config/`, and `logs/`. Its files remain with the robot when it walks away from a computer.
+- **Robot item:** sneak + right-click to pick up. The item preserves the Python source, files, folders, log contents, custom name, all 27 inventory slots, and the held item.
 - **Equipped item:** the active `equip()` stack is rendered between the robot's right-hand grippers and follows the animated arm.
 - **Python:** GraalPy is embedded. Scripts run away from the Minecraft tick thread; world actions are marshalled back to the server thread. Host class lookup, filesystem access, native access, and thread creation are disabled.
 
@@ -18,13 +18,14 @@ Use the left-hand file buttons to select:
 
 | File | Description |
 | --- | --- |
-| `robot/main.py` | Editable main program. SAVE, RUN and STOP work here. |
-| `info.txt` | Built-in help file listing every robot command and examples. |
-| `logs/latest.log` | Read-only log file showing Python `print()`, `log()`, and Python runtime errors. |
+| `config/info.txt` | Built-in, read-only computer help file. |
+| `robot-name/main.py` | Each nearby robot has its own editable main program. SAVE, RUN and STOP apply only to that robot. |
+| `robot-name/modules/` and `robot-name/config/` | Independent folders belonging to that robot. |
+| `robot-name/logs/latest.log` | Read-only log for that specific robot, including Python `print()` output and errors. |
 
-The robot keeps its recent log in entity data. When it is launched from a computer, messages are also copied to that computer's persistent `logs/latest.log` file. Log data is bounded to avoid unlimited world-save growth.
+The explorer updates as robots enter or leave the 3-block range. A robot's files and folders are stored on that robot, not on the computer. Multiple robots can therefore be programmed independently. The name returned by `name("Mochi")` also becomes the displayed folder name; the UUID is used internally so renaming never loses a workspace.
 
-Python `print("hello")` sends a chat message to all players, similar to the Minecraft `/say` command, and writes the same line to the log. Python syntax is checked after each editor auto-save. Syntax and runtime errors are sent to the open computer editor with their source line highlighted in red; runtime exceptions also appear in the log with their line number.
+Python `print("hello")` writes only to that robot's `logs/latest.log`, not to chat. Use `say("hello")` when a script explicitly needs to broadcast a chat message. Python syntax is checked after each editor auto-save. Syntax and runtime errors are sent to the open computer editor with their source line highlighted in red; runtime exceptions also appear in that robot's log.
 
 ## Python API
 
@@ -45,18 +46,26 @@ The API is available as global functions and as methods on `robot`:
 | `jump()` / `jump("east")` | Perform a physical jump and land again, optionally moving horizontally while jumping. |
 | `coords()` | Return the robot's x/y/z coordinates. |
 | `inv()` | Return the robot's inventory contents. |
+| `inv("minecraft:stone")` | Return the total count of that item in inventory and hand. Use it in `range(inv("minecraft:stone"))`. |
+| `has("minecraft:stone")` / `has_item("minecraft:stone")` | Return `True` when the robot owns at least one matching item. |
+| `has_items()` / `has()` | Return `True` when the hand or inventory contains anything. |
 | `equip("minecraft:iron_pickaxe")` | Move a matching inventory stack into the robot's hand. |
-| `drop()` | Drop the stack in the robot's hand. |
-| `drop("minecraft:cobblestone", 8)` | Drop up to 8 matching items from hand/inventory. |
+| `drop()` | Throw the held stack in the direction the robot is facing, with a 2-second pickup delay. |
+| `drop("minecraft:cobblestone", 8)` | Throw up to 8 matching items from hand/inventory. |
 | `transfer("minecraft:stone", "r")` | Transfer all matching items from the chest in front into the robot. |
 | `transfer("minecraft:stone", "r", 64)` | Transfer up to 64 matching items from the chest into the robot. |
 | `transfer("minecraft:stone", "s")` | Transfer all matching items from the robot into the chest in front. |
 | `transfer("minecraft:stone", "s", 64)` | Transfer up to 64 matching items from the robot into the chest. |
 | `name("Rover")` | Set the robot's visible custom name. |
 | `name()` | Read the current robot name. |
-| `print("Hello")` / `say("Hello")` | Broadcast a chat message like `/say` and add it to the log. |
-| `log("message")` | Write a log entry to `logs/latest.log` and the server log. |
+| `print("Hello")` | Write Python output to this robot's `logs/latest.log`, not chat. |
+| `say("Hello")` | Explicitly broadcast a chat message. |
+| `log("message")` | Write an informational entry to this robot's log. |
+| `wget(url, "main.py")` | Download a public HTTPS text file into this robot's workspace. |
+| `pastebin("PASTE_ID", "main.py")` | Download a Pastebin raw paste into this robot's workspace. |
 | `sleep(0.2)` | Pause the Python worker for the given seconds (maximum 30 seconds per call). |
+
+Online downloads are limited to public HTTPS URLs and 32 KB text files; local/private network addresses are blocked. Pastebin accepts a paste ID or a pastebin.com link. Downloads are stored in the target robot's own files.
 
 Python's `break` is a reserved keyword, so the block-breaking function is called `break_block()` (alias `mine()`). Robot walking and jumping now advance over multiple server ticks instead of changing the entity position instantly. The robot uses collision-aware movement and gravity, and block mining displays the normal progressive crack overlay. The held tool affects the mining rate. `fix_position()` recenters the robot on its supporting block, and `place_block()` places a held block item against the block under its sight ray. `use()` can interact with entities as well as blocks, while `use(item)` temporarily uses a matching item from the robot's inventory without moving it out of its original slot.
 
@@ -69,6 +78,9 @@ import math
 
 name("Rover")
 print("Hello! Starting patrol.")
+print("Stone available:", inv("minecraft:stone"))
+if has("minecraft:bone_meal"):
+    print("Bone meal available")
 
 for step in range(3):
     print("Moving", step)

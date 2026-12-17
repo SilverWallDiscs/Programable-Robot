@@ -3,6 +3,7 @@ package dev.silverwall.programmablerobot.client;
 import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.client.screen.ComputerScreen;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
+import dev.silverwall.programmablerobot.network.ComputerExplorerPayload;
 import dev.silverwall.programmablerobot.network.ComputerDiagnosticPayload;
 import dev.silverwall.programmablerobot.registry.ModEntities;
 import net.fabricmc.api.ClientModInitializer;
@@ -25,6 +26,14 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
     public void onInitializeClient() {
         ModelLayerRegistry.registerModelLayer(ROBOT_LAYER, RobotModel::createBodyLayer);
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.ROBOT, RobotRenderer::new);
+
+        ClientPlayNetworking.registerGlobalReceiver(ComputerExplorerPayload.TYPE, (payload, context) -> {
+            context.client().execute(() -> {
+                if (activeComputerScreen != null && activeComputerScreen.belongsTo(payload.pos())) {
+                    activeComputerScreen.acceptExplorerUpdate(payload.entries());
+                }
+            });
+        });
 
         ClientPlayNetworking.registerGlobalReceiver(ComputerDiagnosticPayload.TYPE, (payload, context) -> {
             context.client().execute(() -> {
