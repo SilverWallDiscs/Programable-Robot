@@ -29,7 +29,7 @@ public final class RobotHeldItemLayer extends RenderLayer<RobotRenderState, Robo
             // from ItemModelResolver. Apply only the robot's hand socket here:
             // adding the generic tool rotations a second time twists the blade
             // sideways and makes it look as though the grippers miss the handle.
-            getParentModel().translateToRightItem(poseStack);
+            getParentModel().translateToRightTool(poseStack);
         } else if (state.rightHandItemStack.has(DataComponents.TOOL)) {
             // Tools use the dedicated tool socket when the model provides one,
             // otherwise they fall back to the right_item attachment.

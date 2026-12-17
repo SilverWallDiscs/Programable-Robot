@@ -37,6 +37,7 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
     private static final Map<String, JsonObject> ELEMENTS = index(SOURCE.getAsJsonArray("elements"));
     private static final Map<String, List<String>> GROUP_PATHS = buildGroupPaths();
     private static final List<String> RIGHT_ITEM_PATH = findGroupPath("right_item");
+    private static final List<String> RIGHT_HAND_PATH = findGroupPath("right_hand");
     private static final List<String> RIGHT_TOOL_PATH = findGroupPath("right_tool");
     private static final Map<String, AnimationClip> CLIPS = loadClips();
 
@@ -182,7 +183,18 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
      * Older packed models without that group safely fall back to right_item.
      */
     public void translateToRightTool(PoseStack poseStack) {
-        translateToAttachment(poseStack, RIGHT_TOOL_PATH.isEmpty() ? RIGHT_ITEM_PATH : RIGHT_TOOL_PATH);
+        if (!RIGHT_TOOL_PATH.isEmpty()) {
+            translateToAttachment(poseStack, RIGHT_TOOL_PATH);
+        } else if (!RIGHT_HAND_PATH.isEmpty()) {
+            // This model has a small right_tool_socket cube inside the grippers,
+            // but no separate right_tool bone. Its center is 2.5 pixels outward
+            // from the right_hand origin (19.5, 19, 0), not at right_item's
+            // outer edge (20, 19, 0). Anchor tools at the actual socket center.
+            translateToAttachment(poseStack, RIGHT_HAND_PATH);
+            poseStack.translate(2.5F / 16.0F, 0.0F, 0.0F);
+        } else {
+            translateToAttachment(poseStack, RIGHT_ITEM_PATH);
+        }
     }
 
     public boolean hasDedicatedToolAttachment() {

@@ -222,8 +222,15 @@ jobs:
           ).read_text(encoding="utf-8")
           assert "state.rightHandItemStack.is(ItemTags.SWORDS)" in held_item_layer
           sword_branch = held_item_layer.split("if (state.rightHandItemStack.is(ItemTags.SWORDS))", 1)[1].split("} else if", 1)[0]
-          assert "translateToRightItem" in sword_branch
+          assert "translateToRightTool" in sword_branch
           assert "mulPose" not in sword_branch, "Sword items must not receive the generic tool rotations"
+          robot_model = Path(
+              "src/client/java/dev/silverwall/programmablerobot/client/RobotModel.java"
+          ).read_text(encoding="utf-8")
+          assert 'findGroupPath("right_hand")' in robot_model
+          assert "poseStack.translate(2.5F / 16.0F, 0.0F, 0.0F);" in robot_model, (
+              "Tool attachment must be centered in the Blockbench right_tool_socket"
+          )
           assert "ItemDisplayContext.THIRD_PERSON_RIGHT_HAND" in robot_renderer
           assert "state.rightHandItemStack.is(ItemTags.SWORDS)" in robot_renderer
           assert "                lightCoords,\n                0,\n                0\n        );" in held_item_layer, (
