@@ -66,6 +66,41 @@ jobs:
           print(f"BLOCKBENCH_MODEL_OK cubes=51 bones=20 clips=4 keyframes={keyframes}")
           PY
 
+      - name: Verify sound events and OGG assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("src/main/resources/assets/programmable_robot")
+          sounds = json.loads((root / "sounds.json").read_text(encoding="utf-8"))
+          required_events = {
+              "winding_the_ram", "completed_task", "enter_computer", "charging",
+              "task_error", "voice_1", "voice_2", "voice_3",
+              "robot_hurt_1", "robot_hurt_2", "robot_hurt_3",
+          }
+          assert required_events <= sounds.keys(), f"Missing events: {sorted(required_events - sounds.keys())}"
+          required_files = {
+              "winding_the_ram.ogg", "completed_task.ogg", "enter_computer.ogg",
+              "charging.ogg", "task_error.ogg", "Voice_3.ogg", "voice_2.ogg",
+              "voice_1.ogg", "robot_hurt3.ogg", "robot_hurt2.ogg", "robot_hurt1.ogg",
+          }
+          sound_dir = root / "sounds"
+          missing = sorted(name for name in required_files if not (sound_dir / name).is_file())
+          assert not missing, f"Missing OGG assets: {missing}"
+          for event, definition in sounds.items():
+              for entry in definition.get("sounds", []):
+                  name = entry["name"] if isinstance(entry, dict) else entry
+                  namespace, path = name.split(":", 1) if ":" in name else ("minecraft", name)
+                  if namespace == "programmable_robot":
+                      assert (sound_dir / f"{path}.ogg").is_file(), f"{event} references missing {path}.ogg"
+          assert any(isinstance(entry, dict) and entry.get("stream") is True
+                     for entry in sounds["winding_the_ram"]["sounds"]), "Disc music must stream"
+          print("SOUND_ASSETS_OK events=11 files=11")
+          PY
+
       - name: Build shaded mod JAR
         shell: bash
         run: |

@@ -68,6 +68,8 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
 
     private final Map<String, ModelPart> bones = new HashMap<>();
     private final Map<String, Transform> baseTransforms = new HashMap<>();
+    private final Map<String, ModelPart> bonesByName = new HashMap<>();
+    private final Map<String, Transform> baseTransformsByName = new HashMap<>();
 
     public RobotModel(ModelPart root) {
         super(root);
@@ -77,8 +79,11 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
                 part = part.getChild(name);
             }
             bones.put(entry.getKey(), part);
-            baseTransforms.put(entry.getKey(), new Transform(
-                    part.x, part.y, part.z, part.xRot, part.yRot, part.zRot));
+            Transform base = new Transform(part.x, part.y, part.z, part.xRot, part.yRot, part.zRot);
+            baseTransforms.put(entry.getKey(), base);
+            String groupName = GROUPS.get(entry.getKey()).get("name").getAsString();
+            bonesByName.put(groupName, part);
+            baseTransformsByName.put(groupName, base);
         }
     }
 
@@ -257,8 +262,9 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
     }
 
     private void rotateBone(String name, float x, float y, float z) {
-        ModelPart part = bones.get(name);
-        Transform base = baseTransforms.get(name);
+        // Animation maps use Blockbench UUIDs; fallback poses use group names.
+        ModelPart part = bonesByName.get(name);
+        Transform base = baseTransformsByName.get(name);
         if (part == null || base == null) return;
         part.xRot = base.xRot() + x;
         part.yRot = base.yRot() + y;

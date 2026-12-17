@@ -1,7 +1,10 @@
 {
   "variants": {
-    "": {
+    "half=lower": {
       "model": "programmable_robot:block/computer"
+    },
+    "half=upper": {
+      "model": "minecraft:block/air"
     }
   }
 }

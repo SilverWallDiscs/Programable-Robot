@@ -508,7 +508,11 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     private void tickPowerSystem() {
-        BlockPos station = blockPosition().below();
+        // A 1-pixel pad raises the robot only 1/16 block, so blockPosition()
+        // normally points at the pad. The below fallback supports old worlds.
+        BlockPos feetPos = blockPosition();
+        BlockPos station = level().getBlockState(feetPos).is(ModBlocks.CHARGING_STATION)
+                ? feetPos : feetPos.below();
         boolean poweredStation = onGround() && battery < 100
                 && level().getBlockState(station).is(ModBlocks.CHARGING_STATION)
                 && !level().hasNeighborSignal(station);
@@ -602,6 +606,15 @@ public final class RobotEntity extends PathfinderMob {
                 if (!isRemoved()) playRobotSound(ModSounds.TASK_ERROR, 0.8F, 1.0F);
             });
         }
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource damageSource) {
+        return switch (ThreadLocalRandom.current().nextInt(3)) {
+            case 0 -> ModSounds.ROBOT_HURT_1;
+            case 1 -> ModSounds.ROBOT_HURT_2;
+            default -> ModSounds.ROBOT_HURT_3;
+        };
     }
 
     private void playRobotSound(SoundEvent sound, float volume, float pitch) {
