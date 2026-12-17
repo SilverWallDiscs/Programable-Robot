@@ -201,7 +201,7 @@ jobs:
           ).read_text(encoding="utf-8")
           log_payload = (root / "network/ComputerLogUpdatePayload.java").read_text(encoding="utf-8")
           assert "PICK UP" in screen and "EntityPortraitWidget" in screen
-          assert "super(menu, inventory, title, 196, 276)" in screen, "Robot screen is not compact"
+          assert "SCREEN_WIDTH = 196" in screen and "SCREEN_HEIGHT = 276" in screen, "Robot screen is not compact"
           assert "drawSlotGrid" in screen, "Inventory slot grids are not drawn"
           assert "addStandardInventorySlots(playerInventory, 17, 194)" in menu
           assert "ComputerLogUpdatePayload" in networking and "new ComputerLogUpdatePayload(" in networking
