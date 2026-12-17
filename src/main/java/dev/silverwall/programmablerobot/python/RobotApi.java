@@ -28,6 +28,10 @@ import net.minecraft.world.phys.Vec3;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -69,6 +73,24 @@ public final class RobotApi {
             }
             updateFacing(direction);
             return robot.beginWalk(direction);
+        });
+        return awaitAction(action);
+    }
+
+    @HostAccess.Export
+    public boolean walk_force() {
+        return walk_force("forward");
+    }
+
+    @HostAccess.Export
+    public boolean walk_force(String directionName) {
+        CompletableFuture<Boolean> action = onServer(() -> {
+            Direction direction = parseDirection(directionName);
+            if (direction == null || !direction.getAxis().isHorizontal()) {
+                return CompletableFuture.completedFuture(false);
+            }
+            updateFacing(direction);
+            return robot.beginWalkForce(direction);
         });
         return awaitAction(action);
     }
@@ -124,6 +146,7 @@ public final class RobotApi {
             fakePlayer.setYRot(robot.getYRot());
             fakePlayer.setXRot(robot.getXRot());
             fakePlayer.setItemInHand(InteractionHand.MAIN_HAND, robot.getRobotHand().copy());
+            if (target instanceof RobotEntity targetRobot) targetRobot.markRobotAttackCredit();
             fakePlayer.attack(target);
             robot.setRobotHand(fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy());
             return true;
@@ -336,6 +359,178 @@ public final class RobotApi {
     @HostAccess.Export
     public boolean fix_position() {
         return onServer(robot::fixPosition);
+    }
+
+    @HostAccess.Export
+    public String detect(String directionName) {
+        return onServer(() -> {
+            Direction direction = parseDirection(directionName);
+            return direction == null ? "minecraft:air" : describe(robot.blockPosition().relative(direction));
+        });
+    }
+
+    @HostAccess.Export
+    public String inspectJson(String directionName) {
+        return onServer(() -> {
+            Direction direction = parseDirection(directionName);
+            if (direction == null) direction = robot.getDirection();
+            BlockPos pos = robot.blockPosition().relative(direction);
+            BlockState state = level.getBlockState(pos);
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("block", describe(pos));
+            info.put("x", pos.getX());
+            info.put("y", pos.getY());
+            info.put("z", pos.getZ());
+            info.put("air", state.isAir());
+            info.put("solid", !state.getCollisionShape(level, pos).isEmpty());
+            info.put("hardness", state.getDestroySpeed(level, pos));
+            info.put("fluid", state.getFluidState().isEmpty() ? "none" : state.getFluidState().toString());
+            info.put("light", level.getMaxLocalRawBrightness(pos));
+            BlockEntity blockEntity = level.getBlockEntity(pos);
+            info.put("block_entity", blockEntity == null ? "" : blockEntity.getClass().getSimpleName());
+            return new Gson().toJson(info);
+        });
+    }
+
+    @HostAccess.Export
+    public boolean canMove(String directionName) {
+        return onServer(() -> {
+            Direction direction = parseDirection(directionName);
+            return direction != null && direction.getAxis().isHorizontal()
+                    && isSafeStandingPosition(robot.blockPosition().relative(direction));
+        });
+    }
+
+    @HostAccess.Export
+    public String scanEntitiesJson(int radius) {
+        return onServer(() -> {
+            double safeRadius = Math.max(1.0D, Math.min(32.0D, radius));
+            AABB area = robot.getBoundingBox().inflate(safeRadius);
+            List<Map<String, Object>> found = new ArrayList<>();
+            for (Entity entity : level.getEntitiesOfClass(Entity.class, area,
+                    candidate -> candidate != robot && candidate.isAlive() && !candidate.isRemoved())) {
+                Map<String, Object> info = new LinkedHashMap<>();
+                info.put("type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+                info.put("name", entity.getName().getString());
+                info.put("x", entity.getX());
+                info.put("y", entity.getY());
+                info.put("z", entity.getZ());
+                info.put("distance", Math.sqrt(robot.distanceToSqr(entity)));
+                if (entity instanceof LivingEntity living) {
+                    info.put("health", living.getHealth());
+                    info.put("max_health", living.getMaxHealth());
+                }
+                found.add(info);
+            }
+            return new Gson().toJson(found);
+        });
+    }
+
+    @HostAccess.Export
+    public boolean moveTo(int x, int y, int z) {
+        BlockPos goal = new BlockPos(x, y, z);
+        List<Direction> path = onServer(() -> findSafePath(goal));
+        if (path == null) return false;
+        for (Direction direction : path) {
+            CompletableFuture<Boolean> action = onServer(() -> {
+                updateFacing(direction);
+                return robot.beginWalk(direction);
+            });
+            if (!awaitAction(action)) return false;
+        }
+        return true;
+    }
+
+    private List<Direction> findSafePath(BlockPos goal) {
+        BlockPos start = robot.blockPosition();
+        if (goal.getY() != start.getY() ||
+                Math.abs(goal.getX() - start.getX()) > 64 ||
+                Math.abs(goal.getZ() - start.getZ()) > 64 ||
+                !isSafeStandingPosition(goal)) return null;
+        if (start.equals(goal)) return List.of();
+
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        Map<BlockPos, BlockPos> previous = new HashMap<>();
+        Set<BlockPos> visited = new HashSet<>();
+        queue.add(start);
+        visited.add(start);
+        int[][] offsets = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+        boolean found = false;
+        while (!queue.isEmpty() && visited.size() < 4096) {
+            BlockPos current = queue.removeFirst();
+            for (int[] offset : offsets) {
+                BlockPos next = current.offset(offset[0], 0, offset[1]);
+                if (!visited.add(next) || !isSafeStandingPosition(next)) continue;
+                previous.put(next, current);
+                if (next.equals(goal)) {
+                    found = true;
+                    break;
+                }
+                queue.addLast(next);
+            }
+            if (found) break;
+        }
+        if (!found) return null;
+
+        List<Direction> reversed = new ArrayList<>();
+        BlockPos cursor = goal;
+        while (!cursor.equals(start)) {
+            BlockPos parent = previous.get(cursor);
+            if (parent == null) return null;
+            int dx = cursor.getX() - parent.getX();
+            int dz = cursor.getZ() - parent.getZ();
+            if (dx == 1) reversed.add(Direction.EAST);
+            else if (dx == -1) reversed.add(Direction.WEST);
+            else if (dz == 1) reversed.add(Direction.SOUTH);
+            else if (dz == -1) reversed.add(Direction.NORTH);
+            cursor = parent;
+        }
+        java.util.Collections.reverse(reversed);
+        return reversed;
+    }
+
+    private boolean isSafeStandingPosition(BlockPos feet) {
+        if (!level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.above()).isEmpty()) return false;
+        BlockPos floor = feet.below();
+        if (level.getBlockState(floor).getCollisionShape(level, floor).isEmpty()) return false;
+        double dx = feet.getX() + 0.5D - robot.getX();
+        double dy = feet.getY() - robot.getY();
+        double dz = feet.getZ() + 0.5D - robot.getZ();
+        return level.noCollision(robot, robot.getBoundingBox().move(dx, dy, dz));
+    }
+
+    @HostAccess.Export
+    public int battery() {
+        return onServer(robot::getBatteryLevel);
+    }
+
+    @HostAccess.Export
+    public boolean isCharging() {
+        return onServer(robot::isCharging);
+    }
+
+    @HostAccess.Export
+    public void sit() {
+        onServer(() -> { robot.startSitting(); return true; });
+    }
+
+    @HostAccess.Export
+    public void dance() {
+        onServer(() -> { robot.startDancing(); return true; });
+    }
+
+    @HostAccess.Export
+    public void wander(int seconds) {
+        onServer(() -> {
+            int duration = seconds <= 0 ? -1 : Math.min(86_400, seconds) * 20;
+            robot.setWandering(true, duration);
+            return true;
+        });
+    }
+
+    @HostAccess.Export
+    public void stopWander() {
+        onServer(() -> { robot.setWandering(false, 0); return true; });
     }
 
     @HostAccess.Export
@@ -668,8 +863,8 @@ public final class RobotApi {
     private Direction parseDirection(String name) {
         if (name == null) return null;
         return switch (name.toLowerCase(Locale.ROOT)) {
-            case "forward" -> robot.getDirection();
-            case "back", "backward" -> robot.getDirection().getOpposite();
+            case "forward", "front", "ahead" -> robot.getDirection();
+            case "back", "backward", "behind" -> robot.getDirection().getOpposite();
             case "left" -> robot.getDirection().getCounterClockWise();
             case "right" -> robot.getDirection().getClockWise();
             default -> parseCardinal(name);
