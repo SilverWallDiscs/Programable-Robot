@@ -113,7 +113,7 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
 
         graphics.text(font, menu.isRobotRunning() ? "RUNNING" : "IDLE",
                 x + 78, y + 31, menu.isRobotRunning() ? ACCENT : 0xFFE0E7EB, false);
-        graphics.text(font, "BATTERY " + menu.getRobotBatteryLevel() + "%",
+        graphics.text(font, "BAT " + menu.getRobotBatteryLevel() + "%",
                 x + 78, y + 44, 0xFFE0E7EB, false);
         graphics.fill(x + 78, y + 58, x + 128, y + 63, 0xFF64717B);
         int batteryWidth = 50 * menu.getRobotBatteryLevel() / 100;
