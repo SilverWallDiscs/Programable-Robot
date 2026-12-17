@@ -31,59 +31,116 @@ public final class ComputerBlockEntity extends BlockEntity {
             """;
 
     public static final String INFO_TEXT = """
-            PROGRAMMABLE ROBOT  /  COMPUTER GUIDE
-            ======================================
+            §b+-------------------------------------------------------------------+
+            §b|                       PROGRAMMABLE ROBOT                         |
+            §7|                          COMPUTER GUIDE                          |
+            §8+-------------------------------------------------------------------+
 
-            COMPUTER
-            --------
-            The computer stores only its own config/info.txt.
-            Every nearby robot has an independent folder and program.
-            Robots appear here while they are within 3 blocks of this computer.
+            §e[01] GETTING STARTED
+            §f1. Place the COMPUTER block and right-click it to open the workspace.
+            §f2. Place or summon a robot near the computer.
+            §7   Command: §d/summon programmable_robot:robot
+            §f3. A robot appears in the Explorer while it is within 3 blocks.
+            §f4. Select its folder, open §amain.py§f, write code, then press §aRUN§f.
 
-            ROBOT PYTHON COMMANDS
-            --------------------
-            MOVEMENT
-              move()                         Move forward one block.
-              move("north")                  Move in a world direction.
-              look("east")                   Face a direction.
-              jump()                         Jump.
-              fix_position()                 Center on the current block.
+            §e[02] HOW THE WORKSPACE WORKS
+            §aCOMPUTER/config/info.txt §7Built-in guide. Read-only; cannot be deleted.
+            §aROBOT_NAME/main.py       §7Main Python program. SAVE, RUN and STOP.
+            §aROBOT_NAME/modules/      §7Your own Python modules, imported by name.
+            §aROBOT_NAME/config/       §7Store settings and other text files.
+            §aROBOT_NAME/logs/latest.log §7Robot output, messages and errors.
 
-            WORLD
-              looking()                      Get the block/entity in front.
-              surround()                     Inspect nearby blocks.
-              break_block()                  Mine the block in front.
-              place_block()                  Place the block in its hand.
-              use()                          Use the held item on the target.
-              use("bone_meal")               Use an item from inventory on target.
-              hit()                          Attack the living target.
+            §fEach robot owns its own files. Its workspace follows the robot when it
+            §fleaves the computer, and appears again when it comes back into range.
+            §fUp to 24 nearby robots can be listed by one computer.
 
-            INVENTORY
-              inv()                          List every occupied slot.
-              inv("minecraft:stone")         Count all matching items (including hand).
-              has("minecraft:stone")         True when the robot has the item.
-              has_items()                    True when inventory/hand is not empty.
-              equip("iron_pickaxe")          Move an item into the robot hand.
-              drop()                         Throw the held stack in the facing direction.
-              drop("stone", 8)               Throw up to 8 matching items.
-              transfer("stone", "r")         Move matching items from a chest to the robot.
-              transfer("stone", "s")         Move matching items from robot to chest.
+            §e[03] EXPLORER CONTROLS
+            §aLEFT-CLICK §7Folder: expand or collapse. File: open it.
+            §aRIGHT-CLICK §7Inside the file list: open the file/folder context menu.
+            §aNEW FILE §7Create a Python (.py) file or a regular text file.
+            §aNEW FOLDER §7Create a folder inside the selected robot workspace.
+            §aDELETE §7Remove the selected item. Protected files cannot be deleted.
+            §aSAVE §7Save the current file. Edits are also saved automatically.
+            §aRUN §7Run the selected robot's main.py program.
+            §aSTOP §7Request the running Python program to stop.
 
-            FILES AND DOWNLOADS
-            ------------------
-              read_file("config/settings.txt")
-              wget("https://example.com/main.py", "main.py")
-              pastebin("PASTE_ID", "main.py")
-              name("Mochi")                  Rename the robot's folder.
+            §e[04] ROBOT MOVEMENT
+            §amove() §7Walk forward one block in the direction the robot faces.
+            §amove("north") §7Walk one block toward north (also south/east/west).
+            §amove("left") / move("right") §7Move relative to the robot's facing.
+            §awalk_force("forward") §7Request a forced step in the chosen direction.
+            §alook("east") §7Turn to face north, south, east or west.
+            §alook("north", -20) §7Aim up/down too: -90 down, +90 up.
+            §ajump() / jump("east") §7Jump in place or toward a cardinal direction.
+            §amove_to(x, y, z) §7Find a safe path to a target position on the same Y level.
+            §afollow_path([(x, y, z), ...]) §7Follow a list of positions in order.
+            §afix_position() §7Try to center the robot on the block below its feet.
+            §awander(10) §7Wander for 10 seconds. Use wander() for unlimited wandering.
+            §astop_wander() §7Stop wandering. §asit()§7 and §adance() §7play idle actions.
 
-            LOGS
-            ----
-              print("message")               Write to this robot's logs/latest.log.
-              log("message")                 Write an informational log entry.
-              say("message")                 Explicitly send a message to chat.
+            §e[05] SEE AND INTERACT WITH THE WORLD
+            §alooking() §7Read the block or living entity in the robot's line of sight.
+            §alooking(12) §7Look farther; distance is clamped between 1 and 32 blocks.
+            §adetect("front") §7Read the block ID next to the robot in that direction.
+            §ainspect("front") §7Get detailed block data (position, hardness, light, etc.).
+            §asurround() §7Inspect the six adjacent blocks and five blocks ahead.
+            §acan_move("north") §7Check whether a safe step is possible in that direction.
+            §ascan_entities(8) §7List nearby entities, names, positions and health.
+            §abreak_block() §7Mine the block being looked at (up to 6 blocks away).
+            §ause() §7Interact with the targeted block or entity using the hand item.
+            §ause("bone_meal") §7Use that item from the hand or inventory on the target.
+            §aplace_block() §7Place the block item currently held by the robot.
+            §ahit() §7Attack the living entity in front (maximum reach: 5 blocks).
 
-            Each robot keeps its code, folders, inventory and logs when it leaves
-            the computer's 3-block range. Reconnect it to see the same files again.
+            §e[06] INVENTORY AND ITEMS
+            §ainv() §7List the robot's occupied inventory slots.
+            §ainv("minecraft:stone") §7Count matching items in inventory and hand.
+            §ahas("minecraft:stone") §7Return True if the robot has at least one.
+            §ahas_items() §7Return True if the hand or inventory is not empty.
+            §aequip("iron_pickaxe") §7Swap a matching inventory stack into the hand.
+            §adrop() §7Throw the entire stack currently held in the hand.
+            §adrop("stone", 8) §7Drop up to 8 matching items from the robot.
+            §atransfer("stone", "r") §7Move matching items from the chest in front in.
+            §atransfer("stone", "s", 16) §7Move up to 16 matching items into that chest.
+            §7Transfer direction: "r" = chest to robot; "s" = robot to chest.
+
+            §e[07] FILES, MODULES AND DOWNLOADS
+            §aread_file("config/settings.txt") §7Read a text file from this robot's files.
+            §aimport my_module §7Load modules/my_module.py (or my_module.py).
+            §awget("https://site/file.py", "main.py") §7Download a public HTTPS text file.
+            §apastebin("PASTE_ID", "main.py") §7Download a Pastebin raw paste by ID or URL.
+            §6Downloads accept public HTTPS text files up to 32 KB.
+            §6Private/local network addresses and non-Pastebin hosts are blocked.
+
+            §e[08] STATUS, NAME AND OUTPUT
+            §abattery() §7Read the robot's current battery level.
+            §aischarging() §7Check whether the robot is charging.
+            §acoords() §7Get the robot's current x, y and z coordinates.
+            §aname() §7Read the current robot name.
+            §aname("Mochi") §7Rename the robot and its Explorer folder.
+            §aprint("Hello") §7Write program output to this robot's latest.log.
+            §alog("Task complete") §7Add an informational entry to latest.log.
+            §asay("Hello!") §7Explicitly send a message to server chat.
+
+            §e[09] PYTHON TIPS
+            §fYou can use normal Python syntax: imports, variables, functions, if/else,
+            §ffor/while loops, lists, dictionaries and other supported Python features.
+            §fUse §asleep(0.2) §finside long loops. It pauses the script briefly so the
+            §fserver stays responsive and the §aSTOP §fbutton can be processed.
+            §fMost robot actions return True/False, a number, or useful text/data.
+
+            §dEXAMPLE: A SMALL EXPLORATION ROUTINE
+            §7name("Scout")
+            §7print("Starting patrol")
+            §7for step in range(3):
+            §7    print("Step", step)
+            §7    move("forward")
+            §7    sleep(0.2)
+            §7look("north")
+            §7print("I can see:", looking())
+
+            §8+-------------------------------------------------------------------+
+            §7TIP: Open each robot's logs/latest.log to review print output and errors.
             """;
 
     // Files from older versions lived on the computer. Keep them only until
