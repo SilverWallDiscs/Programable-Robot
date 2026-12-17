@@ -114,9 +114,17 @@ public final class RobotItem extends Item {
                                         Map<String, String> files, List<ItemStack> inventory,
                                         ItemStack hand, HolderLookup.Provider registries,
                                         Set<String> directories) {
+        return createStack(program, logs, robotName, files, inventory, hand, registries, directories, 100);
+    }
+
+    public static ItemStack createStack(String program, String logs, String robotName,
+                                        Map<String, String> files, List<ItemStack> inventory,
+                                        ItemStack hand, HolderLookup.Provider registries,
+                                        Set<String> directories, int battery) {
         ItemStack stack = createStack(program, logs, robotName, files);
         CompoundTag tag = stack.get(DataComponents.CUSTOM_DATA).copyTag();
         tag.putString(DIRECTORIES_KEY, GSON.toJson(directories == null ? DEFAULT_DIRECTORIES : directories));
+        tag.putInt("robot_battery", Math.max(1, Math.min(100, battery)));
         RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registries);
 
         List<ItemStack> savedInventory = new ArrayList<>(27);
@@ -132,6 +140,12 @@ public final class RobotItem extends Item {
 
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         return stack;
+    }
+
+    public static int getBatteryLevel(ItemStack stack) {
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null || data.isEmpty()) return 100;
+        return Math.max(1, Math.min(100, data.copyTag().getInt("robot_battery").orElse(100)));
     }
 
     public static Set<String> getProgramDirectories(ItemStack stack) {
@@ -201,6 +215,7 @@ public final class RobotItem extends Item {
             robot.getRobotInventory().set(slot, savedInventory.get(slot).copy());
         }
         robot.setRobotHand(getRobotHand(held, serverLevel.registryAccess()));
+        robot.setBatteryLevel(getBatteryLevel(held));
         serverLevel.addFreshEntity(robot);
 
         if (context.getPlayer() == null || !context.getPlayer().getAbilities().instabuild) {
