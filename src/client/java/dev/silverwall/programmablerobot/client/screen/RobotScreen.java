@@ -90,8 +90,8 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
                 int slotY = y + row * 18;
                 graphics.fill(slotX - 1, slotY - 1, slotX + 17, slotY + 17, border);
                 graphics.fill(slotX, slotY, slotX + 16, slotY + 16, slotFill);
-                graphics.fill(slotX, slotY, slotX + 16, slotY + 1, 0x407FFFFFFF);
-                graphics.fill(slotX, slotY, slotX + 1, slotY + 16, 0x407FFFFFFF);
+                graphics.fill(slotX, slotY, slotX + 16, slotY + 1, 0x40FFFFFF);
+                graphics.fill(slotX, slotY, slotX + 1, slotY + 16, 0x40FFFFFF);
             }
         }
     }
