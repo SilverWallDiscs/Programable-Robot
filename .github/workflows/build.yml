@@ -114,6 +114,81 @@ jobs:
           print("SOUND_ASSETS_OK events=11 files=11")
           PY
 
+      - name: Verify Blockbench model texture atlases and PNG files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import struct
+          import zlib
+          from pathlib import Path
+
+          root = Path("src/main/resources/assets/programmable_robot")
+          models = {
+              "computer": root / "models/block/computer.json",
+              "charging_station": root / "models/block/charging_station.json",
+          }
+
+          def validate_png(path: Path) -> tuple[int, int]:
+              raw = path.read_bytes()
+              assert raw.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])), f"Invalid PNG signature: {path}"
+              offset = 8
+              image_data = []
+              width = height = None
+              ended = False
+              while offset < len(raw):
+                  assert offset + 12 <= len(raw), f"Truncated PNG chunk: {path}"
+                  size = struct.unpack(">I", raw[offset:offset + 4])[0]
+                  kind = raw[offset + 4:offset + 8]
+                  assert offset + 12 + size <= len(raw), f"Truncated {kind!r} chunk: {path}"
+                  payload = raw[offset + 8:offset + 8 + size]
+                  stored_crc = struct.unpack(">I", raw[offset + 8 + size:offset + 12 + size])[0]
+                  assert zlib.crc32(kind + payload) & 0xffffffff == stored_crc, f"PNG CRC mismatch: {path}"
+                  if kind == b"IHDR":
+                      width, height = struct.unpack(">II", payload[:8])
+                  elif kind == b"IDAT":
+                      image_data.append(payload)
+                  elif kind == b"IEND":
+                      ended = True
+                  offset += 12 + size
+              assert ended and width and height, f"Incomplete PNG: {path}"
+              zlib.decompress(b"".join(image_data))
+              return width, height
+
+          checked = set()
+          total_faces = 0
+          for model_name, model_path in models.items():
+              model = json.loads(model_path.read_text(encoding="utf-8"))
+              for element in model.get("elements", []):
+                  for face in element.get("faces", {}).values():
+                      uv = face.get("uv")
+                      if uv is not None:
+                          assert len(uv) == 4 and all(0 <= value <= 16 for value in uv), (
+                              f"{model_name} has UV outside 0–16: {uv}"
+                          )
+                          total_faces += 1
+              for value in model.get("textures", {}).values():
+                  if not isinstance(value, str) or value.startswith("#"):
+                      continue
+                  namespace, resource = value.split(":", 1) if ":" in value else ("minecraft", value)
+                  if namespace == "programmable_robot":
+                      texture = root / "textures" / (resource + ".png")
+                      assert texture.is_file(), f"{model_name} is missing texture {texture}"
+                      if texture not in checked:
+                          width, height = validate_png(texture)
+                          assert width == height and width & (width - 1) == 0, (
+                              f"Texture must be square with power-of-two size: {texture} ({width}x{height})"
+                          )
+                          checked.add(texture)
+
+          # Entity texture is also referenced by RobotRenderer.
+          robot_texture = root / "textures/entity/robot.png"
+          assert robot_texture.is_file()
+          validate_png(robot_texture)
+          print(f"MODEL_TEXTURES_OK models=2 faces={total_faces} pngs={len(checked) + 1}")
+          PY
+
       - name: Build shaded mod JAR
         shell: bash
         run: |
