@@ -219,7 +219,7 @@ jobs:
               "src/client/java/dev/silverwall/programmablerobot/client/screen/ComputerScreen.java"
           ).read_text(encoding="utf-8")
           assert "§b" in computer_guide and "§e[09] PYTHON TIPS" in computer_guide
-          assert "§a move" not in computer_guide  # Commands keep their own visible labels.
+          assert "§amove()" in computer_guide and "§aprint(" in computer_guide
           assert "drawInfoLine" in computer_screen and "legacyTextColor" in computer_screen
           assert '"config/info.txt".equals(currentFile)' in computer_screen
           assert "PICK UP" in screen and "EntityPortraitWidget" in screen
