@@ -48,12 +48,15 @@ public final class RobotHeldItemLayer extends RenderLayer<RobotRenderState, Robo
             poseStack.translate(0.0F, 0.5F, 0.0F);
         }
 
+        // Do not inherit the robot's team/glow outline color: it makes the
+        // held item render with an unwanted colored silhouette (red in the screenshot).
+        // Zero keeps the item's original texture and foil/glint rendering.
         state.rightHandItemState.submit(
                 poseStack,
                 submitNodeCollector,
                 lightCoords,
                 0,
-                state.outlineColor
+                0
         );
         poseStack.popPose();
     }

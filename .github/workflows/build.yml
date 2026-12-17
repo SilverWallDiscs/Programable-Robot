@@ -226,6 +226,12 @@ jobs:
           assert "mulPose" not in sword_branch, "Sword items must not receive the generic tool rotations"
           assert "ItemDisplayContext.THIRD_PERSON_RIGHT_HAND" in robot_renderer
           assert "state.rightHandItemStack.is(ItemTags.SWORDS)" in robot_renderer
+          assert "                lightCoords,\n                0,\n                0\n        );" in held_item_layer, (
+              "Held items must not inherit the robot's colored outline"
+          )
+          assert "state.outlineColor" not in held_item_layer, (
+              "Held items must keep their original item colors instead of the robot outline"
+          )
           computer_guide = (root / "block/ComputerBlockEntity.java").read_text(encoding="utf-8")
           computer_screen = Path(
               "src/client/java/dev/silverwall/programmablerobot/client/screen/ComputerScreen.java"
