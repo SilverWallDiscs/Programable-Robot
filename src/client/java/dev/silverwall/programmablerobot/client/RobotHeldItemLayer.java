@@ -25,11 +25,14 @@ public final class RobotHeldItemLayer extends RenderLayer<RobotRenderState, Robo
         poseStack.pushPose();
 
         if (state.rightHandItemStack.is(ItemTags.SWORDS)) {
-            // Swords already have a vanilla THIRD_PERSON_RIGHT_HAND transform
-            // from ItemModelResolver. Apply only the robot's hand socket here:
-            // adding the generic tool rotations a second time twists the blade
-            // sideways and makes it look as though the grippers miss the handle.
+            // The item display context supplies the sword model's third-person
+            // transform, but it does not replace the hand pose used by vanilla
+            // ItemInHandLayer. Match that layer after anchoring at our gripper:
+            // rotate the item into the hand and place it forward from the socket.
             getParentModel().translateToRightTool(poseStack);
+            poseStack.mulPose(new Matrix4f().rotateX((float) Math.toRadians(-90.0D)));
+            poseStack.mulPose(new Matrix4f().rotateY((float) Math.toRadians(180.0D)));
+            poseStack.translate(1.0F / 16.0F, 0.125F, -0.625F);
         } else if (state.rightHandItemStack.has(DataComponents.TOOL)) {
             // Tools use the dedicated tool socket when the model provides one,
             // otherwise they fall back to the right_item attachment.
