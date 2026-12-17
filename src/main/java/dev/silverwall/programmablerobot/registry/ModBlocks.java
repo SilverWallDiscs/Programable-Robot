@@ -2,6 +2,7 @@ package dev.silverwall.programmablerobot.registry;
 
 import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.block.ComputerBlock;
+import dev.silverwall.programmablerobot.block.ChargingStationBlock;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -21,6 +22,16 @@ public final class ModBlocks {
                             .setId(ResourceKey.create(Registries.BLOCK, COMPUTER_ID))
                             .strength(3.5F)
             )
+    );
+
+    public static final Identifier CHARGING_STATION_ID = ProgrammableRobot.id("charging_station");
+    public static final Block CHARGING_STATION = Registry.register(
+            BuiltInRegistries.BLOCK,
+            CHARGING_STATION_ID,
+            new ChargingStationBlock(BlockBehaviour.Properties.of()
+                    .setId(ResourceKey.create(Registries.BLOCK, CHARGING_STATION_ID))
+                    .strength(2.0F)
+                    .lightLevel(state -> 5))
     );
 
     private ModBlocks() {}
