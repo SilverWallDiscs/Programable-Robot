@@ -1,0 +1,10 @@
+{
+  "sound_event": {
+    "sound_id": "programmable_robot:winding_the_ram"
+  },
+  "description": {
+    "translate": "item.programmable_robot.music_disc_winding_the_ram"
+  },
+  "length_in_seconds": 180,
+  "comparator_output": 15
+}
