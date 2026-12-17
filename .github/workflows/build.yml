@@ -225,6 +225,7 @@ jobs:
           assert "translateToRightItem" in sword_branch
           assert "mulPose" not in sword_branch, "Sword items must not receive the generic tool rotations"
           assert "ItemDisplayContext.THIRD_PERSON_RIGHT_HAND" in robot_renderer
+          assert "state.rightHandItemStack.is(ItemTags.SWORDS)" in robot_renderer
           computer_guide = (root / "block/ComputerBlockEntity.java").read_text(encoding="utf-8")
           computer_screen = Path(
               "src/client/java/dev/silverwall/programmablerobot/client/screen/ComputerScreen.java"
