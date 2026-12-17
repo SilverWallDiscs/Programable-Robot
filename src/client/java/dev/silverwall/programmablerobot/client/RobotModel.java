@@ -208,7 +208,10 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
         }
 
         AnimationClip clip = CLIPS.get(state.animationName);
-        if (clip == null) return;
+        if (clip == null) {
+            applyFallbackPose(state);
+            return;
+        }
         float time = clip.looping
                 ? positiveModulo(state.animationTime, clip.length)
                 : Math.max(0.0F, Math.min(clip.length, state.animationTime));
@@ -232,6 +235,34 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
                 part.z = base.z() + value.z();
             }
         }
+    }
+
+    private void applyFallbackPose(RobotRenderState state) {
+        float time = state.animationTime;
+        if ("animation.robot.sit_idle".equals(state.animationName)) {
+            rotateBone("left_leg", -1.05F, 0.0F, 0.0F);
+            rotateBone("right_leg", -1.05F, 0.0F, 0.0F);
+            rotateBone("left_arm", 0.20F, 0.0F, -0.10F);
+            rotateBone("right_arm", 0.20F, 0.0F, 0.10F);
+            rotateBone("body", 0.10F, 0.0F, 0.0F);
+        } else if ("animation.robot.dance".equals(state.animationName)) {
+            float swing = Mth.sin(time * 8.0F) * 0.65F;
+            float bob = Mth.sin(time * 16.0F) * 0.12F;
+            rotateBone("left_arm", -0.65F + swing, 0.0F, -0.30F);
+            rotateBone("right_arm", -0.65F - swing, 0.0F, 0.30F);
+            rotateBone("left_leg", swing * 0.35F, 0.0F, 0.0F);
+            rotateBone("right_leg", -swing * 0.35F, 0.0F, 0.0F);
+            rotateBone("body", bob, 0.0F, swing * 0.12F);
+        }
+    }
+
+    private void rotateBone(String name, float x, float y, float z) {
+        ModelPart part = bones.get(name);
+        Transform base = baseTransforms.get(name);
+        if (part == null || base == null) return;
+        part.xRot = base.xRot() + x;
+        part.yRot = base.yRot() + y;
+        part.zRot = base.zRot() + z;
     }
 
     private static Vector sample(List<Keyframe> frames, float time) {
