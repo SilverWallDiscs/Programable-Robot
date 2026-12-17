@@ -9,6 +9,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.JukeboxSong;
 
 public final class ModItems {
     public static final Item COMPUTER = Registry.register(
@@ -26,6 +27,24 @@ public final class ModItems {
             new RobotItem(new Item.Properties()
                     .stacksTo(1)
                     .setId(ResourceKey.create(Registries.ITEM, ProgrammableRobot.id("robot"))))
+    );
+
+    public static final Item CHARGING_STATION = Registry.register(
+            BuiltInRegistries.ITEM,
+            ProgrammableRobot.id("charging_station"),
+            new BlockItem(ModBlocks.CHARGING_STATION,
+                    new Item.Properties().setId(ResourceKey.create(Registries.ITEM, ProgrammableRobot.id("charging_station"))))
+    );
+
+    public static final ResourceKey<JukeboxSong> WINDING_THE_RAM_KEY =
+            ResourceKey.create(Registries.JUKEBOX_SONG, ProgrammableRobot.id("winding_the_ram"));
+    public static final Item WINDING_THE_RAM_DISC = Registry.register(
+            BuiltInRegistries.ITEM,
+            ProgrammableRobot.id("music_disc_winding_the_ram"),
+            new Item(new Item.Properties()
+                    .stacksTo(1)
+                    .jukeboxPlayable(WINDING_THE_RAM_KEY)
+                    .setId(ResourceKey.create(Registries.ITEM, ProgrammableRobot.id("music_disc_winding_the_ram"))))
     );
 
     private ModItems() {}
