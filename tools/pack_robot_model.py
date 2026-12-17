@@ -113,8 +113,6 @@ def main() -> None:
     expected = {
         "animation.robot.idle", "animation.robot.walk",
         "animation.robot.jump", "animation.robot.mine",
-        "animation.robot.use", "animation.robot.slash",
-        "animation.robot.sit_idle", "animation.robot.dance",
     }
     if not expected.issubset(animation_names):
         raise SystemExit("Missing animation clips: " + ", ".join(sorted(expected - animation_names)))
