@@ -132,7 +132,7 @@ jobs:
 
           def validate_png(path: Path) -> tuple[int, int]:
               raw = path.read_bytes()
-              assert raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"), f"Invalid PNG signature: {path}"
+              assert raw.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])), f"Invalid PNG signature: {path}"
               offset = 8
               image_data = []
               width = height = None
