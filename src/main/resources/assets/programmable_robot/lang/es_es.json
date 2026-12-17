@@ -1,5 +1,8 @@
 {
   "block.programmable_robot.computer": "Ordenador del robot",
   "item.programmable_robot.computer": "Ordenador del robot",
-  "item.programmable_robot.robot": "Robot programable"
+  "item.programmable_robot.robot": "Robot programable",
+  "block.programmable_robot.charging_station": "Estación de carga del robot",
+  "item.programmable_robot.charging_station": "Estación de carga del robot",
+  "item.programmable_robot.music_disc_winding_the_ram": "Disco de música - Winding the RAM"
 }
