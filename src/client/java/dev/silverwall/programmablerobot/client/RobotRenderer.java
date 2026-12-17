@@ -38,7 +38,13 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
         );
 
         float actionSeconds = entity.getActionAnimationTicks() / 20.0F;
-        if (entity.isMining()) {
+        if (entity.isDancing()) {
+            state.animationName = "animation.robot.dance";
+            state.animationTime = state.ageInTicks / 20.0F;
+        } else if (entity.isSitting()) {
+            state.animationName = "animation.robot.sit_idle";
+            state.animationTime = state.ageInTicks / 20.0F;
+        } else if (entity.isMining()) {
             state.animationName = "animation.robot.mine";
             state.animationTime = actionSeconds;
         } else if (entity.isJumping()) {
