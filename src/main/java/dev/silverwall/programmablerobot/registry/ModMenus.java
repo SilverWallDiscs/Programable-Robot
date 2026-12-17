@@ -31,10 +31,7 @@ public final class ModMenus {
                 || player.distanceToSqr(robot) > 64.0D) return;
         if (player.containerMenu instanceof RobotMenu current
                 && current.getRobotEntityId() == robot.getId()) return;
-        if (!robot.tryAcquireRobotMenu(player.getUUID())) {
-            player.displayClientMessage(Component.literal("This robot is already being accessed."), true);
-            return;
-        }
+        if (!robot.tryAcquireRobotMenu(player.getUUID())) return;
 
         ExtendedMenuProvider<RobotMenuData> provider = new ExtendedMenuProvider<RobotMenuData>() {
             @Override
