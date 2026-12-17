@@ -188,8 +188,22 @@ jobs:
           assert "ROBOT_STORAGE_SIZE = 34" in menu
           assert "UPGRADE_SLOT_COUNT = 6" in menu
           assert "PICK_UP_BUTTON" in menu and "TOGGLE_RUN_BUTTON" in menu
-          assert 'output.store("robot_upgrades"' in entity
-          assert 'input.read("robot_upgrades"' in entity
+          assert 'output.store("robot_upgrade_slot_"' in entity
+          assert 'input.read("robot_upgrade_slot_"' in entity
+          assert 'output.store("robot_inventory_slot_"' in entity
+          assert 'input.read("robot_inventory_slot_"' in entity
+          assert "encodeSlotStorage" in item and "getStoredSlots" in item
+          assert "ItemStack.CODEC.listOf().encodeStart" not in item, (
+              "Portable robot storage must not encode dense lists containing EMPTY item stacks"
+          )
+          assert "tryAcquireRobotMenu" in entity and "tryBeginRobotPickup" in entity
+          assert "isRobotMenuOwner(player.getUUID())" in menu
+          assert "robot.tryBeginRobotPickup(serverPlayer.getUUID())" in menu
+          assert "robot.releaseRobotMenu(player.getUUID())" in menu
+          assert "robot.tryAcquireRobotMenu(player.getUUID())" in menus
+          assert "held.isEmpty() || held.getItem() != this" in item
+          assert "if (!serverLevel.addFreshEntity(robot)) return InteractionResult.FAIL;" in item
+          assert "ROBOT INVENTORY" not in screen and "PLAYER INVENTORY" not in screen
           assert "UPGRADES_KEY" in item and "getRobotUpgrades" in item
           assert "ModMenus.openRobotMenu" in interactions
           assert "RobotItem.createStack" not in interactions, (

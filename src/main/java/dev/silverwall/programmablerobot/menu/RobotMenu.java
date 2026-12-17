@@ -1,7 +1,6 @@
 package dev.silverwall.programmablerobot.menu;
 
 import dev.silverwall.programmablerobot.entity.RobotEntity;
-import dev.silverwall.programmablerobot.item.RobotItem;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.registry.ModMenus;
 import net.minecraft.server.level.ServerLevel;
@@ -121,6 +120,7 @@ public final class RobotMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player player) {
         return robot == null || (robot.isAlive() && robot.level() == player.level()
+                && robot.isRobotMenuOwner(player.getUUID())
                 && player.distanceToSqr(robot) <= 64.0D);
     }
 
@@ -156,23 +156,36 @@ public final class RobotMenu extends AbstractContainerMenu {
         }
         if (buttonId != PICK_UP_BUTTON) return false;
 
-        RobotPythonRuntime.stop(robot);
-        ItemStack robotItem = RobotItem.createStack(
-                robot.getMainPy(), robot.getLogs(), robot.getRobotName(),
-                robot.getProgramFiles(), robot.getRobotInventory(), robot.getRobotHand(),
-                robot.level().registryAccess(), robot.getProgramDirectories(),
-                robot.getBatteryLevel(), robot.getRobotUpgrades()
-        );
+        if (!robot.tryBeginRobotPickup(serverPlayer.getUUID())) return false;
+
+        ItemStack robotItem;
+        try {
+            RobotPythonRuntime.stop(robot);
+            robotItem = robot.createPortableRobotStack();
+        } catch (RuntimeException | Error exception) {
+            robot.cancelRobotPickup(serverPlayer.getUUID());
+            throw exception;
+        }
 
         ServerLevel level = (ServerLevel) serverPlayer.level();
         serverPlayer.closeContainer();
+        // Robot items are unstackable, so add() either inserts the complete item or
+        // leaves it intact for a single world drop. Never drop a second full copy.
         if (!serverPlayer.getInventory().add(robotItem)) {
-            level.addFreshEntity(new ItemEntity(
+            ItemEntity dropped = new ItemEntity(
                     level, serverPlayer.getX(), serverPlayer.getY(), serverPlayer.getZ(), robotItem
-            ));
+            );
+            dropped.setDefaultPickUpDelay();
+            level.addFreshEntity(dropped);
         }
         robot.discard();
         return true;
+    }
+
+    @Override
+    public void removed(Player player) {
+        super.removed(player);
+        if (robot != null) robot.releaseRobotMenu(player.getUUID());
     }
 
     private static final class RobotStorage implements Container {
