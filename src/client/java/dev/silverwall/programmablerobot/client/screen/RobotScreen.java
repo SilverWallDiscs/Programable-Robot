@@ -56,11 +56,11 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
         drawPanel(graphics, x + 8, y + 188, 180, 84, 0xFF8F9BA3, PLAYER_PANEL);
 
         // Leave a one-pixel frame around every slot so both inventories read as grids.
-        drawSlotGrid(graphics, x + 17, y + 126, 9, 3, 0xFF5BABB4);
-        drawSlotGrid(graphics, x + 17, y + 194, 9, 3, 0xFF27323B);
-        drawSlotGrid(graphics, x + 17, y + 252, 9, 1, 0xFF27323B);
-        drawSlotGrid(graphics, x + 78, y + 78, 1, 1, 0xFF5BABB4);
-        drawSlotGrid(graphics, x + 127, y + 78, 3, 2, 0xFF5BABB4);
+        drawSlotGrid(graphics, x + 17, y + 126, 9, 3, 0xFF5BABB4, 0xFF1B303A);
+        drawSlotGrid(graphics, x + 17, y + 194, 9, 3, 0xFF27323B, 0xFF35414B);
+        drawSlotGrid(graphics, x + 17, y + 252, 9, 1, 0xFF27323B, 0xFF35414B);
+        drawSlotGrid(graphics, x + 78, y + 78, 1, 1, 0xFF5BABB4, 0xFF1B303A);
+        drawSlotGrid(graphics, x + 127, y + 78, 3, 2, 0xFF5BABB4, 0xFF1B303A);
 
         drawButton(graphics, x + PICK_UP_X, y + PICK_UP_Y,
                 PICK_UP_WIDTH, PICK_UP_HEIGHT, 0xFFE1E5E8);
@@ -83,12 +83,15 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
     }
 
     private static void drawSlotGrid(GuiGraphicsExtractor graphics, int x, int y,
-                                     int columns, int rows, int border) {
+                                     int columns, int rows, int border, int slotFill) {
         for (int row = 0; row < rows; row++) {
             for (int column = 0; column < columns; column++) {
                 int slotX = x + column * 18;
                 int slotY = y + row * 18;
                 graphics.fill(slotX - 1, slotY - 1, slotX + 17, slotY + 17, border);
+                graphics.fill(slotX, slotY, slotX + 16, slotY + 16, slotFill);
+                graphics.fill(slotX, slotY, slotX + 16, slotY + 1, 0x40FFFFFF);
+                graphics.fill(slotX, slotY, slotX + 1, slotY + 16, 0x40FFFFFF);
             }
         }
     }
@@ -102,29 +105,26 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics) {
-        int x = leftPos;
-        int y = topPos;
-
-        graphics.text(font, "ROBOT CONTROL", x + 12, y + 10, 0xFFE8F2F5, false);
-        graphics.text(font, "EQUIPPED", x + 78, y + 68, 0xFFCAD4DA, false);
-        graphics.text(font, "UPGRADES", x + 127, y + 68, 0xFFCAD4DA, false);
-        graphics.text(font, "ROBOT INVENTORY", x + 12, y + 114, 0xFF26333C, false);
-        graphics.text(font, "PLAYER INVENTORY", x + 12, y + 180, 0xFF26333C, false);
+        graphics.text(font, "ROBOT CONTROL", 12, 10, 0xFFE8F2F5, false);
+        graphics.text(font, "EQUIPPED", 78, 68, 0xFFCAD4DA, false);
+        graphics.text(font, "UPGRADES", 127, 68, 0xFFCAD4DA, false);
+        graphics.text(font, "ROBOT INVENTORY", 12, 114, 0xFF26333C, false);
+        graphics.text(font, "PLAYER INVENTORY", 12, 180, 0xFF26333C, false);
 
         graphics.text(font, menu.isRobotRunning() ? "RUNNING" : "IDLE",
-                x + 78, y + 31, menu.isRobotRunning() ? ACCENT : 0xFFE0E7EB, false);
+                78, 31, menu.isRobotRunning() ? ACCENT : 0xFFE0E7EB, false);
         graphics.text(font, "BAT " + menu.getRobotBatteryLevel() + "%",
-                x + 78, y + 44, 0xFFE0E7EB, false);
-        graphics.fill(x + 78, y + 58, x + 128, y + 63, 0xFF64717B);
+                78, 44, 0xFFE0E7EB, false);
+        graphics.fill(78, 58, 128, 63, 0xFF64717B);
         int batteryWidth = 50 * menu.getRobotBatteryLevel() / 100;
         if (batteryWidth > 0) {
-            graphics.fill(x + 78, y + 58, x + 78 + batteryWidth, y + 63, ACCENT);
+            graphics.fill(78, 58, 78 + batteryWidth, 63, ACCENT);
         }
 
-        graphics.text(font, "PICK UP", x + PICK_UP_X + 4, y + PICK_UP_Y + 6, 0xFF15191E, false);
+        graphics.text(font, "PICK UP", PICK_UP_X + 4, PICK_UP_Y + 6, 0xFF15191E, false);
         String runLabel = menu.isRobotRunning() ? "STOP" : "RUN";
         int runLabelX = menu.isRobotRunning() ? 149 : 152;
-        graphics.text(font, runLabel, x + runLabelX, y + RUN_Y + 6, 0xFF15191E, false);
+        graphics.text(font, runLabel, runLabelX, RUN_Y + 6, 0xFF15191E, false);
     }
 
     @Override
