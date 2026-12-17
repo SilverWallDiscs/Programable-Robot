@@ -29,6 +29,12 @@ jobs:
         with:
           gradle-version: "9.8.0"
 
+      - name: Pack supplied Blockbench robot model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/pack_robot_model.py src/main/resources/assets/programmable_robot/blockbench/industrial_service_robot_vivos_fixed.bbmodel
+
       - name: Verify Blockbench model and animation data
         shell: bash
         run: |
@@ -40,8 +46,11 @@ jobs:
           from pathlib import Path
 
           root = Path("src/main/resources/assets/programmable_robot")
-          parts = sorted(root.glob("robot_model_data_*.b64"))
-          assert len(parts) == 4, f"Expected 4 model data chunks, found {len(parts)}"
+          parts = sorted(root.glob("robot_model_data_*.b64"),
+                         key=lambda path: int(path.stem.rsplit("_", 1)[1]))
+          assert 1 <= len(parts) <= 16, f"Unexpected model data chunk count: {len(parts)}"
+          indexes = [int(path.stem.rsplit("_", 1)[1]) for path in parts]
+          assert indexes == list(range(len(parts))), f"Model chunk indexes are not contiguous: {indexes}"
           encoded = "".join(part.read_text(encoding="ascii").strip() for part in parts)
           source = json.loads(gzip.decompress(base64.b64decode(encoded)))
           required = {"body", "head", "left_arm", "right_arm", "left_leg", "right_leg"}
@@ -53,6 +62,10 @@ jobs:
               "animation.robot.walk",
               "animation.robot.jump",
               "animation.robot.mine",
+              "animation.robot.use",
+              "animation.robot.slash",
+              "animation.robot.sit_idle",
+              "animation.robot.dance",
           }
           assert expected <= clips.keys(), f"Missing clips: {sorted(expected - clips.keys())}"
           keyframes = sum(
@@ -62,8 +75,43 @@ jobs:
           )
           assert len(source["elements"]) == 51, "Unexpected robot cube count"
           assert len(source["groups"]) == 20, "Unexpected robot bone count"
-          assert keyframes == 1891, f"Unexpected keyframe count: {keyframes}"
-          print(f"BLOCKBENCH_MODEL_OK cubes=51 bones=20 clips=4 keyframes={keyframes}")
+          assert keyframes == 7607, f"Unexpected keyframe count: {keyframes}"
+          print(f"BLOCKBENCH_MODEL_OK cubes=51 bones=20 clips=8 keyframes={keyframes}")
+          PY
+
+      - name: Verify sound events and OGG assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("src/main/resources/assets/programmable_robot")
+          sounds = json.loads((root / "sounds.json").read_text(encoding="utf-8"))
+          required_events = {
+              "winding_the_ram", "completed_task", "enter_computer", "charging",
+              "task_error", "voice_1", "voice_2", "voice_3",
+              "robot_hurt_1", "robot_hurt_2", "robot_hurt_3",
+          }
+          assert required_events <= sounds.keys(), f"Missing events: {sorted(required_events - sounds.keys())}"
+          required_files = {
+              "winding_the_ram.ogg", "completed_task.ogg", "enter_computer.ogg",
+              "charging.ogg", "task_error.ogg", "Voice_3.ogg", "voice_2.ogg",
+              "voice_1.ogg", "robot_hurt3.ogg", "robot_hurt2.ogg", "robot_hurt1.ogg",
+          }
+          sound_dir = root / "sounds"
+          missing = sorted(name for name in required_files if not (sound_dir / name).is_file())
+          assert not missing, f"Missing OGG assets: {missing}"
+          for event, definition in sounds.items():
+              for entry in definition.get("sounds", []):
+                  name = entry["name"] if isinstance(entry, dict) else entry
+                  namespace, path = name.split(":", 1) if ":" in name else ("minecraft", name)
+                  if namespace == "programmable_robot":
+                      assert (sound_dir / f"{path}.ogg").is_file(), f"{event} references missing {path}.ogg"
+          assert any(isinstance(entry, dict) and entry.get("stream") is True
+                     for entry in sounds["winding_the_ram"]["sounds"]), "Disc music must stream"
+          print("SOUND_ASSETS_OK events=11 files=11")
           PY
 
       - name: Build shaded mod JAR

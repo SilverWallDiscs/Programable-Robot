@@ -21,6 +21,7 @@ public final class ModBlocks {
                     BlockBehaviour.Properties.of()
                             .setId(ResourceKey.create(Registries.BLOCK, COMPUTER_ID))
                             .strength(3.5F)
+                            .noOcclusion()
             )
     );
 
