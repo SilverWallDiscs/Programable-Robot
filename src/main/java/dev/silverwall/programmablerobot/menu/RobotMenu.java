@@ -56,17 +56,17 @@ public final class RobotMenu extends AbstractContainerMenu {
             int y;
             Slot.Section section;
             if (slot < ROBOT_INVENTORY_SIZE) {
-                x = 12 + (slot % 9) * 18;
-                y = 188 + (slot / 9) * 18;
+                x = 17 + (slot % 9) * 18;
+                y = 126 + (slot / 9) * 18;
                 section = Slot.Section.CONTAINER;
             } else if (slot == EQUIPPED_SLOT) {
-                x = 142;
-                y = 132;
+                x = 78;
+                y = 78;
                 section = Slot.Section.EQUIPMENT;
             } else {
                 int upgrade = slot - UPGRADE_SLOT_START;
-                x = 218 + (upgrade % 3) * 18;
-                y = 46 + (upgrade / 3) * 18;
+                x = 127 + (upgrade % 3) * 18;
+                y = 78 + (upgrade / 3) * 18;
                 section = Slot.Section.EQUIPMENT;
             }
             addSlot(new Slot(storage, slot, x, y, section) {
@@ -77,8 +77,8 @@ public final class RobotMenu extends AbstractContainerMenu {
             });
         }
 
-        // The player inventory is included so items can be moved in and out.
-        addStandardInventorySlots(playerInventory, 12, 268);
+        // The player inventory has its own lower panel, visually distinct from robot storage.
+        addStandardInventorySlots(playerInventory, 17, 194);
 
         // Running state and battery are synchronized separately from the entity
         // because they are server-owned values, not vanilla entity metadata.

@@ -19,6 +19,7 @@ public final class RobotNetworking {
 
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(ComputerOpenPayload.TYPE, ComputerOpenPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ComputerLogUpdatePayload.TYPE, ComputerLogUpdatePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ComputerDiagnosticPayload.TYPE, ComputerDiagnosticPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ComputerExplorerPayload.TYPE, ComputerExplorerPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ComputerActionPayload.TYPE, ComputerActionPayload.CODEC);
@@ -188,7 +189,7 @@ public final class RobotNetworking {
         String entries = computer.getExplorerEntries(level);
         for (ServerPlayer player : level.players()) {
             if (player.distanceToSqr(Vec3.atCenterOf(pos)) <= 8.0D * 8.0D) {
-                ServerPlayNetworking.send(player, new ComputerOpenPayload(
+                ServerPlayNetworking.send(player, new ComputerLogUpdatePayload(
                         pos, file, robot.getLogs(), status(robot), entries));
             }
         }

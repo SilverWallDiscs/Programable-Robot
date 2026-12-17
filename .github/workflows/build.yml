@@ -195,8 +195,21 @@ jobs:
           assert "RobotItem.createStack" not in interactions, (
               "Entity interaction must not pick up the robot; only the menu button can do that"
           )
+          networking = (root / "network/RobotNetworking.java").read_text(encoding="utf-8")
+          client = Path(
+              "src/client/java/dev/silverwall/programmablerobot/client/ProgrammableRobotClient.java"
+          ).read_text(encoding="utf-8")
+          log_payload = (root / "network/ComputerLogUpdatePayload.java").read_text(encoding="utf-8")
           assert "PICK UP" in screen and "EntityPortraitWidget" in screen
-          print("ROBOT_MENU_OK robot_storage=27 equipped=1 upgrades=6 player_inventory=36")
+          assert "SCREEN_WIDTH = 196" in screen and "SCREEN_HEIGHT = 276" in screen, "Robot screen is not compact"
+          assert "drawSlotGrid" in screen, "Inventory slot grids are not drawn"
+          assert "addStandardInventorySlots(playerInventory, 17, 194)" in menu
+          assert "ComputerLogUpdatePayload" in networking and "new ComputerLogUpdatePayload(" in networking
+          assert "computer_log_update" in log_payload
+          assert "registerGlobalReceiver(ComputerLogUpdatePayload.TYPE" in client
+          assert "activeComputerScreen.matches(payload.pos(), payload.file())" in client
+          print("ROBOT_MENU_OK compact=196x276 robot_storage=27 equipped=1 upgrades=6 player_inventory=36")
+          print("ROBOT_LOG_UPDATES_OK manual_console_only=true auto_open=false")
           PY
 
       - name: Verify Blockbench model texture atlases and PNG files

@@ -4,6 +4,7 @@ import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.client.screen.ComputerScreen;
 import dev.silverwall.programmablerobot.client.screen.RobotScreen;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
+import dev.silverwall.programmablerobot.network.ComputerLogUpdatePayload;
 import dev.silverwall.programmablerobot.network.ComputerExplorerPayload;
 import dev.silverwall.programmablerobot.network.ComputerDiagnosticPayload;
 import dev.silverwall.programmablerobot.registry.ModEntities;
@@ -49,6 +50,18 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
                 if (activeComputerScreen != null && activeComputerScreen.belongsTo(payload.pos())) {
                     activeComputerScreen.acceptDiagnostic(
                             payload.file(), payload.line(), payload.message(), payload.revision()
+                    );
+                }
+            });
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ComputerLogUpdatePayload.TYPE, (payload, context) -> {
+            context.client().execute(() -> {
+                // Log output may refresh the console only when the player opened that file manually.
+                if (activeComputerScreen != null &&
+                        activeComputerScreen.matches(payload.pos(), payload.file())) {
+                    activeComputerScreen.acceptServerUpdate(
+                            payload.file(), payload.content(), payload.status(), payload.entries()
                     );
                 }
             });
