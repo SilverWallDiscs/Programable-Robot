@@ -948,9 +948,6 @@ public final class RobotEntity extends PathfinderMob {
                     new ItemStack(ModItems.WINDING_THE_RAM_DISC));
             dropped.setDefaultPickUpDelay();
             serverLevel.addFreshEntity(dropped);
-        } else if (hurt && isAlive()) {
-            SoundEvent[] hits = {ModSounds.ROBOT_HURT_1, ModSounds.ROBOT_HURT_2, ModSounds.ROBOT_HURT_3};
-            playRobotSound(hits[ThreadLocalRandom.current().nextInt(hits.length)], 0.7F, 1.0F);
         }
         return hurt;
     }
