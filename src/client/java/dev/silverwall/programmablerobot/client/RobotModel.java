@@ -281,10 +281,13 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
         String base = "/assets/programmable_robot/robot_model_data_";
         StringBuilder encoded = new StringBuilder(25_000);
         try {
-            for (int index = 0; index < 4; index++) {
+            for (int index = 0; index < 16; index++) {
                 String resource = base + index + ".b64";
                 try (InputStream stream = RobotModel.class.getResourceAsStream(resource)) {
-                    if (stream == null) throw new IllegalStateException("Missing Blockbench model data: " + resource);
+                    if (stream == null) {
+                        if (index == 0) throw new IllegalStateException("Missing Blockbench model data: " + resource);
+                        break;
+                    }
                     encoded.append(new String(stream.readAllBytes(), StandardCharsets.US_ASCII).trim());
                 }
             }
