@@ -12,27 +12,32 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 
-/** Inventory and equipment interface matching the supplied robot UI reference. */
+/** Compact robot control and inventory screen. */
 public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
-    private static final int BACKGROUND = 0xFFBEC3C9;
-    private static final int PANEL = 0xFF252C35;
+    private static final int SCREEN_WIDTH = 196;
+    private static final int SCREEN_HEIGHT = 276;
+
+    private static final int BACKGROUND = 0xFFBEC6CC;
+    private static final int HEADER = 0xFF252D36;
+    private static final int ROBOT_PANEL = 0xFF283C48;
+    private static final int PLAYER_PANEL = 0xFF56616B;
     private static final int ACCENT = 0xFF36C5D0;
 
-    private static final int PICK_UP_X = 276;
-    private static final int PICK_UP_Y = 111;
-    private static final int PICK_UP_WIDTH = 80;
-    private static final int PICK_UP_HEIGHT = 22;
-    private static final int RUN_X = 276;
-    private static final int RUN_Y = 140;
-    private static final int RUN_WIDTH = 80;
-    private static final int RUN_HEIGHT = 22;
+    private static final int PICK_UP_X = 136;
+    private static final int PICK_UP_Y = 29;
+    private static final int PICK_UP_WIDTH = 50;
+    private static final int PICK_UP_HEIGHT = 18;
+    private static final int RUN_X = 136;
+    private static final int RUN_Y = 50;
+    private static final int RUN_WIDTH = 50;
+    private static final int RUN_HEIGHT = 18;
 
     public RobotScreen(RobotMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, 372, 354);
+        super(menu, inventory, title, SCREEN_WIDTH, SCREEN_HEIGHT);
         titleLabelX = 12;
         titleLabelY = 10;
         inventoryLabelX = 12;
-        inventoryLabelY = 255;
+        inventoryLabelY = 180;
     }
 
     @Override
@@ -42,36 +47,56 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
 
         graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xFF11161C);
         graphics.fill(x + 2, y + 2, x + imageWidth - 2, y + imageHeight - 2, BACKGROUND);
-        graphics.fill(x + 5, y + 5, x + imageWidth - 5, y + 25, PANEL);
-        graphics.fill(x + 10, y + 30, x + 136, y + 166, PANEL);
-        graphics.fill(x + 14, y + 34, x + 132, y + 162, 0xFF080C10);
 
-        graphics.fill(x + 210, y + 30, x + 360, y + 90, 0xFF9DA4AC);
-        graphics.fill(x + 214, y + 34, x + 356, y + 86, PANEL);
-        graphics.fill(x + 138, y + 112, x + 164, y + 158, 0xFF9DA4AC);
-        graphics.fill(x + 140, y + 114, x + 162, y + 156, PANEL);
+        drawPanel(graphics, x + 5, y + 5, 186, 18, 0xFF141B22, HEADER);
+        drawPanel(graphics, x + 8, y + 27, 62, 62, 0xFF65727B, 0xFF080C10);
+        drawPanel(graphics, x + 73, y + 27, 115, 88, 0xFF82919A, HEADER);
 
-        graphics.fill(x + 8, y + 176, x + 174, y + 246, 0xFF9DA4AC);
-        graphics.fill(x + 10, y + 178, x + 172, y + 244, PANEL);
-        graphics.fill(x + 8, y + 260, x + 174, y + 346, 0xFF9DA4AC);
-        graphics.fill(x + 10, y + 262, x + 172, y + 344, PANEL);
+        drawPanel(graphics, x + 8, y + 122, 180, 62, 0xFF71909A, ROBOT_PANEL);
+        drawPanel(graphics, x + 8, y + 188, 180, 84, 0xFF8F9BA3, PLAYER_PANEL);
 
-        drawButton(graphics, x + PICK_UP_X, y + PICK_UP_Y, PICK_UP_WIDTH, PICK_UP_HEIGHT, 0xFFE0E2E4);
-        drawButton(graphics, x + RUN_X, y + RUN_Y, RUN_WIDTH, RUN_HEIGHT, 0xFFCFD4DA);
+        // Leave a one-pixel frame around every slot so both inventories read as grids.
+        drawSlotGrid(graphics, x + 17, y + 126, 9, 3, 0xFF5BABB4);
+        drawSlotGrid(graphics, x + 17, y + 194, 9, 3, 0xFF27323B);
+        drawSlotGrid(graphics, x + 17, y + 252, 9, 1, 0xFF27323B);
+        drawSlotGrid(graphics, x + 78, y + 78, 1, 1, 0xFF5BABB4);
+        drawSlotGrid(graphics, x + 127, y + 78, 3, 2, 0xFF5BABB4);
+
+        drawButton(graphics, x + PICK_UP_X, y + PICK_UP_Y,
+                PICK_UP_WIDTH, PICK_UP_HEIGHT, 0xFFE1E5E8);
+        drawButton(graphics, x + RUN_X, y + RUN_Y,
+                RUN_WIDTH, RUN_HEIGHT, 0xFFD3DADE);
 
         Entity entity = Minecraft.getInstance().level == null
                 ? null : Minecraft.getInstance().level.getEntity(menu.getRobotEntityId());
         if (entity instanceof RobotEntity robot) {
             EntityPortraitWidget.extractEntityInInventoryFollowsMouse(
-                    graphics, x + 14, y + 34, x + 132, y + 162, 58.0F, 0.0F, robot
+                    graphics, x + 11, y + 30, x + 67, y + 86, 28.0F, 0.0F, robot
             );
+        }
+    }
+
+    private static void drawPanel(GuiGraphicsExtractor graphics, int x, int y,
+                                  int width, int height, int border, int fill) {
+        graphics.fill(x, y, x + width, y + height, border);
+        graphics.fill(x + 2, y + 2, x + width - 2, y + height - 2, fill);
+    }
+
+    private static void drawSlotGrid(GuiGraphicsExtractor graphics, int x, int y,
+                                     int columns, int rows, int border) {
+        for (int row = 0; row < rows; row++) {
+            for (int column = 0; column < columns; column++) {
+                int slotX = x + column * 18;
+                int slotY = y + row * 18;
+                graphics.fill(slotX - 1, slotY - 1, slotX + 17, slotY + 17, border);
+            }
         }
     }
 
     private static void drawButton(GuiGraphicsExtractor graphics, int x, int y,
                                    int width, int height, int color) {
         graphics.fill(x, y, x + width, y + height, 0xFF171B20);
-        graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0xFF646B73);
+        graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0xFF68727A);
         graphics.fill(x + 2, y + 2, x + width - 2, y + height - 2, color);
     }
 
@@ -80,26 +105,26 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
         int x = leftPos;
         int y = topPos;
 
-        graphics.text(font, "ROBOT CONTROL", x + 14, y + 11, 0xFFE8F2F5, false);
-        graphics.text(font, "EQUIPPED", x + 138, y + 100, 0xFF303943, false);
-        graphics.text(font, "UPGRADES", x + 216, y + 36, 0xFFCAD3DC, false);
-        graphics.text(font, "ROBOT INVENTORY", x + 12, y + 169, 0xFF27313B, false);
-        graphics.text(font, "PLAYER INVENTORY", x + 12, y + 253, 0xFF27313B, false);
-        graphics.text(font, "PICK UP", x + PICK_UP_X + 21, y + PICK_UP_Y + 7, 0xFF15191E, false);
-        graphics.text(font, "RUN / STOP", x + RUN_X + 12, y + RUN_Y + 7, 0xFF15191E, false);
+        graphics.text(font, "ROBOT CONTROL", x + 12, y + 10, 0xFFE8F2F5, false);
+        graphics.text(font, "EQUIPPED", x + 78, y + 68, 0xFFCAD4DA, false);
+        graphics.text(font, "UPGRADES", x + 127, y + 68, 0xFFCAD4DA, false);
+        graphics.text(font, "ROBOT INVENTORY", x + 12, y + 114, 0xFF26333C, false);
+        graphics.text(font, "PLAYER INVENTORY", x + 12, y + 180, 0xFF26333C, false);
 
-        Entity entity = Minecraft.getInstance().level == null
-                ? null : Minecraft.getInstance().level.getEntity(menu.getRobotEntityId());
-        if (entity instanceof RobotEntity robot) {
-            String status = menu.isRobotRunning() ? "RUNNING" : "IDLE";
-            graphics.text(font, status, x + 144, y + 42,
-                    menu.isRobotRunning() ? ACCENT : 0xFF38434D, false);
-            graphics.text(font, "BATTERY " + menu.getRobotBatteryLevel() + "%", x + 144, y + 57,
-                    0xFF303943, false);
-            graphics.fill(x + 144, y + 72, x + 200, y + 78, 0xFF68717A);
-            int width = 56 * menu.getRobotBatteryLevel() / 100;
-            if (width > 0) graphics.fill(x + 144, y + 72, x + 144 + width, y + 78, ACCENT);
+        graphics.text(font, menu.isRobotRunning() ? "RUNNING" : "IDLE",
+                x + 78, y + 31, menu.isRobotRunning() ? ACCENT : 0xFFE0E7EB, false);
+        graphics.text(font, "BATTERY " + menu.getRobotBatteryLevel() + "%",
+                x + 78, y + 44, 0xFFE0E7EB, false);
+        graphics.fill(x + 78, y + 58, x + 128, y + 63, 0xFF64717B);
+        int batteryWidth = 50 * menu.getRobotBatteryLevel() / 100;
+        if (batteryWidth > 0) {
+            graphics.fill(x + 78, y + 58, x + 78 + batteryWidth, y + 63, ACCENT);
         }
+
+        graphics.text(font, "PICK UP", x + PICK_UP_X + 4, y + PICK_UP_Y + 6, 0xFF15191E, false);
+        String runLabel = menu.isRobotRunning() ? "STOP" : "RUN";
+        int runLabelX = menu.isRobotRunning() ? 149 : 152;
+        graphics.text(font, runLabel, x + runLabelX, y + RUN_Y + 6, 0xFF15191E, false);
     }
 
     @Override
