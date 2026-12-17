@@ -139,7 +139,7 @@ jobs:
                               break
                       packet_start = 27 + page_segments
                       identification = raw[packet_start:packet_start + packet_length]
-                      assert identification[:7] == b"\\x01vorbis", f"{asset} is not Vorbis"
+                      assert identification[:7] == b"\x01vorbis", f"{asset} is not Vorbis"
                       assert len(identification) > 11 and identification[11] == 1, (
                           f"{asset} must be mono Vorbis"
                       )
@@ -148,7 +148,7 @@ jobs:
               "src/main/java/dev/silverwall/programmablerobot/registry/ModSounds.java"
           ).read_text(encoding="utf-8")
           for event in required_events:
-              assert f'register("{event}")' in mod_sounds, (
+              assert f'registerSound("{event}")' in mod_sounds, (
                   f"{event} has no Java SoundEvent registration"
               )
           initializer = Path(
