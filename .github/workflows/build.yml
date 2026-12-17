@@ -79,39 +79,93 @@ jobs:
           print(f"BLOCKBENCH_MODEL_OK cubes=51 bones=20 clips=8 keyframes={keyframes}")
           PY
 
-      - name: Verify sound events and OGG assets
+      - name: Verify registered sound events and playable OGG assets
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           import json
+          import re
           from pathlib import Path
 
           root = Path("src/main/resources/assets/programmable_robot")
+          sound_dir = root / "sounds"
           sounds = json.loads((root / "sounds.json").read_text(encoding="utf-8"))
+          en = json.loads((root / "lang/en_us.json").read_text(encoding="utf-8"))
+          es = json.loads((root / "lang/es_es.json").read_text(encoding="utf-8"))
           required_events = {
               "winding_the_ram", "completed_task", "enter_computer", "charging",
               "task_error", "voice_1", "voice_2", "voice_3",
               "robot_hurt_1", "robot_hurt_2", "robot_hurt_3",
           }
-          assert required_events <= sounds.keys(), f"Missing events: {sorted(required_events - sounds.keys())}"
+          assert required_events == set(sounds), (
+              f"Sound event definitions differ: missing={sorted(required_events - sounds.keys())}, "
+              f"unexpected={sorted(sounds.keys() - required_events)}"
+          )
           required_files = {
               "winding_the_ram.ogg", "completed_task.ogg", "enter_computer.ogg",
-              "charging.ogg", "task_error.ogg", "Voice_3.ogg", "voice_2.ogg",
+              "charging.ogg", "task_error.ogg", "voice_3.ogg", "voice_2.ogg",
               "voice_1.ogg", "robot_hurt3.ogg", "robot_hurt2.ogg", "robot_hurt1.ogg",
           }
-          sound_dir = root / "sounds"
           missing = sorted(name for name in required_files if not (sound_dir / name).is_file())
           assert not missing, f"Missing OGG assets: {missing}"
+
+          valid_id = re.compile(r"^[a-z0-9_.-]+$")
           for event, definition in sounds.items():
-              for entry in definition.get("sounds", []):
+              assert valid_id.fullmatch(event), f"Invalid sound event id: {event}"
+              subtitle = definition.get("subtitle")
+              assert subtitle and subtitle in en and subtitle in es, (
+                  f"{event} is missing a translated subtitle: {subtitle}"
+              )
+              entries = definition.get("sounds", [])
+              assert entries, f"{event} has no sound files"
+              for entry in entries:
                   name = entry["name"] if isinstance(entry, dict) else entry
                   namespace, path = name.split(":", 1) if ":" in name else ("minecraft", name)
+                  assert valid_id.fullmatch(namespace) and valid_id.fullmatch(path), (
+                      f"{event} contains an invalid or uppercase resource id: {name}"
+                  )
                   if namespace == "programmable_robot":
-                      assert (sound_dir / f"{path}.ogg").is_file(), f"{event} references missing {path}.ogg"
+                      asset = sound_dir / f"{path}.ogg"
+                      assert asset.is_file(), f"{event} references missing OGG: {asset}"
+                      raw = asset.read_bytes()
+                      assert raw.startswith(b"OggS"), f"{asset} is not an Ogg file"
+                      page_segments = raw[26]
+                      segment_sizes = raw[27:27 + page_segments]
+                      packet_length = 0
+                      for segment_size in segment_sizes:
+                          packet_length += segment_size
+                          if segment_size < 255:
+                              break
+                      packet_start = 27 + page_segments
+                      identification = raw[packet_start:packet_start + packet_length]
+                      assert identification[:7] == b"\x01vorbis", f"{asset} is not Vorbis"
+                      assert len(identification) > 11 and identification[11] == 1, (
+                          f"{asset} must be mono Vorbis"
+                      )
+
+          mod_sounds = Path(
+              "src/main/java/dev/silverwall/programmablerobot/registry/ModSounds.java"
+          ).read_text(encoding="utf-8")
+          for event in required_events:
+              assert f'registerSound("{event}")' in mod_sounds, (
+                  f"{event} has no Java SoundEvent registration"
+              )
+          initializer = Path(
+              "src/main/java/dev/silverwall/programmablerobot/ProgrammableRobot.java"
+          ).read_text(encoding="utf-8")
+          assert "ModSounds.register();" in initializer, "Sound registration is not called by the mod initializer"
+
+          song = json.loads(
+              Path("src/main/resources/data/programmable_robot/jukebox_song/winding_the_ram.json")
+              .read_text(encoding="utf-8")
+          )
+          assert song["sound_event"]["sound_id"] == "programmable_robot:winding_the_ram", (
+              "Winding the RAM disc is not linked to its custom song sound"
+          )
           assert any(isinstance(entry, dict) and entry.get("stream") is True
                      for entry in sounds["winding_the_ram"]["sounds"]), "Disc music must stream"
-          print("SOUND_ASSETS_OK events=11 files=11")
+          print("SOUND_EVENTS_OK registered=11 subtitles=11 mono_vorbis=11 jukebox=linked")
           PY
 
       - name: Verify Blockbench model texture atlases and PNG files
