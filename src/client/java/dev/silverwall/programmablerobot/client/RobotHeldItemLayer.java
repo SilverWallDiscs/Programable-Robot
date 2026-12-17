@@ -6,6 +6,7 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.tags.ItemTags;
 
 /**
  * Draws the robot's equipped stack at the animated Blockbench right_item bone.
@@ -23,16 +24,19 @@ public final class RobotHeldItemLayer extends RenderLayer<RobotRenderState, Robo
 
         poseStack.pushPose();
 
-        if (state.rightHandItemStack.has(DataComponents.TOOL)) {
-            // Use the model's dedicated tool socket (or right_item as compatibility
-            // fallback), then apply the exact vanilla third-person hand transform.
-            // ItemModelResolver is already set to THIRD_PERSON_RIGHT_HAND in the renderer.
+        if (state.rightHandItemStack.is(ItemTags.SWORDS)) {
+            // Swords already have a vanilla THIRD_PERSON_RIGHT_HAND transform
+            // from ItemModelResolver. Apply only the robot's hand socket here:
+            // adding the generic tool rotations a second time twists the blade
+            // sideways and makes it look as though the grippers miss the handle.
+            getParentModel().translateToRightItem(poseStack);
+        } else if (state.rightHandItemStack.has(DataComponents.TOOL)) {
+            // Tools use the dedicated tool socket when the model provides one,
+            // otherwise they fall back to the right_item attachment.
             getParentModel().translateToRightTool(poseStack);
             poseStack.mulPose(new Matrix4f().rotateX((float) Math.toRadians(-90.0D)));
             poseStack.mulPose(new Matrix4f().rotateY((float) Math.toRadians(180.0D)));
-            // Keep the current Z alignment; the extra 60-degree tilt belongs on X.
             poseStack.mulPose(new Matrix4f().rotateX((float) Math.toRadians(60.0D)));
-            // Pull the tool a little farther into the robot's grippers.
             poseStack.translate(1.0F / 16.0F, 0.125F, -0.34F);
         } else {
             // Non-tool objects keep the simpler item grip and right_item socket.
