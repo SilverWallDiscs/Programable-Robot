@@ -5,24 +5,55 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.sounds.SoundEvent;
 
+/**
+ * Registers the sound event IDs during mod initialization.
+ *
+ * Keep registration in the explicit register() call rather than relying on
+ * static-field initialization. Minecraft commands and server sound packets
+ * need the SoundEvent registry entries to exist before entities are created.
+ */
 public final class ModSounds {
-    public static final SoundEvent COMPLETED_TASK = register("completed_task");
-    public static final SoundEvent ENTER_COMPUTER = register("enter_computer");
-    public static final SoundEvent CHARGING = register("charging");
-    public static final SoundEvent TASK_ERROR = register("task_error");
-    public static final SoundEvent VOICE_1 = register("voice_1");
-    public static final SoundEvent VOICE_2 = register("voice_2");
-    public static final SoundEvent VOICE_3 = register("voice_3");
-    public static final SoundEvent ROBOT_HURT_1 = register("robot_hurt_1");
-    public static final SoundEvent ROBOT_HURT_2 = register("robot_hurt_2");
-    public static final SoundEvent ROBOT_HURT_3 = register("robot_hurt_3");
-    public static final SoundEvent WINDING_THE_RAM = register("winding_the_ram");
+    public static SoundEvent COMPLETED_TASK;
+    public static SoundEvent ENTER_COMPUTER;
+    public static SoundEvent CHARGING;
+    public static SoundEvent TASK_ERROR;
+    public static SoundEvent VOICE_1;
+    public static SoundEvent VOICE_2;
+    public static SoundEvent VOICE_3;
+    public static SoundEvent ROBOT_HURT_1;
+    public static SoundEvent ROBOT_HURT_2;
+    public static SoundEvent ROBOT_HURT_3;
+    public static SoundEvent WINDING_THE_RAM;
 
-    private static SoundEvent register(String path) {
+    private static boolean registered;
+
+    private static SoundEvent registerSound(String path) {
         var id = ProgrammableRobot.id(path);
-        return Registry.register(BuiltInRegistries.SOUND_EVENT, id, SoundEvent.createVariableRangeEvent(id));
+        return Registry.register(
+                BuiltInRegistries.SOUND_EVENT,
+                id,
+                SoundEvent.createVariableRangeEvent(id)
+        );
     }
 
-    public static void register() {}
+    public static synchronized void register() {
+        if (registered) return;
+
+        COMPLETED_TASK = registerSound("completed_task");
+        ENTER_COMPUTER = registerSound("enter_computer");
+        CHARGING = registerSound("charging");
+        TASK_ERROR = registerSound("task_error");
+        VOICE_1 = registerSound("voice_1");
+        VOICE_2 = registerSound("voice_2");
+        VOICE_3 = registerSound("voice_3");
+        ROBOT_HURT_1 = registerSound("robot_hurt_1");
+        ROBOT_HURT_2 = registerSound("robot_hurt_2");
+        ROBOT_HURT_3 = registerSound("robot_hurt_3");
+        WINDING_THE_RAM = registerSound("winding_the_ram");
+
+        registered = true;
+        ProgrammableRobot.LOGGER.info("Registered 11 Programmable Robot sound events.");
+    }
+
     private ModSounds() {}
 }
