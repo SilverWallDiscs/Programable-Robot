@@ -3,11 +3,11 @@ package dev.silverwall.programmablerobot.interaction;
 import dev.silverwall.programmablerobot.block.ComputerBlock;
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
-import dev.silverwall.programmablerobot.item.RobotItem;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModSounds;
+import dev.silverwall.programmablerobot.registry.ModMenus;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -59,32 +59,21 @@ public final class RobotInteractions {
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             if (!(entity instanceof RobotEntity robot)) return InteractionResult.PASS;
             if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
-            // SUCCESS on the client consumes the click and sends the interaction packet.
-            // Returning PASS client-side would prevent the server toggle from ever running.
+            // Consume the click on the client; the server opens the authoritative menu.
             if (level.isClientSide()) return InteractionResult.SUCCESS;
-            if (player.isSpectator()) return InteractionResult.FAIL;
+            if (player.isSpectator() || !(player instanceof ServerPlayer serverPlayer)) {
+                return InteractionResult.FAIL;
+            }
 
+            // Shift-right-click remains the quick run/stop shortcut. It never picks up
+            // or removes the robot; only the menu's Pick Up button can do that.
             if (player.isShiftKeyDown()) {
-                RobotPythonRuntime.stop(robot);
-                ItemStack robotItem = RobotItem.createStack(
-                        robot.getMainPy(), robot.getLogs(),
-                        robot.getCustomName() == null ? null : robot.getCustomName().getString(),
-                        robot.getProgramFiles(), robot.getRobotInventory(), robot.getRobotHand(),
-                        robot.level().registryAccess(), robot.getProgramDirectories(), robot.getBatteryLevel());
-                if (!player.getInventory().add(robotItem)) {
-                    ServerLevel serverLevel = (ServerLevel) player.level();
-                    serverLevel.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(
-                            serverLevel, player.getX(), player.getY(), player.getZ(), robotItem));
-                }
-                robot.discard();
+                if (robot.isRunning()) RobotPythonRuntime.stop(robot);
+                else RobotPythonRuntime.start(robot);
                 return InteractionResult.SUCCESS;
             }
 
-            if (robot.isRunning()) {
-                RobotPythonRuntime.stop(robot);
-            } else {
-                RobotPythonRuntime.start(robot);
-            }
+            ModMenus.openRobotMenu(serverPlayer, robot);
             return InteractionResult.SUCCESS;
         });
     }

@@ -6,6 +6,7 @@ import dev.silverwall.programmablerobot.registry.ModBlockEntities;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModEntities;
 import dev.silverwall.programmablerobot.registry.ModItems;
+import dev.silverwall.programmablerobot.registry.ModMenus;
 import dev.silverwall.programmablerobot.registry.ModSounds;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
@@ -29,6 +30,7 @@ public final class ProgrammableRobot implements ModInitializer {
         ModBlockEntities.register();
         ModItems.register();
         ModEntities.register();
+        ModMenus.register();
         RobotNetworking.register();
         RobotInteractions.register();
 
