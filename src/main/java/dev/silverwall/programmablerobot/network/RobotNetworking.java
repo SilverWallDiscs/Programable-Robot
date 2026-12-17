@@ -181,6 +181,19 @@ public final class RobotNetworking {
         return robot == null ? "NO ROBOT CONNECTED" : robot.getRuntimeMessage();
     }
 
+    public static void broadcastLogUpdate(ServerLevel level, BlockPos pos, RobotEntity robot) {
+        if (level == null || pos == null || robot == null || !level.hasChunkAt(pos) ||
+                !(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) return;
+        String file = virtualPath(robot, "logs/latest.log");
+        String entries = computer.getExplorerEntries(level);
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(Vec3.atCenterOf(pos)) <= 8.0D * 8.0D) {
+                ServerPlayNetworking.send(player, new ComputerOpenPayload(
+                        pos, file, robot.getLogs(), status(robot), entries));
+            }
+        }
+    }
+
     public static void refreshComputerExplorer(ServerLevel level, BlockPos pos) {
         if (level == null || pos == null || !level.hasChunkAt(pos) ||
                 !(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) return;
