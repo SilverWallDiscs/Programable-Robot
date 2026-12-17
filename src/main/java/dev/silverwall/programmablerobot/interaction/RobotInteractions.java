@@ -6,6 +6,7 @@ import dev.silverwall.programmablerobot.item.RobotItem;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
+import dev.silverwall.programmablerobot.registry.ModSounds;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -13,6 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
@@ -35,6 +37,7 @@ public final class RobotInteractions {
             }
 
             ServerLevel serverLevel = (ServerLevel) serverPlayer.level();
+            level.playSound(null, pos, ModSounds.ENTER_COMPUTER, SoundSource.BLOCKS, 0.75F, 1.0F);
             RobotEntity robot = nearestRobot(serverLevel, pos, 3.0D);
             if (robot != null) {
                 robot.setLinkedComputerPos(pos);
@@ -61,7 +64,7 @@ public final class RobotInteractions {
                         robot.getMainPy(), robot.getLogs(),
                         robot.getCustomName() == null ? null : robot.getCustomName().getString(),
                         robot.getProgramFiles(), robot.getRobotInventory(), robot.getRobotHand(),
-                        robot.level().registryAccess(), robot.getProgramDirectories());
+                        robot.level().registryAccess(), robot.getProgramDirectories(), robot.getBatteryLevel());
                 if (!player.getInventory().add(robotItem)) {
                     ServerLevel serverLevel = (ServerLevel) player.level();
                     serverLevel.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(
