@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
@@ -86,6 +87,8 @@ public final class RobotEntity extends PathfinderMob {
             new TypeToken<LinkedHashSet<String>>() {}.getType();
     private BlockPos linkedComputerPos;
     private int battery = 100;
+    private UUID robotMenuOwner;
+    private UUID robotPickupOwner;
     private int batteryDrainTicks;
     private int chargeTicks;
     private int voiceTicks = 400;
@@ -975,6 +978,34 @@ public final class RobotEntity extends PathfinderMob {
         runtimeMessage = message == null ? "" : message.substring(0, Math.min(message.length(), 240));
     }
 
+    /** Allows only one player to operate this entity's inventory menu at a time. */
+    public synchronized boolean tryAcquireRobotMenu(UUID playerId) {
+        if (playerId == null || !isAlive() || robotPickupOwner != null) return false;
+        if (robotMenuOwner != null && !robotMenuOwner.equals(playerId)) return false;
+        robotMenuOwner = playerId;
+        return true;
+    }
+
+    public synchronized boolean isRobotMenuOwner(UUID playerId) {
+        return playerId != null && playerId.equals(robotMenuOwner) && robotPickupOwner == null;
+    }
+
+    public synchronized void releaseRobotMenu(UUID playerId) {
+        if (playerId != null && playerId.equals(robotMenuOwner)) robotMenuOwner = null;
+    }
+
+    /** One-shot server-side claim prevents duplicate pickup packets or competing menus. */
+    public synchronized boolean tryBeginRobotPickup(UUID playerId) {
+        if (playerId == null || !isAlive() || robotPickupOwner != null
+                || !playerId.equals(robotMenuOwner)) return false;
+        robotPickupOwner = playerId;
+        return true;
+    }
+
+    public synchronized void cancelRobotPickup(UUID playerId) {
+        if (playerId != null && playerId.equals(robotPickupOwner)) robotPickupOwner = null;
+    }
+
     public NonNullList<ItemStack> getRobotInventory() {
         return inventory;
     }
@@ -1021,9 +1052,17 @@ public final class RobotEntity extends PathfinderMob {
             output.putInt("computer_y", linkedComputerPos.getY());
             output.putInt("computer_z", linkedComputerPos.getZ());
         }
-        output.store("robot_inventory", ItemStack.CODEC.listOf(), new ArrayList<>(inventory));
+        // Store only occupied slots. Dense ItemStack.CODEC lists containing EMPTY
+        // values can fail as a whole and silently lose the robot's item storage.
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack stack = inventory.get(slot);
+            if (!stack.isEmpty()) output.store("robot_inventory_slot_" + slot, ItemStack.CODEC, stack);
+        }
         output.store("robot_hand", ItemStack.CODEC, getRobotHand());
-        output.store("robot_upgrades", ItemStack.CODEC.listOf(), new ArrayList<>(upgrades));
+        for (int slot = 0; slot < upgrades.size(); slot++) {
+            ItemStack stack = upgrades.get(slot);
+            if (!stack.isEmpty()) output.store("robot_upgrade_slot_" + slot, ItemStack.CODEC, stack.copyWithCount(1));
+        }
     }
 
     @Override
@@ -1058,15 +1097,19 @@ public final class RobotEntity extends PathfinderMob {
         } else {
             linkedComputerPos = null;
         }
-        List<ItemStack> saved = input.read("robot_inventory", ItemStack.CODEC.listOf()).orElse(List.of());
-        for (int i = 0; i < inventory.size(); i++) {
-            inventory.set(i, i < saved.size() ? saved.get(i) : ItemStack.EMPTY);
+        // Read the old dense format as a migration fallback, then prefer the
+        // sparse per-slot keys used by current versions.
+        List<ItemStack> legacyInventory = input.read("robot_inventory", ItemStack.CODEC.listOf()).orElse(List.of());
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack fallback = slot < legacyInventory.size() ? legacyInventory.get(slot) : ItemStack.EMPTY;
+            inventory.set(slot, input.read("robot_inventory_slot_" + slot, ItemStack.CODEC).orElse(fallback));
         }
         setRobotHand(input.read("robot_hand", ItemStack.CODEC).orElse(ItemStack.EMPTY));
-        List<ItemStack> savedUpgrades = input.read("robot_upgrades", ItemStack.CODEC.listOf()).orElse(List.of());
-        for (int i = 0; i < upgrades.size(); i++) {
-            ItemStack savedUpgrade = i < savedUpgrades.size() ? savedUpgrades.get(i) : ItemStack.EMPTY;
-            upgrades.set(i, savedUpgrade.isEmpty() ? ItemStack.EMPTY : savedUpgrade.copyWithCount(1));
+        List<ItemStack> legacyUpgrades = input.read("robot_upgrades", ItemStack.CODEC.listOf()).orElse(List.of());
+        for (int slot = 0; slot < upgrades.size(); slot++) {
+            ItemStack fallback = slot < legacyUpgrades.size() ? legacyUpgrades.get(slot) : ItemStack.EMPTY;
+            ItemStack restored = input.read("robot_upgrade_slot_" + slot, ItemStack.CODEC).orElse(fallback);
+            upgrades.set(slot, restored.isEmpty() ? ItemStack.EMPTY : restored.copyWithCount(1));
         }
     }
 

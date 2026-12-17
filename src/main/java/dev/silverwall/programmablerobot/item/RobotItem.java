@@ -136,43 +136,18 @@ public final class RobotItem extends Item {
         tag.putInt("robot_battery", Math.max(1, Math.min(100, battery)));
         RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registries);
 
-        List<ItemStack> savedInventory = new ArrayList<>(27);
-        for (int slot = 0; slot < 27; slot++) {
-            ItemStack item = inventory != null && slot < inventory.size()
-                    ? inventory.get(slot) : ItemStack.EMPTY;
-            savedInventory.add(item == null ? ItemStack.EMPTY : item.copy());
-        }
-        ItemStack.CODEC.listOf().encodeStart(ops, savedInventory)
-                .result().ifPresent(encoded -> tag.put(INVENTORY_KEY, encoded));
+        tag.put(INVENTORY_KEY, encodeSlotStorage(inventory, 27, ops, false));
         ItemStack.CODEC.encodeStart(ops, hand == null ? ItemStack.EMPTY : hand.copy())
                 .result().ifPresent(encoded -> tag.put(HAND_KEY, encoded));
 
-        List<ItemStack> savedUpgrades = new ArrayList<>(6);
-        for (int slot = 0; slot < 6; slot++) {
-            ItemStack upgrade = upgrades != null && slot < upgrades.size()
-                    ? upgrades.get(slot) : ItemStack.EMPTY;
-            savedUpgrades.add(upgrade == null || upgrade.isEmpty()
-                    ? ItemStack.EMPTY : upgrade.copyWithCount(1));
-        }
-        ItemStack.CODEC.listOf().encodeStart(ops, savedUpgrades)
-                .result().ifPresent(encoded -> tag.put(UPGRADES_KEY, encoded));
+        tag.put(UPGRADES_KEY, encodeSlotStorage(upgrades, 6, ops, true));
 
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         return stack;
     }
 
     public static List<ItemStack> getRobotUpgrades(ItemStack stack, HolderLookup.Provider registries) {
-        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-        if (data == null || data.isEmpty()) return List.of();
-        Tag encoded = data.copyTag().get(UPGRADES_KEY);
-        if (encoded == null) return List.of();
-        try {
-            RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registries);
-            List<ItemStack> saved = ItemStack.CODEC.listOf().parse(ops, encoded).result().orElse(List.of());
-            return saved.size() > 6 ? saved.subList(0, 6) : saved;
-        } catch (RuntimeException exception) {
-            return List.of();
-        }
+        return getStoredSlots(stack, UPGRADES_KEY, 6, registries, true);
     }
 
     public static int getBatteryLevel(ItemStack stack) {
@@ -194,14 +169,67 @@ public final class RobotItem extends Item {
     }
 
     public static List<ItemStack> getRobotInventory(ItemStack stack, HolderLookup.Provider registries) {
+        return getStoredSlots(stack, INVENTORY_KEY, 27, registries, false);
+    }
+
+    /**
+     * Empty ItemStacks are intentionally omitted. Serializing a full list containing
+     * many EMPTY values can make ItemStack.CODEC.listOf() fail as a whole, silently
+     * dropping every occupied inventory slot from the portable robot item.
+     *
+     * The compound is indexed by slot number, so empty spaces are preserved without
+     * asking ItemStack.CODEC to encode EMPTY values. The decoder below also accepts
+     * the previous list format for items created by older mod versions.
+     */
+    private static CompoundTag encodeSlotStorage(List<ItemStack> slots, int size,
+                                                  RegistryOps<Tag> ops, boolean singleStack) {
+        CompoundTag encoded = new CompoundTag();
+        for (int slot = 0; slot < size; slot++) {
+            ItemStack item = slots != null && slot < slots.size() ? slots.get(slot) : ItemStack.EMPTY;
+            if (item == null || item.isEmpty()) continue;
+
+            ItemStack saved = singleStack ? item.copyWithCount(1) : item.copy();
+            String slotKey = Integer.toString(slot);
+            ItemStack.CODEC.encodeStart(ops, saved).result()
+                    .ifPresent(value -> encoded.put(slotKey, value));
+        }
+        return encoded;
+    }
+
+    private static List<ItemStack> getStoredSlots(ItemStack stack, String key, int size,
+                                                    HolderLookup.Provider registries,
+                                                    boolean singleStack) {
         CustomData data = stack.get(DataComponents.CUSTOM_DATA);
         if (data == null || data.isEmpty()) return List.of();
-        Tag encoded = data.copyTag().get(INVENTORY_KEY);
+        Tag encoded = data.copyTag().get(key);
         if (encoded == null) return List.of();
+
         try {
             RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registries);
-            List<ItemStack> saved = ItemStack.CODEC.listOf().parse(ops, encoded).result().orElse(List.of());
-            return saved.size() > 27 ? saved.subList(0, 27) : saved;
+            List<ItemStack> restored = new ArrayList<>(size);
+            for (int slot = 0; slot < size; slot++) restored.add(ItemStack.EMPTY);
+
+            if (encoded instanceof CompoundTag indexed) {
+                for (int slot = 0; slot < size; slot++) {
+                    Tag storedStack = indexed.get(Integer.toString(slot));
+                    if (storedStack == null) continue;
+                    ItemStack item = ItemStack.CODEC.parse(ops, storedStack)
+                            .result().orElse(ItemStack.EMPTY);
+                    if (singleStack && !item.isEmpty()) item = item.copyWithCount(1);
+                    restored.set(slot, item);
+                }
+                return restored;
+            }
+
+            // Backwards compatibility with the previous dense list representation.
+            List<ItemStack> legacy = ItemStack.CODEC.listOf().parse(ops, encoded)
+                    .result().orElse(List.of());
+            for (int slot = 0; slot < Math.min(size, legacy.size()); slot++) {
+                ItemStack item = legacy.get(slot);
+                if (singleStack && !item.isEmpty()) item = item.copyWithCount(1);
+                restored.set(slot, item);
+            }
+            return restored;
         } catch (RuntimeException exception) {
             return List.of();
         }
@@ -226,6 +254,9 @@ public final class RobotItem extends Item {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (!(level instanceof ServerLevel serverLevel)) return InteractionResult.PASS;
 
+        ItemStack held = context.getItemInHand();
+        if (held.isEmpty() || held.getItem() != this) return InteractionResult.FAIL;
+
         BlockPos spawnPos = context.getClickedPos().relative(context.getClickedFace());
         if (!level.getBlockState(spawnPos).getCollisionShape(level, spawnPos).isEmpty()) {
             return InteractionResult.FAIL;
@@ -237,7 +268,6 @@ public final class RobotItem extends Item {
         robot.setPos(spawnPos.getX() + 0.5D, spawnPos.getY(), spawnPos.getZ() + 0.5D);
         robot.setYRot(context.getHorizontalDirection().toYRot());
         robot.setYHeadRot(context.getHorizontalDirection().toYRot());
-        ItemStack held = context.getItemInHand();
         robot.setMainPy(getProgram(held));
         robot.setProgramFiles(getProgramFiles(held));
         robot.setProgramDirectories(getProgramDirectories(held));
@@ -254,9 +284,10 @@ public final class RobotItem extends Item {
             robot.getRobotUpgrades().set(slot, upgrade.isEmpty() ? ItemStack.EMPTY : upgrade.copyWithCount(1));
         }
         robot.setBatteryLevel(getBatteryLevel(held));
-        serverLevel.addFreshEntity(robot);
+        // Only consume the portable item after the entity was accepted by the world.
+        if (!serverLevel.addFreshEntity(robot)) return InteractionResult.FAIL;
 
-        if (context.getPlayer() == null || !context.getPlayer().getAbilities().instabuild) {
+        if (context.getPlayer() != null && !context.getPlayer().getAbilities().instabuild) {
             held.shrink(1);
         }
         return InteractionResult.SUCCESS;

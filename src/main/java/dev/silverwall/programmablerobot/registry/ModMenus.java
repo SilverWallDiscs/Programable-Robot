@@ -29,8 +29,14 @@ public final class ModMenus {
     public static void openRobotMenu(ServerPlayer player, RobotEntity robot) {
         if (robot == null || !robot.isAlive() || robot.level() != player.level()
                 || player.distanceToSqr(robot) > 64.0D) return;
+        if (player.containerMenu instanceof RobotMenu current
+                && current.getRobotEntityId() == robot.getId()) return;
+        if (!robot.tryAcquireRobotMenu(player.getUUID())) {
+            player.displayClientMessage(Component.literal("This robot is already being accessed."), true);
+            return;
+        }
 
-        player.openMenu(new ExtendedMenuProvider<RobotMenuData>() {
+        ExtendedMenuProvider<RobotMenuData> provider = new ExtendedMenuProvider<RobotMenuData>() {
             @Override
             public RobotMenuData getScreenOpeningData(ServerPlayer openingPlayer) {
                 return new RobotMenuData(robot.getId());
@@ -45,6 +51,9 @@ public final class ModMenus {
             public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player openingPlayer) {
                 return new RobotMenu(containerId, inventory, robot);
             }
-        });
+        };
+        if (player.openMenu(provider).isEmpty()) {
+            robot.releaseRobotMenu(player.getUUID());
+        }
     }
 }

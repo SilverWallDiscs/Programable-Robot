@@ -108,8 +108,6 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
         graphics.text(font, "ROBOT CONTROL", 12, 10, 0xFFE8F2F5, false);
         graphics.text(font, "EQUIPPED", 78, 68, 0xFFCAD4DA, false);
         graphics.text(font, "UPGRADES", 127, 68, 0xFFCAD4DA, false);
-        graphics.text(font, "ROBOT INVENTORY", 12, 114, 0xFF26333C, false);
-        graphics.text(font, "PLAYER INVENTORY", 12, 180, 0xFF26333C, false);
 
         graphics.text(font, menu.isRobotRunning() ? "RUNNING" : "IDLE",
                 78, 31, menu.isRobotRunning() ? ACCENT : 0xFFE0E7EB, false);
