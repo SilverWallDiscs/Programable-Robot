@@ -2,16 +2,20 @@ package dev.silverwall.programmablerobot.client;
 
 import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.client.screen.ComputerScreen;
+import dev.silverwall.programmablerobot.client.screen.RobotScreen;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
 import dev.silverwall.programmablerobot.network.ComputerExplorerPayload;
 import dev.silverwall.programmablerobot.network.ComputerDiagnosticPayload;
 import dev.silverwall.programmablerobot.registry.ModEntities;
+import dev.silverwall.programmablerobot.registry.ModMenus;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.core.WritableRegistry;
 
 public final class ProgrammableRobotClient implements ClientModInitializer {
     private static ComputerScreen activeComputerScreen;
@@ -26,6 +30,11 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
     public void onInitializeClient() {
         ModelLayerRegistry.registerModelLayer(ROBOT_LAYER, RobotModel::createBodyLayer);
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.ROBOT, RobotRenderer::new);
+        MenuScreens.register(
+                (WritableRegistry<MenuScreens.ScreenConstructor<?, ?>>) BuiltInClientRegistries.MENU_SCREEN,
+                ModMenus.ROBOT_MENU,
+                RobotScreen::new
+        );
 
         ClientPlayNetworking.registerGlobalReceiver(ComputerExplorerPayload.TYPE, (payload, context) -> {
             context.client().execute(() -> {

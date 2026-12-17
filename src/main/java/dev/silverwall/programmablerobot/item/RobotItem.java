@@ -36,6 +36,7 @@ public final class RobotItem extends Item {
     private static final String FILES_KEY = "robot_program_files";
     private static final String INVENTORY_KEY = "robot_inventory";
     private static final String HAND_KEY = "robot_hand";
+    private static final String UPGRADES_KEY = "robot_upgrades";
     private static final String DIRECTORIES_KEY = "robot_program_dirs";
     private static final Gson GSON = new Gson();
     private static final Type FILES_TYPE = new TypeToken<LinkedHashMap<String, String>>() {}.getType();
@@ -121,6 +122,14 @@ public final class RobotItem extends Item {
                                         Map<String, String> files, List<ItemStack> inventory,
                                         ItemStack hand, HolderLookup.Provider registries,
                                         Set<String> directories, int battery) {
+        return createStack(program, logs, robotName, files, inventory, hand, registries,
+                directories, battery, List.of());
+    }
+
+    public static ItemStack createStack(String program, String logs, String robotName,
+                                        Map<String, String> files, List<ItemStack> inventory,
+                                        ItemStack hand, HolderLookup.Provider registries,
+                                        Set<String> directories, int battery, List<ItemStack> upgrades) {
         ItemStack stack = createStack(program, logs, robotName, files);
         CompoundTag tag = stack.get(DataComponents.CUSTOM_DATA).copyTag();
         tag.putString(DIRECTORIES_KEY, GSON.toJson(directories == null ? DEFAULT_DIRECTORIES : directories));
@@ -138,8 +147,32 @@ public final class RobotItem extends Item {
         ItemStack.CODEC.encodeStart(ops, hand == null ? ItemStack.EMPTY : hand.copy())
                 .result().ifPresent(encoded -> tag.put(HAND_KEY, encoded));
 
+        List<ItemStack> savedUpgrades = new ArrayList<>(6);
+        for (int slot = 0; slot < 6; slot++) {
+            ItemStack upgrade = upgrades != null && slot < upgrades.size()
+                    ? upgrades.get(slot) : ItemStack.EMPTY;
+            savedUpgrades.add(upgrade == null || upgrade.isEmpty()
+                    ? ItemStack.EMPTY : upgrade.copyWithCount(1));
+        }
+        ItemStack.CODEC.listOf().encodeStart(ops, savedUpgrades)
+                .result().ifPresent(encoded -> tag.put(UPGRADES_KEY, encoded));
+
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         return stack;
+    }
+
+    public static List<ItemStack> getRobotUpgrades(ItemStack stack, HolderLookup.Provider registries) {
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null || data.isEmpty()) return List.of();
+        Tag encoded = data.copyTag().get(UPGRADES_KEY);
+        if (encoded == null) return List.of();
+        try {
+            RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registries);
+            List<ItemStack> saved = ItemStack.CODEC.listOf().parse(ops, encoded).result().orElse(List.of());
+            return saved.size() > 6 ? saved.subList(0, 6) : saved;
+        } catch (RuntimeException exception) {
+            return List.of();
+        }
     }
 
     public static int getBatteryLevel(ItemStack stack) {
@@ -215,6 +248,11 @@ public final class RobotItem extends Item {
             robot.getRobotInventory().set(slot, savedInventory.get(slot).copy());
         }
         robot.setRobotHand(getRobotHand(held, serverLevel.registryAccess()));
+        List<ItemStack> savedUpgrades = getRobotUpgrades(held, serverLevel.registryAccess());
+        for (int slot = 0; slot < Math.min(robot.getRobotUpgrades().size(), savedUpgrades.size()); slot++) {
+            ItemStack upgrade = savedUpgrades.get(slot);
+            robot.getRobotUpgrades().set(slot, upgrade.isEmpty() ? ItemStack.EMPTY : upgrade.copyWithCount(1));
+        }
         robot.setBatteryLevel(getBatteryLevel(held));
         serverLevel.addFreshEntity(robot);
 

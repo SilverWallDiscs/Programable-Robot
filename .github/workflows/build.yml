@@ -168,6 +168,37 @@ jobs:
           print("SOUND_EVENTS_OK registered=11 subtitles=11 mono_vorbis=11 jukebox=linked")
           PY
 
+      - name: Verify robot inventory menu and upgrade persistence
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          menu = (root / "menu/RobotMenu.java").read_text(encoding="utf-8")
+          menus = (root / "registry/ModMenus.java").read_text(encoding="utf-8")
+          entity = (root / "entity/RobotEntity.java").read_text(encoding="utf-8")
+          item = (root / "item/RobotItem.java").read_text(encoding="utf-8")
+          interactions = (root / "interaction/RobotInteractions.java").read_text(encoding="utf-8")
+          screen = Path(
+              "src/client/java/dev/silverwall/programmablerobot/client/screen/RobotScreen.java"
+          ).read_text(encoding="utf-8")
+          assert "ExtendedMenuType" in menus and "openRobotMenu" in menus
+          assert "ROBOT_STORAGE_SIZE = 34" in menu
+          assert "UPGRADE_SLOT_COUNT = 6" in menu
+          assert "PICK_UP_BUTTON" in menu and "TOGGLE_RUN_BUTTON" in menu
+          assert 'output.store("robot_upgrades"' in entity
+          assert 'input.read("robot_upgrades"' in entity
+          assert "UPGRADES_KEY" in item and "getRobotUpgrades" in item
+          assert "ModMenus.openRobotMenu" in interactions
+          assert "RobotItem.createStack" not in interactions, (
+              "Entity interaction must not pick up the robot; only the menu button can do that"
+          )
+          assert "PICK UP" in screen and "EntityPortraitWidget" in screen
+          print("ROBOT_MENU_OK robot_storage=27 equipped=1 upgrades=6 player_inventory=36")
+          PY
+
       - name: Verify Blockbench model texture atlases and PNG files
         shell: bash
         run: |

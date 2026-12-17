@@ -74,6 +74,8 @@ public final class RobotEntity extends PathfinderMob {
     private boolean running;
     private String runtimeMessage = "IDLE";
     private final NonNullList<ItemStack> inventory = NonNullList.withSize(27, ItemStack.EMPTY);
+    // Reserved equipment sockets for future robot upgrade modules.
+    private final NonNullList<ItemStack> upgrades = NonNullList.withSize(6, ItemStack.EMPTY);
     private final Map<String, String> programFiles = new LinkedHashMap<>();
     private final LinkedHashSet<String> programDirectories = new LinkedHashSet<>();
     private int computerLinkScanTicks;
@@ -977,6 +979,10 @@ public final class RobotEntity extends PathfinderMob {
         return inventory;
     }
 
+    public NonNullList<ItemStack> getRobotUpgrades() {
+        return upgrades;
+    }
+
     public ItemStack getRobotHand() {
         return getItemInHand(InteractionHand.MAIN_HAND);
     }
@@ -1017,6 +1023,7 @@ public final class RobotEntity extends PathfinderMob {
         }
         output.store("robot_inventory", ItemStack.CODEC.listOf(), new ArrayList<>(inventory));
         output.store("robot_hand", ItemStack.CODEC, getRobotHand());
+        output.store("robot_upgrades", ItemStack.CODEC.listOf(), new ArrayList<>(upgrades));
     }
 
     @Override
@@ -1056,12 +1063,22 @@ public final class RobotEntity extends PathfinderMob {
             inventory.set(i, i < saved.size() ? saved.get(i) : ItemStack.EMPTY);
         }
         setRobotHand(input.read("robot_hand", ItemStack.CODEC).orElse(ItemStack.EMPTY));
+        List<ItemStack> savedUpgrades = input.read("robot_upgrades", ItemStack.CODEC.listOf()).orElse(List.of());
+        for (int i = 0; i < upgrades.size(); i++) {
+            ItemStack savedUpgrade = i < savedUpgrades.size() ? savedUpgrades.get(i) : ItemStack.EMPTY;
+            upgrades.set(i, savedUpgrade.isEmpty() ? ItemStack.EMPTY : savedUpgrade.copyWithCount(1));
+        }
+    }
+
+    public ItemStack createPortableRobotStack() {
+        return dev.silverwall.programmablerobot.item.RobotItem.createStack(
+                mainPy, logs, getCustomName() == null ? null : getCustomName().getString(),
+                getProgramFiles(), inventory, getRobotHand(), level().registryAccess(),
+                getProgramDirectories(), getBatteryLevel(), upgrades);
     }
 
     @Override
     public ItemStack getPickResult() {
-        return dev.silverwall.programmablerobot.item.RobotItem.createStack(
-                mainPy, logs, getCustomName() == null ? null : getCustomName().getString(),
-                getProgramFiles(), inventory, getRobotHand(), level().registryAccess(), getProgramDirectories(), getBatteryLevel());
+        return createPortableRobotStack();
     }
 }

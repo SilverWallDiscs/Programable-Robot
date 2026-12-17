@@ -1,0 +1,233 @@
+package dev.silverwall.programmablerobot.menu;
+
+import dev.silverwall.programmablerobot.entity.RobotEntity;
+import dev.silverwall.programmablerobot.item.RobotItem;
+import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
+import dev.silverwall.programmablerobot.registry.ModMenus;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * Server-authoritative robot storage.
+ * 0-26: robot inventory, 27: equipped hand, 28-33: upgrade sockets.
+ */
+public final class RobotMenu extends AbstractContainerMenu {
+    public static final int ROBOT_INVENTORY_SIZE = 27;
+    public static final int EQUIPPED_SLOT = 27;
+    public static final int UPGRADE_SLOT_START = 28;
+    public static final int UPGRADE_SLOT_COUNT = 6;
+    public static final int ROBOT_STORAGE_SIZE = 34;
+
+    public static final int PICK_UP_BUTTON = 0;
+    public static final int TOGGLE_RUN_BUTTON = 1;
+
+    private final RobotEntity robot;
+    private final int robotEntityId;
+
+    // Client constructor: the slot contents arrive through vanilla menu sync.
+    public RobotMenu(int containerId, Inventory playerInventory, RobotMenuData data) {
+        this(containerId, playerInventory, null, data.entityId());
+    }
+
+    // Server constructor: slots are backed by the live RobotEntity.
+    public RobotMenu(int containerId, Inventory playerInventory, RobotEntity robot) {
+        this(containerId, playerInventory, robot, robot.getId());
+    }
+
+    private RobotMenu(int containerId, Inventory playerInventory, RobotEntity robot, int robotEntityId) {
+        super(ModMenus.ROBOT_MENU, containerId);
+        this.robot = robot;
+        this.robotEntityId = robotEntityId;
+        Container storage = robot == null ? new SimpleContainer(ROBOT_STORAGE_SIZE) : new RobotStorage(robot);
+
+        for (int slot = 0; slot < ROBOT_STORAGE_SIZE; slot++) {
+            final int storageSlot = slot;
+            int x;
+            int y;
+            Slot.Section section;
+            if (slot < ROBOT_INVENTORY_SIZE) {
+                x = 12 + (slot % 9) * 18;
+                y = 188 + (slot / 9) * 18;
+                section = Slot.Section.CONTAINER;
+            } else if (slot == EQUIPPED_SLOT) {
+                x = 142;
+                y = 132;
+                section = Slot.Section.EQUIPMENT;
+            } else {
+                int upgrade = slot - UPGRADE_SLOT_START;
+                x = 218 + (upgrade % 3) * 18;
+                y = 46 + (upgrade / 3) * 18;
+                section = Slot.Section.EQUIPMENT;
+            }
+            addSlot(new Slot(storage, slot, x, y, section) {
+                @Override
+                public int getMaxStackSize(ItemStack stack) {
+                    return storageSlot >= UPGRADE_SLOT_START ? 1 : super.getMaxStackSize(stack);
+                }
+            });
+        }
+
+        // The player inventory is included so items can be moved in and out.
+        addStandardInventorySlots(playerInventory, 12, 268);
+    }
+
+    public int getRobotEntityId() {
+        return robotEntityId;
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        return robot == null || (robot.isAlive() && robot.level() == player.level()
+                && player.distanceToSqr(robot) <= 64.0D);
+    }
+
+    @Override
+    public ItemStack quickMoveStack(Player player, int slotIndex) {
+        if (slotIndex < 0 || slotIndex >= slots.size()) return ItemStack.EMPTY;
+        Slot slot = slots.get(slotIndex);
+        if (!slot.hasItem()) return ItemStack.EMPTY;
+
+        ItemStack stack = slot.getItem();
+        ItemStack original = stack.copy();
+        if (slotIndex < ROBOT_STORAGE_SIZE) {
+            if (!moveItemStackTo(stack, ROBOT_STORAGE_SIZE, slots.size(), true)) return ItemStack.EMPTY;
+        } else {
+            // Shift-transfer from the player's inventory fills only the robot's
+            // normal storage, never its hand or future upgrade sockets.
+            if (!moveItemStackTo(stack, 0, ROBOT_INVENTORY_SIZE, false)) return ItemStack.EMPTY;
+        }
+
+        if (stack.isEmpty()) slot.set(ItemStack.EMPTY);
+        else slot.setChanged();
+        return stack.getCount() == original.getCount() ? ItemStack.EMPTY : original;
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int buttonId) {
+        if (robot == null || !stillValid(player) || !(player instanceof ServerPlayer serverPlayer)) return false;
+
+        if (buttonId == TOGGLE_RUN_BUTTON) {
+            if (robot.isRunning()) RobotPythonRuntime.stop(robot);
+            else RobotPythonRuntime.start(robot);
+            return true;
+        }
+        if (buttonId != PICK_UP_BUTTON) return false;
+
+        RobotPythonRuntime.stop(robot);
+        ItemStack robotItem = RobotItem.createStack(
+                robot.getMainPy(), robot.getLogs(), robot.getRobotName(),
+                robot.getProgramFiles(), robot.getRobotInventory(), robot.getRobotHand(),
+                robot.level().registryAccess(), robot.getProgramDirectories(),
+                robot.getBatteryLevel(), robot.getRobotUpgrades()
+        );
+
+        ServerLevel level = (ServerLevel) serverPlayer.level();
+        serverPlayer.closeContainer();
+        if (!serverPlayer.getInventory().add(robotItem)) {
+            level.addFreshEntity(new ItemEntity(
+                    level, serverPlayer.getX(), serverPlayer.getY(), serverPlayer.getZ(), robotItem
+            ));
+        }
+        robot.discard();
+        return true;
+    }
+
+    private static final class RobotStorage implements Container {
+        private final RobotEntity robot;
+
+        private RobotStorage(RobotEntity robot) {
+            this.robot = robot;
+        }
+
+        @Override
+        public int getContainerSize() {
+            return ROBOT_STORAGE_SIZE;
+        }
+
+        @Override
+        public boolean isEmpty() {
+            for (int slot = 0; slot < ROBOT_STORAGE_SIZE; slot++) {
+                if (!getItem(slot).isEmpty()) return false;
+            }
+            return true;
+        }
+
+        @Override
+        public ItemStack getItem(int slot) {
+            if (slot < 0 || slot >= ROBOT_STORAGE_SIZE) return ItemStack.EMPTY;
+            if (slot < ROBOT_INVENTORY_SIZE) return robot.getRobotInventory().get(slot);
+            if (slot == EQUIPPED_SLOT) return robot.getRobotHand();
+            return robot.getRobotUpgrades().get(slot - UPGRADE_SLOT_START);
+        }
+
+        @Override
+        public ItemStack removeItem(int slot, int amount) {
+            ItemStack current = getItem(slot);
+            if (current.isEmpty() || amount <= 0) return ItemStack.EMPTY;
+            int count = Math.min(amount, current.getCount());
+            ItemStack removed = current.split(count);
+            if (current.isEmpty()) setItem(slot, ItemStack.EMPTY);
+            setChanged();
+            return removed;
+        }
+
+        @Override
+        public ItemStack removeItemNoUpdate(int slot) {
+            ItemStack current = getItem(slot);
+            if (current.isEmpty()) return ItemStack.EMPTY;
+            ItemStack removed = current.copy();
+            setItem(slot, ItemStack.EMPTY);
+            return removed;
+        }
+
+        @Override
+        public void setItem(int slot, ItemStack stack) {
+            if (slot < 0 || slot >= ROBOT_STORAGE_SIZE) return;
+            ItemStack safe = stack == null ? ItemStack.EMPTY : stack;
+            if (slot >= UPGRADE_SLOT_START && !safe.isEmpty()) {
+                safe = safe.copyWithCount(1);
+            } else if (!safe.isEmpty() && safe.getCount() > safe.getMaxStackSize()) {
+                safe = safe.copyWithCount(safe.getMaxStackSize());
+            }
+
+            if (slot < ROBOT_INVENTORY_SIZE) robot.getRobotInventory().set(slot, safe);
+            else if (slot == EQUIPPED_SLOT) robot.setRobotHand(safe);
+            else robot.getRobotUpgrades().set(slot - UPGRADE_SLOT_START, safe);
+            setChanged();
+        }
+
+        @Override
+        public int getMaxStackSize() {
+            return 64;
+        }
+
+        @Override
+        public void setChanged() {
+            // Entity-owned storage is persisted through RobotEntity's regular NBT save path.
+        }
+
+        @Override
+        public boolean stillValid(Player player) {
+            return robot.isAlive() && robot.level() == player.level()
+                    && player.distanceToSqr(robot) <= 64.0D;
+        }
+
+        @Override
+        public void clearContent() {
+            for (int slot = 0; slot < ROBOT_STORAGE_SIZE; slot++) setItem(slot, ItemStack.EMPTY);
+        }
+
+        @Override
+        public boolean canPlaceItem(int slot, ItemStack stack) {
+            return slot >= 0 && slot < ROBOT_STORAGE_SIZE && stack != null && !stack.isEmpty();
+        }
+    }
+}
