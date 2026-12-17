@@ -214,6 +214,18 @@ jobs:
               "src/client/java/dev/silverwall/programmablerobot/client/ProgrammableRobotClient.java"
           ).read_text(encoding="utf-8")
           log_payload = (root / "network/ComputerLogUpdatePayload.java").read_text(encoding="utf-8")
+          held_item_layer = Path(
+              "src/client/java/dev/silverwall/programmablerobot/client/RobotHeldItemLayer.java"
+          ).read_text(encoding="utf-8")
+          robot_renderer = Path(
+              "src/client/java/dev/silverwall/programmablerobot/client/RobotRenderer.java"
+          ).read_text(encoding="utf-8")
+          assert "state.rightHandItemStack.is(ItemTags.SWORDS)" in held_item_layer
+          sword_branch = held_item_layer.split("if (state.rightHandItemStack.is(ItemTags.SWORDS))", 1)[1].split("} else if", 1)[0]
+          assert "translateToRightItem" in sword_branch
+          assert "mulPose" not in sword_branch, "Sword items must not receive the generic tool rotations"
+          assert "ItemDisplayContext.THIRD_PERSON_RIGHT_HAND" in robot_renderer
+          assert "state.rightHandItemStack.is(ItemTags.SWORDS)" in robot_renderer
           computer_guide = (root / "block/ComputerBlockEntity.java").read_text(encoding="utf-8")
           computer_screen = Path(
               "src/client/java/dev/silverwall/programmablerobot/client/screen/ComputerScreen.java"
