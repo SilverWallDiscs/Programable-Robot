@@ -36,6 +36,7 @@ public final class RobotPythonRuntime {
             import importlib.util as _util
 
             move = robot.move
+            walk_force = robot.walk_force
             look = robot.look
             looking = robot.looking
             hit = robot.hit
@@ -46,6 +47,26 @@ public final class RobotPythonRuntime {
             place_block = robot.place_block
             surround = lambda: _json.loads(robot.surroundJson())
             jump = robot.jump
+            detect = robot.detect
+            inspect = lambda direction="front": _json.loads(robot.inspectJson(str(direction)))
+            can_move = robot.canMove
+            scan_entities = lambda radius=5: _json.loads(robot.scanEntitiesJson(int(radius)))
+            move_to = lambda x, y, z: robot.moveTo(int(x), int(y), int(z))
+            def follow_path(points):
+                for point in points:
+                    if isinstance(point, dict):
+                        x, y, z = point.get("x"), point.get("y"), point.get("z")
+                    else:
+                        x, y, z = point[0], point[1], point[2]
+                    if not robot.moveTo(int(x), int(y), int(z)):
+                        return False
+                return True
+            battery = robot.battery
+            ischarging = robot.isCharging
+            sit = robot.sit
+            dance = robot.dance
+            wander = lambda seconds=0: robot.wander(int(seconds))
+            stop_wander = robot.stopWander
             def inv(item=None):
                 if item is None:
                     return _json.loads(robot.invJson())
@@ -145,6 +166,8 @@ public final class RobotPythonRuntime {
 
         EXECUTOR.submit(() -> {
             Context context = null;
+            RobotConsoleOutput stdout = new RobotConsoleOutput(robot, serverLevel, false);
+            RobotConsoleOutput stderr = new RobotConsoleOutput(robot, serverLevel, true);
             try {
                 context = Context.newBuilder("python")
                         .allowHostAccess(HostAccess.EXPLICIT)
@@ -153,8 +176,8 @@ public final class RobotPythonRuntime {
                         .allowNativeAccess(false)
                         .allowCreateThread(false)
                         .option("engine.WarnInterpreterOnly", "false")
-                        .out(new RobotConsoleOutput(robot, serverLevel, false))
-                        .err(new RobotConsoleOutput(robot, serverLevel, true))
+                        .out(stdout)
+                        .err(stderr)
                         .build();
 
                 state.context = context;
@@ -165,8 +188,11 @@ public final class RobotPythonRuntime {
                 bindings.putMember("robot", api);
                 context.eval("python", PRELUDE);
                 context.eval(Source.newBuilder("python", robot.getMainPy(), "main.py").buildLiteral());
+                stdout.flush();
+                stderr.flush();
 
                 if (!state.cancelled) {
+                    robot.playTaskCompleted();
                     serverLevel.getServer().execute(() -> {
                         if (!robot.isRemoved()) robot.setRuntimeMessage("FINISHED");
                     });
@@ -182,6 +208,7 @@ public final class RobotPythonRuntime {
                     String shortMessage = shortDiagnostic(message);
                     recordLog(robot, serverLevel, "ERROR",
                             "line " + line + " " + shortMessage + " | " + safe);
+                    robot.playTaskError();
                     serverLevel.getServer().execute(() -> {
                         if (!robot.isRemoved()) {
                             robot.setRuntimeMessage("ERROR LINE " + line + ": " + shortMessage);
@@ -195,6 +222,7 @@ public final class RobotPythonRuntime {
                             ? throwable.getClass().getSimpleName() : throwable.getMessage();
                     String safe = message.substring(0, Math.min(message.length(), 4_000));
                     recordLog(robot, serverLevel, "ERROR", safe);
+                    robot.playTaskError();
                     serverLevel.getServer().execute(() -> {
                         if (!robot.isRemoved()) robot.setRuntimeMessage("ERROR: " +
                                 safe.substring(0, Math.min(safe.length(), 220)));
