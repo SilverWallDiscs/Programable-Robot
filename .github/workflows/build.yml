@@ -223,7 +223,11 @@ jobs:
           assert "state.rightHandItemStack.is(ItemTags.SWORDS)" in held_item_layer
           sword_branch = held_item_layer.split("if (state.rightHandItemStack.is(ItemTags.SWORDS))", 1)[1].split("} else if", 1)[0]
           assert "translateToRightTool" in sword_branch
-          assert "mulPose" not in sword_branch, "Sword items must not receive the generic tool rotations"
+          assert "rotateX((float) Math.toRadians(-90.0D))" in sword_branch
+          assert "rotateY((float) Math.toRadians(180.0D))" in sword_branch
+          assert "poseStack.translate(1.0F / 16.0F, 0.125F, -0.625F);" in sword_branch, (
+              "Sword items must use the vanilla third-person hand placement offsets"
+          )
           robot_model = Path(
               "src/client/java/dev/silverwall/programmablerobot/client/RobotModel.java"
           ).read_text(encoding="utf-8")
