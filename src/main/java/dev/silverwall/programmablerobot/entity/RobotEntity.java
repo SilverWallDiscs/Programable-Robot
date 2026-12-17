@@ -2,6 +2,9 @@ package dev.silverwall.programmablerobot.entity;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
+import dev.silverwall.programmablerobot.registry.ModBlocks;
+import dev.silverwall.programmablerobot.registry.ModItems;
+import dev.silverwall.programmablerobot.registry.ModSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
@@ -9,6 +12,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -47,6 +53,12 @@ public final class RobotEntity extends PathfinderMob {
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_WALK_ANIMATION_TICKS =
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_SITTING =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_DANCING =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_CHARGING =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
 
     private enum Action {
         NONE,
@@ -71,6 +83,15 @@ public final class RobotEntity extends PathfinderMob {
     private static final Type PROGRAM_DIRECTORIES_TYPE =
             new TypeToken<LinkedHashSet<String>>() {}.getType();
     private BlockPos linkedComputerPos;
+    private int battery = 100;
+    private int batteryDrainTicks;
+    private int chargeTicks;
+    private int voiceTicks = 400;
+    private int danceDurationTicks;
+    private boolean wandering;
+    private int wanderRemainingTicks = -1;
+    private int wanderDecisionTicks;
+    private int robotAttackCreditTicks;
 
     // The robot uses a small, explicit physics step so Python actions can wait
     // for visible movement while vanilla collision shapes still stop it.
@@ -117,6 +138,9 @@ public final class RobotEntity extends PathfinderMob {
         builder.define(DATA_JUMPING, false);
         builder.define(DATA_ACTION_TICKS, 0);
         builder.define(DATA_WALK_ANIMATION_TICKS, 0);
+        builder.define(DATA_SITTING, false);
+        builder.define(DATA_DANCING, false);
+        builder.define(DATA_CHARGING, false);
     }
 
     @Override
@@ -128,6 +152,11 @@ public final class RobotEntity extends PathfinderMob {
     public void tick() {
         super.tick();
         if (!level().isClientSide()) {
+            tickPowerSystem();
+            tickPose();
+            tickWander();
+            tickVoice();
+            if (robotAttackCreditTicks > 0) robotAttackCreditTicks--;
             // Vanilla AI and gravity are disabled; this controlled step keeps
             // the entity server-authoritative and applies gravity every tick.
             setDeltaMovement(Vec3.ZERO);
@@ -272,9 +301,12 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     private CompletableFuture<Boolean> beginAction(Action next) {
-        if (action != Action.NONE || isRemoved() || level().isClientSide()) {
+        if (action != Action.NONE || isRemoved() || level().isClientSide() || battery <= 1) {
             return CompletableFuture.completedFuture(false);
         }
+        getEntityData().set(DATA_SITTING, false);
+        getEntityData().set(DATA_DANCING, false);
+        danceDurationTicks = 0;
         action = next;
         actionTicks = 0;
         actionBlocked = false;
@@ -298,11 +330,19 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public CompletableFuture<Boolean> beginWalk(Direction direction) {
+        return beginWalk(direction, false);
+    }
+
+    public CompletableFuture<Boolean> beginWalkForce(Direction direction) {
+        return beginWalk(direction, true);
+    }
+
+    private CompletableFuture<Boolean> beginWalk(Direction direction, boolean force) {
         if (direction == null || !direction.getAxis().isHorizontal()) {
             return CompletableFuture.completedFuture(false);
         }
         Vec3 destination = position().add(direction.getStepX(), 0.0D, direction.getStepZ());
-        if (!level().noCollision(this, getBoundingBox().move(
+        if (!force && !level().noCollision(this, getBoundingBox().move(
                 direction.getStepX(), 0.0D, direction.getStepZ()))) {
             return CompletableFuture.completedFuture(false);
         }
@@ -418,6 +458,160 @@ public final class RobotEntity extends PathfinderMob {
 
     public boolean isMining() {
         return getEntityData().get(DATA_MINING);
+    }
+
+    public int getBatteryLevel() {
+        return battery;
+    }
+
+    public void setBatteryLevel(int value) {
+        battery = Math.max(1, Math.min(100, value));
+        batteryDrainTicks = 0;
+        chargeTicks = 0;
+    }
+
+    public boolean isCharging() {
+        return getEntityData().get(DATA_CHARGING);
+    }
+
+    public boolean isSitting() {
+        return getEntityData().get(DATA_SITTING);
+    }
+
+    public boolean isDancing() {
+        return getEntityData().get(DATA_DANCING);
+    }
+
+    public void startSitting() {
+        if (action != Action.NONE || isRemoved()) return;
+        getEntityData().set(DATA_DANCING, false);
+        getEntityData().set(DATA_SITTING, true);
+        danceDurationTicks = 0;
+    }
+
+    public void startDancing() {
+        if (action != Action.NONE || isRemoved()) return;
+        getEntityData().set(DATA_SITTING, false);
+        getEntityData().set(DATA_DANCING, true);
+        danceDurationTicks = 100;
+    }
+
+    public void setWandering(boolean enabled, int durationTicks) {
+        wandering = enabled;
+        wanderRemainingTicks = enabled ? durationTicks : 0;
+        wanderDecisionTicks = 0;
+        if (!enabled) {
+            getEntityData().set(DATA_SITTING, false);
+            getEntityData().set(DATA_DANCING, false);
+        }
+        appendLog(enabled ? "[AI] Autonomous wandering enabled." : "[AI] Autonomous wandering stopped.");
+    }
+
+    private void tickPowerSystem() {
+        BlockPos station = blockPosition().below();
+        boolean poweredStation = onGround() && battery < 100
+                && level().getBlockState(station).is(ModBlocks.CHARGING_STATION)
+                && !level().hasNeighborSignal(station);
+        boolean wasCharging = getEntityData().get(DATA_CHARGING);
+        getEntityData().set(DATA_CHARGING, poweredStation);
+
+        if (poweredStation) {
+            if (!wasCharging) {
+                playRobotSound(ModSounds.CHARGING, 0.8F, 1.0F);
+                appendLog("[POWER] Charging started. Battery " + battery + "%.");
+            }
+            batteryDrainTicks = 0;
+            if (++chargeTicks >= 20) {
+                chargeTicks = 0;
+                battery = Math.min(100, battery + 1);
+                if (battery == 100 || battery % 10 == 0) appendLog("[BATTERY] " + battery + "%");
+            }
+        } else {
+            chargeTicks = 0;
+            if (wasCharging) appendLog("[POWER] Charging stopped. Battery " + battery + "%.");
+            if ((running || action != Action.NONE) && battery > 1 && ++batteryDrainTicks >= 1200) {
+                batteryDrainTicks = 0;
+                battery--;
+                if (battery % 10 == 0) appendLog("[BATTERY] " + battery + "%");
+                if (battery == 1) {
+                    appendLog("[POWER] Battery critically low. Recharge at a charging station.");
+                    cancelRobotAction();
+                }
+            }
+        }
+    }
+
+    private void tickPose() {
+        if (isDancing() && danceDurationTicks > 0 && --danceDurationTicks <= 0) {
+            getEntityData().set(DATA_DANCING, false);
+        }
+    }
+
+    private void tickWander() {
+        if (!wandering) return;
+        if (wanderRemainingTicks > 0 && --wanderRemainingTicks <= 0) {
+            setWandering(false, 0);
+            return;
+        }
+        if (action != Action.NONE || isCharging() || battery <= 1) return;
+        if (++wanderDecisionTicks < 100) return;
+        wanderDecisionTicks = 0;
+        Direction[] directions = {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
+        int choice = ThreadLocalRandom.current().nextInt(5);
+        if (choice == 0) {
+            Direction direction = directions[ThreadLocalRandom.current().nextInt(directions.length)];
+            setYRot(direction.toYRot());
+            setYHeadRot(direction.toYRot());
+            setYBodyRot(direction.toYRot());
+            beginWalk(direction);
+        } else if (choice == 1) {
+            startSitting();
+        } else if (choice == 2) {
+            startDancing();
+        } else if (choice == 3) {
+            getEntityData().set(DATA_SITTING, false);
+            getEntityData().set(DATA_DANCING, false);
+        } else {
+            Direction direction = directions[ThreadLocalRandom.current().nextInt(directions.length)];
+            setYRot(direction.toYRot());
+            setYHeadRot(direction.toYRot());
+            setYBodyRot(direction.toYRot());
+        }
+    }
+
+    private void tickVoice() {
+        if (action != Action.NONE || isDancing() || isCharging() || isRemoved()) return;
+        if (--voiceTicks > 0) return;
+        voiceTicks = ThreadLocalRandom.current().nextInt(360, 900);
+        SoundEvent[] voices = {ModSounds.VOICE_1, ModSounds.VOICE_2, ModSounds.VOICE_3};
+        playRobotSound(voices[ThreadLocalRandom.current().nextInt(voices.length)],
+                0.55F, ThreadLocalRandom.current().nextFloat(0.92F, 1.08F));
+    }
+
+    public void playTaskCompleted() {
+        if (level() instanceof ServerLevel serverLevel) {
+            serverLevel.getServer().execute(() -> {
+                if (!isRemoved()) playRobotSound(ModSounds.COMPLETED_TASK, 0.8F, 1.0F);
+            });
+        }
+    }
+
+    public void playTaskError() {
+        if (level() instanceof ServerLevel serverLevel) {
+            serverLevel.getServer().execute(() -> {
+                if (!isRemoved()) playRobotSound(ModSounds.TASK_ERROR, 0.8F, 1.0F);
+            });
+        }
+    }
+
+    private void playRobotSound(SoundEvent sound, float volume, float pitch) {
+        if (!level().isClientSide()) {
+            level().playSound(null, blockPosition(), sound, SoundSource.NEUTRAL, volume, pitch);
+        }
+    }
+
+    public void markRobotAttackCredit() {
+        robotAttackCreditTicks = 2;
     }
 
     public boolean isWalking() {
@@ -668,15 +862,15 @@ public final class RobotEntity extends PathfinderMob {
         return prefix + "-" + names[random.nextInt(names.length)] + "-" + random.nextInt(1000, 10_000);
     }
 
-    public String getLogs() {
+    public synchronized String getLogs() {
         return logs;
     }
 
-    public void setLogs(String value) {
+    public synchronized void setLogs(String value) {
         logs = value == null ? "" : value.substring(0, Math.min(value.length(), 30_000));
     }
 
-    public void appendLog(String line) {
+    public synchronized void appendLog(String line) {
         String safeLine = line == null ? "" : line.substring(0, Math.min(line.length(), 2_000));
         String next = logs + safeLine + "\n";
         if (next.length() > 30_000) {
@@ -685,6 +879,9 @@ public final class RobotEntity extends PathfinderMob {
             next = next.substring(newline >= 0 ? newline + 1 : start);
         }
         logs = next;
+        if (level() instanceof ServerLevel serverLevel && linkedComputerPos != null) {
+            dev.silverwall.programmablerobot.network.RobotNetworking.broadcastLogUpdate(serverLevel, linkedComputerPos, this);
+        }
     }
 
     public BlockPos getLinkedComputerPos() {
@@ -726,6 +923,23 @@ public final class RobotEntity extends PathfinderMob {
             }
         }
         setLinkedComputerPos(nearest);
+    }
+
+    @Override
+    public boolean hurtServer(ServerLevel serverLevel, DamageSource source, float amount) {
+        boolean wasAlive = isAlive();
+        boolean hurt = super.hurtServer(serverLevel, source, amount);
+        if (hurt && wasAlive && !isAlive() &&
+                (source.getEntity() instanceof RobotEntity || robotAttackCreditTicks > 0)) {
+            ItemEntity dropped = new ItemEntity(serverLevel, getX(), getY() + 0.25D, getZ(),
+                    new ItemStack(ModItems.WINDING_THE_RAM_DISC));
+            dropped.setDefaultPickUpDelay();
+            serverLevel.addFreshEntity(dropped);
+        } else if (hurt && isAlive()) {
+            SoundEvent[] hits = {ModSounds.ROBOT_HURT_1, ModSounds.ROBOT_HURT_2, ModSounds.ROBOT_HURT_3};
+            playRobotSound(hits[ThreadLocalRandom.current().nextInt(hits.length)], 0.7F, 1.0F);
+        }
+        return hurt;
     }
 
     public boolean isRunning() {
@@ -782,6 +996,7 @@ public final class RobotEntity extends PathfinderMob {
         super.addAdditionalSaveData(output);
         output.putString("main_py", mainPy);
         output.putString("robot_logs", logs);
+        output.putInt("robot_battery", battery);
         output.putString("robot_program_files", GSON.toJson(programFiles));
         output.putString("robot_program_directories", GSON.toJson(programDirectories));
         output.putBoolean("has_linked_computer", linkedComputerPos != null);
@@ -800,6 +1015,7 @@ public final class RobotEntity extends PathfinderMob {
         if (getCustomName() == null) setRobotName(createGeneratedRobotName());
         mainPy = input.getStringOr("main_py", mainPy);
         logs = input.getStringOr("robot_logs", logs);
+        battery = Math.max(1, Math.min(100, input.getIntOr("robot_battery", 100)));
         programFiles.clear();
         String savedFiles = input.getStringOr("robot_program_files", "");
         try {
@@ -836,6 +1052,6 @@ public final class RobotEntity extends PathfinderMob {
     public ItemStack getPickResult() {
         return dev.silverwall.programmablerobot.item.RobotItem.createStack(
                 mainPy, logs, getCustomName() == null ? null : getCustomName().getString(),
-                getProgramFiles(), inventory, getRobotHand(), level().registryAccess(), getProgramDirectories());
+                getProgramFiles(), inventory, getRobotHand(), level().registryAccess(), getProgramDirectories(), getBatteryLevel());
     }
 }
