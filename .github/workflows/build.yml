@@ -312,6 +312,9 @@ jobs:
               "Controller Station collisions must be generated from the complete open/closed Blockbench models"
           )
           collision_mixin = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodCollisionMixin.java").read_text(encoding="utf-8")
+          assert "StasisPodClipContextAccessor" in mixins, (
+              "ClipContext accessor must be registered for visual-vs-interaction ray filtering"
+          )
           assert "StasisPodCollisionMixin" in mixins and 'method = "getBlockCollisions"' in collision_mixin, (
               "Oversized pod collision must be injected into world-space entity collision queries"
           )
@@ -343,6 +346,9 @@ jobs:
           )
           assert "getWorldCollisionShapes(podPos, state)" in raycast and "collisionBounds.clip(from, to)" in raycast, (
               "Controller Station clicks must target the actual aligned collision boxes"
+          )
+          assert "StasisPodClipContextAccessor" in mixins and "ClipContext.Block.OUTLINE" in raycast, (
+              "Extended pod hitboxes must only apply to interaction outline rays, never visual camera rays"
           )
           assert "localBounds.maxY" in raycast and "localBounds.minY" in raycast, (
               "Controller Station raycast must cover the complete generated model height"
