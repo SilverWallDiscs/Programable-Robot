@@ -281,8 +281,12 @@ jobs:
           robot_screen = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/RobotScreen.java").read_text(encoding="utf-8")
           assert "if (!menu.isRemoteMode())" in robot_screen and "EXIT_CONTROL_BUTTON" in robot_screen, "Remote inventory must hide Run and keep the exit control"
           fov_mixin = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodFovMixin.java").read_text(encoding="utf-8")
-          assert "StasisPodFovMixin" in mixins and 'method = "getFov"' in fov_mixin
+          assert "StasisPodFovMixin" in mixins and "@Mixin(Camera.class)" in fov_mixin
+          assert 'method = "calculateFov"' in fov_mixin
           assert "getTransitionFovBoost" in fov_mixin and "178.0F" in fov_mixin
+          player_render_mixin = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodPlayerRenderMixin.java").read_text(encoding="utf-8")
+          assert "@Mixin(LevelExtractor.class)" in player_render_mixin and "net.minecraft.client.renderer.extract.LevelExtractor" in player_render_mixin
+          assert 'method = "extractVisibleEntities"' in player_render_mixin and "extractEntity(player, partialTick)" in player_render_mixin
           assert "advanceTransition" in transition and "0x00FFFFFF" in transition and "graphics.text" not in transition
           assert "options.keyInventory.setKey" not in client, "Do not unbind the player's inventory key"
           assert "graphics.fill(0, screenHeight - 48, screenWidth" not in hud, "Robot HUD must not draw a full-width bottom bar"
