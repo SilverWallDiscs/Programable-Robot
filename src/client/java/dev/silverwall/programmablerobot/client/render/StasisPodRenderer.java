@@ -93,7 +93,7 @@ public final class StasisPodRenderer implements BlockEntityRenderer<StasisPodBlo
             RenderType cutout = RenderTypes.entityCutout(POD_TEXTURE);
             collector.submitCustomGeometry(poseStack, cutout, (pose, vertices) -> {
                 if (OPEN_GEOMETRY.podFaces.size() == CLOSED_GEOMETRY.podFaces.size()) {
-                    renderInterpolatedFaces(OPEN_GEOMETRY.podFaces, CLOSED_GEOMETRY.podFaces,
+                    renderInterpolatedFaces(CLOSED_GEOMETRY.podFaces, OPEN_GEOMETRY.podFaces,
                             openProgress, pose, vertices, state.lightCoords);
                 } else {
                     Geometry endpoint = openProgress >= 0.5F ? OPEN_GEOMETRY : CLOSED_GEOMETRY;
@@ -134,14 +134,15 @@ public final class StasisPodRenderer implements BlockEntityRenderer<StasisPodBlo
         }
     }
 
-    private static void renderAnimatedGlass(List<Face> faces, float progress,
+    private static void renderAnimatedGlass(List<Face> faces, float openProgress,
                                             PoseStack.Pose pose, VertexConsumer vertices, int light) {
-        int alpha = Math.max(0, Math.min(255, Math.round(progress * 255.0F)));
+        // The Blockbench glass is fully visible when closed and raised/invisible when open.
+        float closedProgress = 1.0F - openProgress;
+        int alpha = Math.max(0, Math.min(255, Math.round(closedProgress * 255.0F)));
         for (Face face : faces) {
             for (int vertex = 0; vertex < 4; vertex++) {
                 float[] point = face.vertices[vertex], uv = face.uv[vertex];
-                // The Blockbench Glass group starts 5 px raised and at zero height.
-                float y = point[1] * progress + 5.0F * (1.0F - progress);
+                float y = point[1] * closedProgress + 5.0F * openProgress;
                 vertices.addVertex(pose.pose(), point[0] / 16.0F, y / 16.0F, point[2] / 16.0F)
                         .setColor(255, 255, 255, alpha).setUv(uv[0], uv[1])
                         .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
