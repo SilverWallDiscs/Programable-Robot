@@ -107,7 +107,7 @@ public final class StasisPodRenderer implements BlockEntityRenderer<StasisPodBlo
             });
         }
 
-        if (openProgress > 0.001F && !CLOSED_GEOMETRY.glassFaces.isEmpty()) {
+        if (openProgress < 0.999F && !CLOSED_GEOMETRY.glassFaces.isEmpty()) {
             RenderType translucent = RenderTypes.entityTranslucent(GLASS_TEXTURE);
             collector.submitCustomGeometry(poseStack, translucent,
                     (pose, vertices) -> renderAnimatedGlass(CLOSED_GEOMETRY.glassFaces,
