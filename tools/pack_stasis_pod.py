@@ -59,12 +59,12 @@ def rotate_model_point(point, rotation):
         cosine, sine = math.cos(radians), math.sin(radians)
         y, z = y * cosine - z * sine, y * sine + z * cosine
     if abs(ry) > 1e-6:
-        radians = __import__("math").radians(ry)
-        cosine, sine = __import__("math").cos(radians), __import__("math").sin(radians)
+        radians = math.radians(ry)
+        cosine, sine = math.cos(radians), math.sin(radians)
         x, z = x * cosine + z * sine, -x * sine + z * cosine
     if abs(rz) > 1e-6:
-        radians = __import__("math").radians(rz)
-        cosine, sine = __import__("math").cos(radians), __import__("math").sin(radians)
+        radians = math.radians(rz)
+        cosine, sine = math.cos(radians), math.sin(radians)
         x, y = x * cosine - y * sine, x * sine + y * cosine
 
     return [
