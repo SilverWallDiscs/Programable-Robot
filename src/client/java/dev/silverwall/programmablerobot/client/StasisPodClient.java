@@ -1,6 +1,5 @@
 package dev.silverwall.programmablerobot.client;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import dev.silverwall.programmablerobot.client.screen.StasisPodScreen;
 import dev.silverwall.programmablerobot.client.screen.StasisTransitionScreen;
 import dev.silverwall.programmablerobot.menu.RobotMenu;
@@ -9,17 +8,14 @@ import dev.silverwall.programmablerobot.network.StasisControlPayload;
 import dev.silverwall.programmablerobot.network.StasisPodLinkPayload;
 import dev.silverwall.programmablerobot.network.StasisPodOpenPayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.CameraType;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Options;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Pose;
 
-/** Client camera, keyboard routing and link transition handling. */
+/** Client camera, keyboard routing and the FOV/white-flash neural transition. */
 public final class StasisPodClient {
     private static final int FORWARD = 1;
     private static final int BACK = 2;
@@ -28,13 +24,16 @@ public final class StasisPodClient {
     private static final int JUMP = 16;
     private static final int ATTACK = 32;
     private static final int USE = 64;
+    private static final int TRANSITION_TICKS = 24;
 
     private static boolean podSession;
     private static boolean remoteControl;
     private static boolean transitionActive;
+    private static boolean transitionToRobot;
+    private static boolean transitionCameraSwitched;
+    private static boolean endSessionAfterTransition;
+    private static int transitionAge;
     private static int remoteRobotId = -1;
-    private static InputConstants.Key previousInventoryKey;
-    private static boolean inventoryKeySaved;
     private static boolean pendingInventoryOpen;
     private static boolean cameraAlignedForRobot;
     private static StasisPodScreen pendingPodScreen;
@@ -42,21 +41,10 @@ public final class StasisPodClient {
     private static boolean previousNoPhysics;
     private static boolean previousNoGravity;
     private static boolean localBodyStateSaved;
-    private static KeyMapping remoteInventoryKey;
-    private static InputConstants.Key remoteInventoryBinding;
 
     private StasisPodClient() {}
 
     public static void initialize() {
-        remoteInventoryKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.programmable_robot.remote_inventory",
-                InputConstants.Type.KEYBOARD,
-                InputConstants.KEY_E,
-                KeyMapping.Category.MISC
-        ));
-        remoteInventoryBinding = KeyMappingHelper.getBoundKeyOf(remoteInventoryKey);
-        remoteInventoryKey.setKey(InputConstants.UNKNOWN);
-
         ClientPlayNetworking.registerGlobalReceiver(StasisPodOpenPayload.TYPE, (payload, context) ->
                 context.client().execute(() -> {
                     beginLocalPodSession(context.client());
@@ -72,34 +60,39 @@ public final class StasisPodClient {
                     Minecraft client = context.client();
                     if (payload.linked()) {
                         beginLocalPodSession(client);
-                        if (remoteInventoryBinding != null) remoteInventoryKey.setKey(remoteInventoryBinding);
                         remoteControl = true;
                         cameraAlignedForRobot = false;
-                        transitionActive = true;
                         remoteRobotId = payload.robotEntityId();
                         pendingInventoryOpen = false;
-                        saveAndDisablePlayerInventory(client.options);
+                        startTransition(true, false);
                         client.options.setCameraType(CameraType.FIRST_PERSON);
-                        client.setScreenAndShow(new StasisTransitionScreen(true, false));
+                        // Keep the pod/player camera until the FOV reaches its white peak.
+                        if (client.player != null) client.setCameraEntity(client.player);
                     } else {
+                        int previousRobotId = remoteRobotId;
                         remoteControl = false;
                         remoteRobotId = -1;
                         pendingInventoryOpen = false;
-                        restorePlayerInventory(client.options);
-                        remoteInventoryKey.setKey(InputConstants.UNKNOWN);
                         cameraAlignedForRobot = false;
-                        if (client.player != null) client.setCameraEntity(client.player);
-                        transitionActive = true;
-                        if (!payload.showPodMenu()) {
-                            endLocalPodSession(client);
-                        } else {
-                            client.options.setCameraType(CameraType.FIRST_PERSON);
+                        startTransition(false, !payload.showPodMenu());
+                        // Hold the robot view until the white flash hides the camera swap.
+                        if (client.level != null && previousRobotId >= 0) {
+                            var source = client.level.getEntity(previousRobotId);
+                            if (source != null) client.setCameraEntity(source);
                         }
-                        client.setScreenAndShow(new StasisTransitionScreen(false, payload.showPodMenu()));
                     }
+                    client.setScreenAndShow(new StasisTransitionScreen(payload.linked(), payload.showPodMenu()));
                 }));
 
         ClientTickEvents.END_CLIENT_TICK.register(StasisPodClient::tick);
+    }
+
+    private static void startTransition(boolean toRobot, boolean endSessionAfter) {
+        transitionActive = true;
+        transitionToRobot = toRobot;
+        transitionCameraSwitched = false;
+        endSessionAfterTransition = endSessionAfter;
+        transitionAge = 0;
     }
 
     private static void beginLocalPodSession(Minecraft client) {
@@ -130,8 +123,6 @@ public final class StasisPodClient {
             client.options.setCameraType(previousCameraType);
             previousCameraType = null;
         }
-        restorePlayerInventory(client.options);
-        if (remoteInventoryKey != null) remoteInventoryKey.setKey(InputConstants.UNKNOWN);
     }
 
     private static void tick(Minecraft client) {
@@ -143,23 +134,10 @@ public final class StasisPodClient {
         client.player.setPose(Pose.STANDING);
         client.player.setDeltaMovement(0.0D, 0.0D, 0.0D);
 
-        if (remoteControl) syncCameraToRobot();
-
-        // E toggles the remote inventory in both directions; it remains independent
-        // of the vanilla inventory binding, which is restored as soon as the pilot returns.
-        if (remoteControl && !transitionActive && remoteInventoryKey != null
-                && remoteInventoryKey.consumeClick()) {
-            if (isRemoteMenuOpen(client)) {
-                pendingInventoryOpen = false;
-                if (client.gui.screen() != null) client.gui.screen().onClose();
-                else client.player.closeContainer();
-                return;
-            }
-            pendingInventoryOpen = true;
-        }
+        if (remoteControl && (!transitionActive || transitionCameraSwitched)) syncCameraToRobot();
 
         // The selector is still open while the player is physically in the pod.
-        // E should be able to show the ordinary player inventory in that state.
+        // Outside remote control, E remains the normal Minecraft inventory key.
         if (!remoteControl && podSession && client.gui.screen() instanceof StasisPodScreen
                 && client.options.keyInventory.consumeClick()) {
             client.setScreenAndShow(new InventoryScreen(client.player));
@@ -187,30 +165,73 @@ public final class StasisPodClient {
                 client.player.getYRot(), client.player.getXRot(), openInventory));
     }
 
+    /**
+     * Called at the head of Minecraft.handleKeybinds. It consumes the ordinary
+     * inventory mapping only while piloting, so the robot gets E priority without
+     * changing or unbinding the player's Minecraft key.
+     */
+    public static void consumeRemoteInventoryPriority(Minecraft client) {
+        if (!remoteControl || client.options == null) return;
+        boolean pressed = false;
+        while (client.options.keyInventory.consumeClick()) pressed = true;
+        if (!pressed || transitionActive || client.player == null) return;
+
+        if (isRemoteMenuOpen(client)) {
+            pendingInventoryOpen = false;
+            if (client.gui.screen() != null) client.gui.screen().onClose();
+            else client.player.closeContainer();
+        } else {
+            pendingInventoryOpen = true;
+        }
+    }
+
     private static boolean isRemoteMenuOpen(Minecraft client) {
         if (client.player == null) return false;
         return (client.player.containerMenu instanceof RobotMenu robotMenu && robotMenu.isRemoteMode())
                 || client.player.containerMenu instanceof StasisContainerMenu;
     }
 
-    private static void saveAndDisablePlayerInventory(Options options) {
-        if (inventoryKeySaved) return;
-        previousInventoryKey = KeyMappingHelper.getBoundKeyOf(options.keyInventory);
-        options.keyInventory.setKey(InputConstants.UNKNOWN);
-        inventoryKeySaved = true;
+    /** Advances the camera handoff at the exact white peak of the transition. */
+    public static void advanceTransition(float progress) {
+        if (!transitionActive) return;
+        float clamped = Math.max(0.0F, Math.min(1.0F, progress));
+        transitionAge = Math.min(TRANSITION_TICKS, Math.round(clamped * TRANSITION_TICKS));
+        if (transitionCameraSwitched || clamped < 0.5F) return;
+
+        Minecraft client = Minecraft.getInstance();
+        transitionCameraSwitched = true;
+        if (transitionToRobot) {
+            syncCameraToRobot();
+        } else {
+            if (client.player != null) client.setCameraEntity(client.player);
+            if (previousCameraType != null) client.options.setCameraType(previousCameraType);
+        }
     }
 
-    private static void restorePlayerInventory(Options options) {
-        if (!inventoryKeySaved) return;
-        options.keyInventory.setKey(previousInventoryKey);
-        inventoryKeySaved = false;
-        previousInventoryKey = null;
+    public static float getTransitionProgress(float partialTick) {
+        if (!transitionActive) return 0.0F;
+        return Math.max(0.0F, Math.min(1.0F,
+                (transitionAge + partialTick) / (float) TRANSITION_TICKS));
     }
 
-    /** Mirrors the pilot's mouse look to the remote robot before the camera transform is built. */
+    /** Add up to 110 degrees to the lens FOV, peaking while the white flash hides the swap. */
+    public static float getTransitionFovBoost(float partialTick) {
+        float progress = getTransitionProgress(partialTick);
+        float envelope = progress <= 0.5F
+                ? smoothstep(progress * 2.0F)
+                : smoothstep((1.0F - progress) * 2.0F);
+        return 110.0F * envelope;
+    }
+
+    private static float smoothstep(float value) {
+        float t = Math.max(0.0F, Math.min(1.0F, value));
+        return t * t * (3.0F - 2.0F * t);
+    }
+
     public static void syncCameraToRobot() {
         Minecraft client = Minecraft.getInstance();
         if (!remoteControl || client.player == null || client.level == null) return;
+        if (transitionActive && !transitionCameraSwitched) return;
         if (!(client.level.getEntity(remoteRobotId) instanceof dev.silverwall.programmablerobot.entity.RobotEntity robot)) return;
 
         if (!cameraAlignedForRobot) {
@@ -232,17 +253,24 @@ public final class StasisPodClient {
 
     public static boolean isPodSession() { return podSession; }
     public static boolean isRemoteControl() { return remoteControl; }
+    public static boolean isTransitionActive() { return transitionActive; }
     public static int getRemoteRobotId() { return remoteRobotId; }
 
     public static void finishTransition(boolean showPodMenu) {
         Minecraft client = Minecraft.getInstance();
+        advanceTransition(1.0F);
         transitionActive = false;
-        if (showPodMenu && pendingPodScreen != null) {
+        if (endSessionAfterTransition) {
+            endSessionAfterTransition = false;
+            endLocalPodSession(client);
+        } else if (showPodMenu && pendingPodScreen != null) {
             client.setScreenAndShow(pendingPodScreen);
             pendingPodScreen = null;
         } else {
             client.gui.setScreen(null);
             pendingPodScreen = null;
         }
+        transitionAge = 0;
+        transitionCameraSwitched = false;
     }
 }
