@@ -1,6 +1,7 @@
 package dev.silverwall.programmablerobot.interaction;
 
 import dev.silverwall.programmablerobot.block.ComputerBlock;
+import dev.silverwall.programmablerobot.block.entity.StasisPodBlockEntity;
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
@@ -32,6 +33,13 @@ public final class RobotInteractions {
                 return InteractionResult.PASS;
             }
             BlockPos pos = hit.getBlockPos();
+            if (level.getBlockState(pos).is(ModBlocks.STASIS_POD)) {
+                if (level.getBlockEntity(pos) instanceof StasisPodBlockEntity pod) {
+                    pod.interact(serverPlayer);
+                    return InteractionResult.SUCCESS;
+                }
+                return InteractionResult.FAIL;
+            }
             var computerState = level.getBlockState(pos);
             if (!computerState.is(ModBlocks.COMPUTER)) return InteractionResult.PASS;
             if (computerState.getValue(ComputerBlock.HALF)
