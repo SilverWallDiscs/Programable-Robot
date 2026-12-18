@@ -7,17 +7,22 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import com.mojang.math.Quadrant;
 import dev.silverwall.programmablerobot.block.StasisPodBlock;
 import dev.silverwall.programmablerobot.block.StasisPodBlockEntity;
+import net.minecraft.client.renderer.FaceInfo;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.resources.model.cuboid.CuboidFace;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
+import net.minecraft.core.Direction;
+import org.joml.Vector3f;
 import net.minecraft.world.phys.Vec3;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -262,22 +267,48 @@ public final class StasisPodRenderer implements BlockEntityRenderer<StasisPodBlo
         return new float[] {x, y, z};
     }
 
+    /**
+     * Use the same face vertex ordering and UV quadrant mapping as Minecraft's
+     * 26.4 model baker. Hand-written corner order is easy to get wrong for UP/DOWN
+     * faces and causes otherwise-correct Blockbench textures to appear rotated.
+     */
     private static Face createFace(String direction,float x0,float y0,float z0,float x1,float y1,float z1,
                                    float u0,float v0,float u1,float v1,int rotation) {
-        float[][] points; float[] normal;
-        switch(direction) {
-            case "down" -> { points=new float[][]{{x0,y0,z0},{x1,y0,z0},{x1,y0,z1},{x0,y0,z1}}; normal=new float[]{0,-1,0}; }
-            case "up" -> { points=new float[][]{{x0,y1,z1},{x1,y1,z1},{x1,y1,z0},{x0,y1,z0}}; normal=new float[]{0,1,0}; }
-            case "north" -> { points=new float[][]{{x1,y1,z0},{x1,y0,z0},{x0,y0,z0},{x0,y1,z0}}; normal=new float[]{0,0,-1}; }
-            case "south" -> { points=new float[][]{{x0,y1,z1},{x0,y0,z1},{x1,y0,z1},{x1,y1,z1}}; normal=new float[]{0,0,1}; }
-            case "west" -> { points=new float[][]{{x0,y1,z0},{x0,y0,z0},{x0,y0,z1},{x0,y1,z1}}; normal=new float[]{-1,0,0}; }
-            case "east" -> { points=new float[][]{{x1,y1,z1},{x1,y0,z1},{x1,y0,z0},{x1,y1,z0}}; normal=new float[]{1,0,0}; }
-            default -> throw new IllegalArgumentException("Unknown face "+direction);
+        Direction facing = switch (direction) {
+            case "down" -> Direction.DOWN;
+            case "up" -> Direction.UP;
+            case "north" -> Direction.NORTH;
+            case "south" -> Direction.SOUTH;
+            case "west" -> Direction.WEST;
+            case "east" -> Direction.EAST;
+            default -> throw new IllegalArgumentException("Unknown face " + direction);
+        };
+
+        int normalizedRotation = Math.floorMod(rotation, 360);
+        if (normalizedRotation % 90 != 0) {
+            throw new IllegalArgumentException("Unsupported Blockbench face rotation " + rotation);
         }
-        float[][] corners={{u0,v0},{u1,v0},{u1,v1},{u0,v1}}, rotated=new float[4][2];
-        int turns=Math.floorMod(rotation/90,4);
-        for(int i=0;i<4;i++) rotated[i]=corners[(i+turns)&3];
-        return new Face(points,rotated,normal);
+        Quadrant uvRotation = Quadrant.valueOf("R" + normalizedRotation);
+        CuboidFace.UVs uvRect = new CuboidFace.UVs(u0, v0, u1, v1);
+        Vector3f minimum = new Vector3f(x0, y0, z0);
+        Vector3f maximum = new Vector3f(x1, y1, z1);
+        FaceInfo faceInfo = FaceInfo.fromFacing(facing);
+
+        float[][] points = new float[4][3];
+        float[][] uv = new float[4][2];
+        for (int vertex = 0; vertex < 4; vertex++) {
+            Vector3f point = faceInfo.getVertexInfo(vertex).select(minimum, maximum);
+            points[vertex] = new float[] {point.x(), point.y(), point.z()};
+            uv[vertex] = new float[] {
+                    CuboidFace.getU(uvRect, uvRotation, vertex),
+                    CuboidFace.getV(uvRect, uvRotation, vertex)
+            };
+        }
+
+        float[] normal = new float[] {
+                facing.getStepX(), facing.getStepY(), facing.getStepZ()
+        };
+        return new Face(points, uv, normal);
     }
 
     private record Face(float[][] vertices,float[][] uv,float[] normal) { }
