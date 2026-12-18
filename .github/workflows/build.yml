@@ -274,6 +274,9 @@ jobs:
           assert "client.gui.screen().onClose()" in client and "isRemoteMenuOpen(client)" in client, "Remote E must close the robot inventory when pressed again"
           assert "hud/heart/container" in hud and "hud/heart/full" in hud and "hud/heart/half" in hud, "Robot health hearts missing"
           assert "getRobotHand()" in hud and "graphics.item(hand" in hud, "Robot one-item hotbar missing"
+          assert "replaceElement" in hud and "VanillaHudElements.HEALTH_BAR" in hud and "VanillaHudElements.FOOD_BAR" in hud and "VanillaHudElements.HOTBAR" in hud, (
+              "The custom robot HUD must replace the vanilla bottom bars without drawing an opaque full-width panel"
+          )
           assert "WASD" not in hud and "ESPACIO" not in hud and "inventario" not in hud, "Robot HUD must not show control hints"
           robot_screen = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/RobotScreen.java").read_text(encoding="utf-8")
           assert "if (!menu.isRemoteMode())" in robot_screen and "EXIT_CONTROL_BUTTON" in robot_screen, "Remote inventory must hide Run and keep the exit control"
