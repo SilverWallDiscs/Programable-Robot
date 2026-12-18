@@ -127,7 +127,11 @@ public final class StasisPodBlockEntity extends BlockEntity {
         if (occupant == null) {
             occupant = player.getUUID();
             Vec3 anchor = bodyAnchor();
-            player.teleportTo(anchor.x, anchor.y, anchor.z);
+                player.teleportTo(anchor.x, anchor.y, anchor.z);
+            float bodyYaw = getBlockState().getValue(dev.silverwall.programmablerobot.block.StasisPodBlock.FACING).toYRot() + 90.0F;
+            player.setYRot(bodyYaw);
+            player.setYHeadRot(bodyYaw);
+            player.setYBodyRot(bodyYaw);
         }
         player.setNoGravity(true);
         player.setDeltaMovement(Vec3.ZERO);
@@ -156,7 +160,7 @@ public final class StasisPodBlockEntity extends BlockEntity {
             return;
         }
         pendingRobot = robotId;
-        linkDelay = 12;
+        linkDelay = 28;
         setOpen(false);
         sendUi(player, "linking", "", robotId);
         setChanged();
@@ -180,7 +184,7 @@ public final class StasisPodBlockEntity extends BlockEntity {
         player.setNoGravity(true);
         player.setDeltaMovement(Vec3.ZERO);
         setOpen(true);
-        returnDelay = 12;
+        returnDelay = 30;
         sendUi(player, "returning", "", ZERO_UUID);
         setChanged();
     }
@@ -201,7 +205,7 @@ public final class StasisPodBlockEntity extends BlockEntity {
         player.setCamera(player);
         player.setNoGravity(false);
         player.setDeltaMovement(Vec3.ZERO);
-        Vec3 exit = exitPosition();
+        Vec3 exit = safeExitPosition(player);
         player.teleportTo(exit.x, exit.y, exit.z);
         occupant = null;
         returnDelay = 0;
@@ -414,6 +418,34 @@ public final class StasisPodBlockEntity extends BlockEntity {
         return new Vec3(worldPosition.getX() + 0.5D + x,
                 worldPosition.getY() + 11.0D / 16.0D,
                 worldPosition.getZ() + 0.5D + z);
+    }
+
+    private Vec3 safeExitPosition(ServerPlayer player) {
+        Direction facing = getBlockState().getValue(dev.silverwall.programmablerobot.block.StasisPodBlock.FACING);
+        Direction side = facing.getClockWise();
+        Vec3[] candidates = {
+                new Vec3(worldPosition.getX() + 0.5D + facing.getStepX() * 2.15D,
+                        worldPosition.getY() + 0.05D,
+                        worldPosition.getZ() + 0.5D + facing.getStepZ() * 2.15D),
+                new Vec3(worldPosition.getX() + 0.5D + side.getStepX() * 2.0D,
+                        worldPosition.getY() + 0.05D,
+                        worldPosition.getZ() + 0.5D + side.getStepZ() * 2.0D),
+                new Vec3(worldPosition.getX() + 0.5D - side.getStepX() * 2.0D,
+                        worldPosition.getY() + 0.05D,
+                        worldPosition.getZ() + 0.5D - side.getStepZ() * 2.0D),
+                new Vec3(worldPosition.getX() + 0.5D,
+                        worldPosition.getY() + 5.1D,
+                        worldPosition.getZ() + 0.5D)
+        };
+        for (Vec3 candidate : candidates) {
+            if (level.noCollision(player, player.getBoundingBox().move(
+                    candidate.x - player.getX(),
+                    candidate.y - player.getY(),
+                    candidate.z - player.getZ()))) {
+                return candidate;
+            }
+        }
+        return candidates[candidates.length - 1];
     }
 
     private Vec3 exitPosition() {
