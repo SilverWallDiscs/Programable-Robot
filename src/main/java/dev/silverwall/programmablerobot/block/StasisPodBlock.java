@@ -58,9 +58,12 @@ public final class StasisPodBlock extends BaseEntityBlock {
     private static final List<double[]> CLOSED_COLLISION_BOXES =
             loadCollisionBoxes("/assets/programmable_robot/blockbench_runtime/stasis_pod_collision_closed.json");
 
-    private static final Map<Direction, VoxelShape> OPEN_COLLISIONS =
+    // Keep each Blockbench cube as an independent shape. Combining 120+ boxes
+    // with Shapes.or builds a huge voxel grid (over 100 boundaries per axis)
+    // during class initialization and can stall or exhaust memory at startup.
+    private static final Map<Direction, List<VoxelShape>> OPEN_COLLISIONS =
             buildCollisionShapes(OPEN_COLLISION_BOXES);
-    private static final Map<Direction, VoxelShape> CLOSED_COLLISIONS =
+    private static final Map<Direction, List<VoxelShape>> CLOSED_COLLISIONS =
             buildCollisionShapes(CLOSED_COLLISION_BOXES);
     private static final AABB MODEL_BOUNDS = calculateModelBounds();
     private static final VoxelShape MODEL_SELECTION = Shapes.create(MODEL_BOUNDS);
@@ -77,15 +80,17 @@ public final class StasisPodBlock extends BaseEntityBlock {
         double maxX = Double.NEGATIVE_INFINITY;
         double maxY = Double.NEGATIVE_INFINITY;
         double maxZ = Double.NEGATIVE_INFINITY;
-        for (Map<Direction, VoxelShape> stateShapes : List.of(OPEN_COLLISIONS, CLOSED_COLLISIONS)) {
-            for (VoxelShape shape : stateShapes.values()) {
-                AABB bounds = shape.bounds();
-                minX = Math.min(minX, bounds.minX);
-                minY = Math.min(minY, bounds.minY);
-                minZ = Math.min(minZ, bounds.minZ);
-                maxX = Math.max(maxX, bounds.maxX);
-                maxY = Math.max(maxY, bounds.maxY);
-                maxZ = Math.max(maxZ, bounds.maxZ);
+        for (Map<Direction, List<VoxelShape>> stateShapes : List.of(OPEN_COLLISIONS, CLOSED_COLLISIONS)) {
+            for (List<VoxelShape> facingShapes : stateShapes.values()) {
+                for (VoxelShape shape : facingShapes) {
+                    AABB bounds = shape.bounds();
+                    minX = Math.min(minX, bounds.minX);
+                    minY = Math.min(minY, bounds.minY);
+                    minZ = Math.min(minZ, bounds.minZ);
+                    maxX = Math.max(maxX, bounds.maxX);
+                    maxY = Math.max(maxY, bounds.maxY);
+                    maxZ = Math.max(maxZ, bounds.maxZ);
+                }
             }
         }
         if (!Double.isFinite(minX) || !Double.isFinite(maxX)) {
@@ -94,10 +99,15 @@ public final class StasisPodBlock extends BaseEntityBlock {
         return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
-    public static VoxelShape getWorldCollisionShape(BlockPos anchor, BlockState state) {
-        Map<Direction, VoxelShape> shapes = state.getValue(OPEN) ? OPEN_COLLISIONS : CLOSED_COLLISIONS;
-        VoxelShape local = shapes.getOrDefault(state.getValue(FACING), OPEN_COLLISIONS.get(Direction.NORTH));
-        return local.move(anchor.getX(), anchor.getY(), anchor.getZ());
+    public static List<VoxelShape> getWorldCollisionShapes(BlockPos anchor, BlockState state) {
+        Map<Direction, List<VoxelShape>> states = state.getValue(OPEN) ? OPEN_COLLISIONS : CLOSED_COLLISIONS;
+        List<VoxelShape> localShapes = states.getOrDefault(
+                state.getValue(FACING), OPEN_COLLISIONS.get(Direction.NORTH));
+        List<VoxelShape> worldShapes = new ArrayList<>(localShapes.size());
+        for (VoxelShape shape : localShapes) {
+            worldShapes.add(shape.move(anchor.getX(), anchor.getY(), anchor.getZ()));
+        }
+        return worldShapes;
     }
 
     private static List<double[]> loadCollisionBoxes(String resource) {
@@ -187,12 +197,14 @@ public final class StasisPodBlock extends BaseEntityBlock {
         return Shapes.empty();
     }
 
-    private static Map<Direction, VoxelShape> buildCollisionShapes(List<double[]> boxes) {
-        EnumMap<Direction, VoxelShape> result = new EnumMap<>(Direction.class);
+    private static Map<Direction, List<VoxelShape>> buildCollisionShapes(List<double[]> boxes) {
+        EnumMap<Direction, List<VoxelShape>> result = new EnumMap<>(Direction.class);
         for (Direction facing : Direction.Plane.HORIZONTAL) {
-            VoxelShape shape = Shapes.empty();
-            for (double[] box : boxes) shape = Shapes.or(shape, rotatedBox(box, facing));
-            result.put(facing, shape);
+            List<VoxelShape> shapes = new ArrayList<>(boxes.size());
+            for (double[] box : boxes) {
+                shapes.add(rotatedBox(box, facing));
+            }
+            result.put(facing, List.copyOf(shapes));
         }
         return Map.copyOf(result);
     }
