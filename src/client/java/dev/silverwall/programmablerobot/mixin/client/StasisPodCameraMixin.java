@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class StasisPodCameraMixin {
     @Inject(method = "update", at = @At("HEAD"))
     private void programmableRobot$syncRemoteView(DeltaTracker tracker, CallbackInfo ci) {
-        StasisPodClient.syncCameraToRobot();
+        StasisPodClient.ensureRobotCamera();
     }
 }
