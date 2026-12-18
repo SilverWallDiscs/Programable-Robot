@@ -3,6 +3,9 @@
   "minVersion": "0.8",
   "package": "dev.silverwall.programmablerobot.mixin",
   "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "StasisPodExtendedRaycastMixin"
+  ],
   "client": [
     "client.StasisPodCameraMixin",
     "client.StasisPodKeyboardInputMixin",
