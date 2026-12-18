@@ -302,14 +302,17 @@ jobs:
           assert "lockLocalPodBody" not in client and "podBodyYaw" not in client and "podBodyPitch" not in client, (
               "The client must not fight vanilla mouse rotation by restoring the pod occupant's body every tick"
           )
-          assert "cameraRobot.getYRot(), cameraRobot.getXRot()" in client, (
-              "Remote-control packets must send the robot camera orientation, not the pod occupant's frozen rotation"
+          assert "remoteCameraYaw, remoteCameraPitch, openInventory" in client, (
+              "Remote-control packets must send the independent camera yaw/pitch rather than entity-interpolated angles"
           )
           assert "ensureRobotCamera" in client and "client.setCameraEntity(robot)" in client, (
-              "Camera must follow the robot without writing its rotation from the player"
+              "Camera must follow the robot while using its independent yaw/pitch state"
           )
-          assert "robot.setYRot(" not in client and "client.player.setYRot(robot.getYRot())" not in client, (
-              "The robot camera must never overwrite or inherit the pilot body's rotation"
+          assert "robot.setYRot(remoteCameraYaw)" in client and "robot.setXRot(remoteCameraPitch)" in client, (
+              "The robot's local/server pose must follow the independent camera angles"
+          )
+          assert "client.player.setYRot(" not in client and "client.player.setXRot(" not in client, (
+              "Remote camera control must never write the pod occupant's yaw or pitch"
           )
           hud = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodHud.java").read_text(encoding="utf-8")
           assert "HudElementRegistry.addLast" in hud and "getBatteryLevel()" in hud, "Dedicated robot battery HUD missing"
