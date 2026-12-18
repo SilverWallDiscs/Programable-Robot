@@ -51,8 +51,9 @@ public interface StasisPodCollisionMixin {
                     var state = world.getBlockState(cursor);
                     if (!state.is(ModBlocks.STASIS_POD)) continue;
 
-                    VoxelShape shape = StasisPodBlock.getWorldCollisionShape(cursor.immutable(), state);
-                    if (shape.bounds().intersects(box)) additional.add(shape);
+                    for (VoxelShape shape : StasisPodBlock.getWorldCollisionShapes(cursor.immutable(), state)) {
+                        if (shape.bounds().intersects(box)) additional.add(shape);
+                    }
                 }
             }
         }
