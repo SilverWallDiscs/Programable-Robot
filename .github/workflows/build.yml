@@ -35,6 +35,7 @@ jobs:
           set -euo pipefail
           python3 tools/pack_robot_model.py src/main/resources/assets/programmable_robot/blockbench/industrial_service_robot_vivos_fixed.bbmodel
 
+      # Static open/closed states are baked from the Blockbench locator model.
       - name: Pack Stasis Pod Blockbench model
         shell: bash
         run: |
