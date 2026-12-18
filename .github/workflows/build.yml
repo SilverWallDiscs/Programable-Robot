@@ -236,7 +236,7 @@ jobs:
               "Invulnerability ability updates must not be sent every server tick"
           )
           assert "client.setScreenAndShow(" in client and "client.gui.setScreen(null)" in client
-          assert "GLFW" not in client and "client.screen instanceof" not in client
+          assert "GLFW" not in client and "client.screen instanceof StasisPodScreen" in client
           assert "SALIR DE LA CAPSULA" in selector
           container_menu = (root / "menu/StasisContainerMenu.java").read_text(encoding="utf-8")
           menu_registry = (root / "registry/ModMenus.java").read_text(encoding="utf-8")
@@ -249,6 +249,22 @@ jobs:
           assert "addStandardInventorySlots" not in container_menu, "Remote container must not expose player inventory"
           assert "STASIS_CONTAINER_MENU" in client_init and "StasisContainerScreen" in container_screen
           print("STASIS_REMOTE_CONTAINER_OK container_slots=block+robot_storage=27 player_slots=hidden shift_transfer=true")
+          robot_api = Path("src/main/java/dev/silverwall/programmablerobot/python/RobotApi.java").read_text(encoding="utf-8")
+          assert "public boolean remoteAttackEntity()" in robot_api and "public boolean remoteStartMining()" in robot_api and "public void remoteStopMining()" in robot_api, "Remote left click must support entity hits and held block mining"
+          assert "public String remoteUse()" in robot_api and "interactWithTarget(robot.getRobotHand().copy())" in robot_api, "Remote right click must use the equipped block/item"
+          assert "api.remoteAttackEntity()" in sessions and "api.remoteStartMining()" in sessions and "api.remoteStopMining()" in sessions, "Stasis Pod must route held attack and release into robot mining"
+          assert "api.remoteUse()" in sessions and "new RobotApi(robot, session.level).use()" not in sessions, "Remote use must not call a nested server executor"
+          assert "useWithoutItem(" in pod and "useItemOn(" in pod and "UseBlockCallback" not in networking, "Controller Station must enter on ordinary right-click"
+          assert "restorePlayerInventory(client.options)" in client and "remoteInventoryKey.setKey(InputConstants.UNKNOWN)" in client, "Vanilla E binding must be restored when returning from robot control"
+          assert "client.screen.onClose()" in client and "isRemoteMenuOpen(client)" in client, "Remote E must close the robot inventory when pressed again"
+          assert "hud/heart/container" in hud and "hud/heart/full" in hud and "hud/heart/half" in hud, "Robot health hearts missing"
+          assert "getRobotHand()" in hud and "graphics.item(hand" in hud, "Robot one-item hotbar missing"
+          assert "WASD" not in hud and "ESPACIO" not in hud and "inventario" not in hud, "Robot HUD must not show control hints"
+          robot_screen = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/RobotScreen.java").read_text(encoding="utf-8")
+          assert "if (!menu.isRemoteMode())" in robot_screen and "EXIT_CONTROL_BUTTON" in robot_screen, "Remote inventory must hide Run and keep the exit control"
+          assert "LINK START" not in transition and "LINK TERMINATED" not in transition and "graphics.text" not in transition, "Warp transition must be textless"
+          item_model = Path("src/main/resources/assets/programmable_robot/models/item/stasis_pod.json").read_text(encoding="utf-8")
+          assert "programmable_robot:block/stasis_pod_open" in item_model, "Controller Station item must inherit the textured Blockbench model"
           print("STASIS_POD_SESSION_OK range=40 one-controller-per-robot body-protected remote-inventory battery-hud exit-link")
           PY
 
