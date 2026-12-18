@@ -4,6 +4,7 @@ import dev.silverwall.programmablerobot.client.screen.StasisPodScreen;
 import dev.silverwall.programmablerobot.client.screen.StasisTransitionScreen;
 import dev.silverwall.programmablerobot.menu.RobotMenu;
 import dev.silverwall.programmablerobot.menu.StasisContainerMenu;
+import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.network.StasisControlPayload;
 import dev.silverwall.programmablerobot.network.StasisPodLinkPayload;
 import dev.silverwall.programmablerobot.network.StasisPodOpenPayload;
@@ -35,7 +36,10 @@ public final class StasisPodClient {
     private static int transitionAge;
     private static int remoteRobotId = -1;
     private static boolean pendingInventoryOpen;
-    private static boolean cameraAlignedForRobot;
+    // The pod occupant keeps these angles while the independent robot camera turns.
+    private static float podBodyYaw;
+    private static float podBodyPitch;
+    private static boolean podBodyRotationSaved;
     private static StasisPodScreen pendingPodScreen;
     private static CameraType previousCameraType;
     private static boolean previousNoPhysics;
@@ -61,7 +65,6 @@ public final class StasisPodClient {
                     if (payload.linked()) {
                         beginLocalPodSession(client);
                         remoteControl = true;
-                        cameraAlignedForRobot = false;
                         remoteRobotId = payload.robotEntityId();
                         pendingInventoryOpen = false;
                         startTransition(true, false);
@@ -73,7 +76,6 @@ public final class StasisPodClient {
                         remoteControl = false;
                         remoteRobotId = -1;
                         pendingInventoryOpen = false;
-                        cameraAlignedForRobot = false;
 
                         // "SALIR DE LA CAPSULA" is a direct exit, not a neural
                         // hand-off. Restore the player and close the overlay now:
@@ -117,6 +119,9 @@ public final class StasisPodClient {
             if (client.player != null) {
                 previousNoPhysics = client.player.noPhysics;
                 previousNoGravity = client.player.isNoGravity();
+                podBodyYaw = client.player.getYRot();
+                podBodyPitch = client.player.getXRot();
+                podBodyRotationSaved = true;
                 localBodyStateSaved = true;
             }
             if (previousCameraType == null) previousCameraType = client.options.getCameraType();
@@ -127,9 +132,9 @@ public final class StasisPodClient {
         podSession = false;
         remoteControl = false;
         remoteRobotId = -1;
-        cameraAlignedForRobot = false;
         if (client.player != null) client.setCameraEntity(client.player);
         pendingInventoryOpen = false;
+        podBodyRotationSaved = false;
         if (client.player != null && localBodyStateSaved) {
             client.player.noPhysics = previousNoPhysics;
             client.player.setNoGravity(previousNoGravity);
@@ -150,7 +155,10 @@ public final class StasisPodClient {
         client.player.setPose(Pose.STANDING);
         client.player.setDeltaMovement(0.0D, 0.0D, 0.0D);
 
-        if (remoteControl && (!transitionActive || transitionCameraSwitched)) syncCameraToRobot();
+        // Mouse look belongs to the RobotEntity camera. Keep the pilot's rendered
+        // body facing the pod's original direction instead of following that look.
+        if (remoteControl) lockLocalPodBody(client.player);
+        if (remoteControl && (!transitionActive || transitionCameraSwitched)) ensureRobotCamera();
 
         // The selector is still open while the player is physically in the pod.
         // Outside remote control, E remains the normal Minecraft inventory key.
@@ -175,10 +183,17 @@ public final class StasisPodClient {
         if (client.options.keyAttack.isDown()) buttons |= ATTACK;
         if (client.options.keyUse.isDown()) buttons |= USE;
 
+        if (!(client.level.getEntity(remoteRobotId) instanceof RobotEntity cameraRobot)) {
+            pendingInventoryOpen = false;
+            return;
+        }
+
         boolean openInventory = pendingInventoryOpen;
         pendingInventoryOpen = false;
+        // Read the orientation from the actual camera entity. Reading the frozen
+        // pilot body here would continuously snap the robot back toward the pod.
         ClientPlayNetworking.send(new StasisControlPayload(remoteRobotId, buttons,
-                client.player.getYRot(), client.player.getXRot(), openInventory));
+                cameraRobot.getYRot(), cameraRobot.getXRot(), openInventory));
     }
 
     /**
@@ -217,7 +232,7 @@ public final class StasisPodClient {
         Minecraft client = Minecraft.getInstance();
         transitionCameraSwitched = true;
         if (transitionToRobot) {
-            syncCameraToRobot();
+            ensureRobotCamera();
         } else {
             if (client.player != null) client.setCameraEntity(client.player);
             if (previousCameraType != null) client.options.setCameraType(previousCameraType);
@@ -244,26 +259,25 @@ public final class StasisPodClient {
         return t * t * (3.0F - 2.0F * t);
     }
 
-    public static void syncCameraToRobot() {
+    private static void lockLocalPodBody(net.minecraft.client.player.LocalPlayer player) {
+        if (!podBodyRotationSaved) return;
+        player.setYRot(podBodyYaw);
+        player.setXRot(podBodyPitch);
+        player.setYHeadRot(podBodyYaw);
+        player.setYBodyRot(podBodyYaw);
+        player.yRotO = podBodyYaw;
+        player.xRotO = podBodyPitch;
+    }
+
+    /**
+     * Keep the actual RobotEntity as the camera target without copying rotation
+     * to or from the player. Vanilla mouse input now rotates the robot directly.
+     */
+    public static void ensureRobotCamera() {
         Minecraft client = Minecraft.getInstance();
         if (!remoteControl || client.player == null || client.level == null) return;
         if (transitionActive && !transitionCameraSwitched) return;
-        if (!(client.level.getEntity(remoteRobotId) instanceof dev.silverwall.programmablerobot.entity.RobotEntity robot)) return;
-
-        if (!cameraAlignedForRobot) {
-            client.player.setYRot(robot.getYRot());
-            client.player.setXRot(robot.getXRot());
-            client.player.setYHeadRot(robot.getYHeadRot());
-            cameraAlignedForRobot = true;
-        }
-        float yaw = client.player.getYRot();
-        float pitch = client.player.getXRot();
-        robot.setYRot(yaw);
-        robot.setYHeadRot(yaw);
-        robot.setYBodyRot(yaw);
-        robot.setXRot(pitch);
-        robot.yRotO = yaw;
-        robot.xRotO = pitch;
+        if (!(client.level.getEntity(remoteRobotId) instanceof RobotEntity robot)) return;
         if (client.getCameraEntity() != robot) client.setCameraEntity(robot);
     }
 
