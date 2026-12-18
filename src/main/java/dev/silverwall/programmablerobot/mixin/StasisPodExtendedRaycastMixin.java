@@ -35,10 +35,12 @@ public interface StasisPodExtendedRaycastMixin {
                 : from.distanceToSqr(current.getLocation());
 
         int minX = net.minecraft.util.Mth.floor(Math.min(from.x, to.x) - 3.0D);
-        int minY = net.minecraft.util.Mth.floor(Math.min(from.y, to.y) - 1.0D);
+        // A ray can hit the roof while the anchor block is several blocks below it.
+        // Search down by the complete model height, not just one block around the ray.
+        int minY = net.minecraft.util.Mth.floor(Math.min(from.y, to.y) - 4.25D);
         int minZ = net.minecraft.util.Mth.floor(Math.min(from.z, to.z) - 3.0D);
         int maxX = net.minecraft.util.Mth.floor(Math.max(from.x, to.x) + 3.0D);
-        int maxY = net.minecraft.util.Mth.floor(Math.max(from.y, to.y) + 1.0D);
+        int maxY = net.minecraft.util.Mth.floor(Math.max(from.y, to.y));
         int maxZ = net.minecraft.util.Mth.floor(Math.max(from.z, to.z) + 3.0D);
 
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
