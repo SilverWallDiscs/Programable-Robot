@@ -300,7 +300,9 @@ jobs:
           assert "state.getValue(OPEN)" in pod and "state.getValue(FACING)" in pod, (
               "Collision must update with the capsule state and all four model facings"
           )
-          assert "RenderShape.MODEL" in pod and "Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D)" in pod, "Pod needs an empty anchor model for its custom block-entity renderer and full symmetric interaction bounds"
+          assert "RenderShape.MODEL" in pod and "Shapes.create(MODEL_BOUNDS)" in pod, (
+              "Pod needs an empty anchor model and a selection volume derived from all actual Blockbench parts"
+          )
           raycast = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodExtendedRaycastMixin.java").read_text(encoding="utf-8")
           assert "AABB localBounds = StasisPodBlock.getModelBounds(BlockPos.ZERO)" in raycast, (
               "Controller Station raycast must derive candidate anchors from every generated model part"
