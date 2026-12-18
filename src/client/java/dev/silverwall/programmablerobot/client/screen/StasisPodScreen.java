@@ -54,6 +54,10 @@ public final class StasisPodScreen extends Screen {
             }).bounds(panelX + 22, panelY + 70 + row * 23, 300, 21).build());
         }
 
+        addRenderableWidget(Button.builder(Component.literal("ACTUALIZAR"), button ->
+                        ClientPlayNetworking.send(new StasisPodActionPayload(podPos, "refresh", -1)))
+                .bounds(panelX + 70, panelY + 218, 86, 18).build());
+
         if (page > 0) {
             addRenderableWidget(Button.builder(Component.literal("<"), button -> {
                 page--;
@@ -92,7 +96,7 @@ public final class StasisPodScreen extends Screen {
         } else {
             int pages = (robots.size() + PAGE_SIZE - 1) / PAGE_SIZE;
             graphics.text(font, "PAGINA " + (page + 1) + " / " + pages,
-                    panelX + 140, panelY + 222, 0xFF91A7B5, false);
+                    panelX + 168, panelY + 222, 0xFF91A7B5, false);
         }
         graphics.text(font, "ESC no cancela la sesion; usa SALIR DE LA CAPSULA.",
                 panelX + 24, panelY + 250, 0xFF8596A4, false);

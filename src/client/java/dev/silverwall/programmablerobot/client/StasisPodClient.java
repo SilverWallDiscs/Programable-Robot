@@ -35,6 +35,7 @@ public final class StasisPodClient {
     private static InputConstants.Key previousInventoryKey;
     private static boolean inventoryKeySaved;
     private static int tickCounter;
+    private static boolean pendingInventoryOpen;
     private static StasisPodScreen pendingPodScreen;
     private static CameraType previousCameraType;
     private static boolean previousNoPhysics;
@@ -70,12 +71,15 @@ public final class StasisPodClient {
                         remoteControl = true;
                         transitionActive = true;
                         remoteRobotId = payload.robotEntityId();
+                        tickCounter = 0;
+                        pendingInventoryOpen = false;
                         saveAndDisablePlayerInventory(client.options);
                         client.options.setCameraType(CameraType.FIRST_PERSON);
                         client.setScreenAndShow(new StasisTransitionScreen(true, false));
                     } else {
                         remoteControl = false;
                         remoteRobotId = -1;
+                        pendingInventoryOpen = false;
                         transitionActive = true;
                         if (!payload.showPodMenu()) {
                             endLocalPodSession(client);
@@ -105,6 +109,7 @@ public final class StasisPodClient {
         podSession = false;
         remoteControl = false;
         remoteRobotId = -1;
+        pendingInventoryOpen = false;
         if (client.player != null && localBodyStateSaved) {
             client.player.noPhysics = previousNoPhysics;
             client.player.setNoGravity(previousNoGravity);
@@ -126,9 +131,20 @@ public final class StasisPodClient {
         client.player.setPose(Pose.SLEEPING);
         client.player.setDeltaMovement(0.0D, 0.0D, 0.0D);
 
-        boolean inventoryPressed = remoteInventoryKey != null && remoteInventoryKey.consumeClick();
-        if (!remoteControl || transitionActive || isRemoteMenuOpen(client)
-                || client.getCameraEntity() == null) return;
+        boolean canSendControl = remoteControl && !transitionActive
+                && !isRemoteMenuOpen(client) && client.getCameraEntity() != null;
+        if (!canSendControl) {
+            // Do not let a key press made inside a menu/transition fire later.
+            if (remoteInventoryKey != null) remoteInventoryKey.consumeClick();
+            pendingInventoryOpen = false;
+            return;
+        }
+
+        // Capture the key edge on every client tick and hold it until the next
+        // network tick; otherwise presses on skipped ticks are silently lost.
+        if (remoteInventoryKey != null && remoteInventoryKey.consumeClick()) {
+            pendingInventoryOpen = true;
+        }
         if (++tickCounter % 2 != 0) return;
 
         int buttons = 0;
@@ -141,8 +157,10 @@ public final class StasisPodClient {
         if (client.options.keyUse.isDown()) buttons |= USE;
 
         var camera = client.getCameraEntity();
+        boolean openInventory = pendingInventoryOpen;
+        pendingInventoryOpen = false;
         ClientPlayNetworking.send(new StasisControlPayload(remoteRobotId, buttons,
-                camera.getYRot(), camera.getXRot(), inventoryPressed));
+                camera.getYRot(), camera.getXRot(), openInventory));
     }
 
     private static boolean isRemoteMenuOpen(Minecraft client) {

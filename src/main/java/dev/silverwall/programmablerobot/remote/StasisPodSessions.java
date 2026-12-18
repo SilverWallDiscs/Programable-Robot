@@ -61,6 +61,7 @@ public final class StasisPodSessions {
         private final float originalSaturation;
         private int robotEntityId = -1;
         private int previousButtons;
+        private long lastControlGameTime = Long.MIN_VALUE;
 
         private Session(ServerPlayer player, ServerLevel level, BlockPos podPos) {
             this.level = level;
@@ -106,8 +107,10 @@ public final class StasisPodSessions {
         player.stopRiding();
         player.setNoGravity(true);
         player.noPhysics = true;
-        player.getAbilities().invulnerable = true;
-        player.onUpdateAbilities();
+        if (!player.getAbilities().invulnerable) {
+            player.getAbilities().invulnerable = true;
+            player.onUpdateAbilities();
+        }
         player.setPose(Pose.SLEEPING);
         positionBody(player, session);
         showPodMenu(player, session);
@@ -136,6 +139,7 @@ public final class StasisPodSessions {
                 !session.level.getBlockState(pos).is(ModBlocks.STASIS_POD)) return;
 
         switch (action) {
+            case "refresh" -> showPodMenu(player, session);
             case "connect" -> connect(player, session, robotEntityId);
             case "exit_control" -> returnToPod(player, true);
             case "exit_pod" -> {
@@ -155,6 +159,12 @@ public final class StasisPodSessions {
         Session session = SESSIONS.get(player.getUUID());
         if (session == null || session.robotEntityId != payload.robotEntityId() ||
                 session.level != player.level()) return;
+
+        // The client sends at most one control packet every other tick. Ignore
+        // duplicate packets in the same server tick to bound remote input work.
+        long gameTime = session.level.getGameTime();
+        if (session.lastControlGameTime == gameTime) return;
+        session.lastControlGameTime = gameTime;
 
         RobotEntity robot = getControlledRobot(session);
         if (robot == null || !robot.isRemoteControlledBy(player.getUUID())) {
@@ -305,15 +315,18 @@ public final class StasisPodSessions {
 
             player.setNoGravity(true);
             player.noPhysics = true;
-            player.getAbilities().invulnerable = true;
-            player.onUpdateAbilities();
+            if (!player.getAbilities().invulnerable) {
+                player.getAbilities().invulnerable = true;
+                player.onUpdateAbilities();
+            }
             player.setPose(Pose.SLEEPING);
             player.setDeltaMovement(Vec3.ZERO);
             positionBody(player, session);
 
             RobotEntity robot = getControlledRobot(session);
             if (session.robotEntityId >= 0 &&
-                    (robot == null || !robot.isAlive() || robot.getBatteryLevel() <= 1)) {
+                    (robot == null || !robot.isAlive() || robot.getBatteryLevel() <= 1
+                            || robot.position().distanceToSqr(Vec3.atCenterOf(session.podPos)) > RANGE * RANGE)) {
                 returnToPod(player, true);
             } else if (robot != null) {
                 // Map the robot's 0-100 battery to the vanilla 0-20 food HUD.
@@ -400,15 +413,22 @@ public final class StasisPodSessions {
         player.setCamera(player);
         player.noPhysics = session.originalNoPhysics;
         player.setNoGravity(session.originalNoGravity);
-        player.getAbilities().invulnerable = session.originalInvulnerable;
-        player.onUpdateAbilities();
+        if (player.getAbilities().invulnerable != session.originalInvulnerable) {
+            player.getAbilities().invulnerable = session.originalInvulnerable;
+            player.onUpdateAbilities();
+        }
         player.setPose(session.originalPose);
         player.setDeltaMovement(Vec3.ZERO);
-        player.setPos(session.originalPosition.x, session.originalPosition.y, session.originalPosition.z);
-        player.setYRot(session.originalYaw);
-        player.setXRot(session.originalPitch);
-        player.setYHeadRot(session.originalYaw);
-        player.setYBodyRot(session.originalYaw);
+        // A command or other mod may have moved the player to another dimension.
+        // Restore the saved position only in the original level; never teleport a
+        // player to stale coordinates in a different dimension.
+        if (player.level() == session.level) {
+            player.setPos(session.originalPosition.x, session.originalPosition.y, session.originalPosition.z);
+            player.setYRot(session.originalYaw);
+            player.setXRot(session.originalPitch);
+            player.setYHeadRot(session.originalYaw);
+            player.setYBodyRot(session.originalYaw);
+        }
         restoreFood(player, session);
 
         OCCUPANTS.remove(new PodKey(session.level.dimension(), session.podPos), player.getUUID());

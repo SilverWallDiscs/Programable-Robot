@@ -178,6 +178,7 @@ jobs:
           menus = (root / "registry/ModMenus.java").read_text(encoding="utf-8")
           client = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodClient.java").read_text(encoding="utf-8")
           selector = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/StasisPodScreen.java").read_text(encoding="utf-8")
+          transition = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/StasisTransitionScreen.java").read_text(encoding="utf-8")
           assert "return Shapes.empty();" in pod, "Stasis Pod must never suffocate or trap the player"
           assert "RANGE = 40" in sessions, "Robot selection radius must stay at 40 blocks"
           assert 'Steve_Position' in sessions and "11.0D / 16.0D" in sessions, (
@@ -194,6 +195,28 @@ jobs:
           assert "options.keyInventory.setKey(InputConstants.UNKNOWN)" in client
           assert "InputConstants.KEY_E" in client and "KeyMappingHelper.registerKeyMapping" in client
           assert "remoteInventoryKey.consumeClick()" in client and "CameraType.FIRST_PERSON" in client
+          assert "pendingInventoryOpen" in client and "boolean openInventory = pendingInventoryOpen" in client, (
+              "Inventory key presses must survive the client's alternating packet ticks"
+          )
+          assert '"refresh" -> showPodMenu(player, session)' in sessions and '"refresh"' in selector, (
+              "The pod selector must allow rescanning without exiting the pod"
+          )
+          assert "ACTUALIZAR" in selector, "The pod selector needs a visible refresh action"
+          assert "session.lastControlGameTime == gameTime" in sessions, (
+              "Remote controls must be rate-limited to one packet per server tick"
+          )
+          assert "robot.position().distanceToSqr(Vec3.atCenterOf(session.podPos)) > RANGE * RANGE" in sessions, (
+              "The 40-block pod tether must stay enforced after a robot is connected"
+          )
+          assert "if (event.isEscape()) return true;" in transition, (
+              "ESC must not dismiss the camera transition halfway through"
+          )
+          assert "if (player.level() == session.level)" in sessions, (
+              "Restoration must not use old dimension coordinates after external teleports"
+          )
+          assert sessions.count("if (!player.getAbilities().invulnerable)") >= 2, (
+              "Invulnerability ability updates must not be sent every server tick"
+          )
           assert "client.setScreenAndShow(" in client and "client.gui.setScreen(null)" in client
           assert "GLFW" not in client and "client.screen instanceof" not in client
           assert "SALIR DE LA CAPSULA" in selector

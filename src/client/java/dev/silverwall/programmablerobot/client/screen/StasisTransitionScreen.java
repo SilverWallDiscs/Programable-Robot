@@ -36,5 +36,12 @@ public final class StasisTransitionScreen extends Screen {
     }
 
     @Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        // The transition owns the camera swap; ESC must not dismiss it halfway.
+        if (event.isEscape()) return true;
+        return super.keyPressed(event);
+    }
+
+    @Override
     public boolean isPauseScreen() { return false; }
 }
