@@ -255,6 +255,12 @@ jobs:
           assert "CuboidFace.getU(uvRect, uvRotation, vertex)" in renderer and "CuboidFace.getV(uvRect, uvRotation, vertex)" in renderer, (
               "World renderer must use vanilla's normalized UV quadrant mapping"
           )
+          assert "float u0=uv.get(0).getAsFloat(), v0=uv.get(1).getAsFloat();" in renderer, (
+              "Packed Blockbench UVs are already in vanilla 0..16 space and must not be divided twice"
+          )
+          assert '"uv": [round(float(value) / 16.0, 4) for value in uv]' in packer, (
+              "Blockbench 256x256 texel coordinates must be converted to vanilla model UVs exactly once"
+          )
           mod_blocks = (root / "registry/ModBlocks.java").read_text(encoding="utf-8")
           assert ".noCollision()" not in mod_blocks, "Controller Station must allow its custom collision shape"
           assert "OPEN_COLLISIONS" in pod and "CLOSED_COLLISIONS" in pod and "CLOSED_GLASS_COLLISION_BOXES" in pod, (
