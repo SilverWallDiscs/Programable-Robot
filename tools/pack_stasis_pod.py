@@ -314,7 +314,7 @@ def main():
     texture_dir.mkdir(parents=True, exist_ok=True)
     for index, name in ((0, "stasis_pod.png"), (1, "stasis_pod_glass.png")):
         raw = base64.b64decode(read_chunks(f"stasis_pod_texture_{index}"))
-        if not raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
             raise SystemExit(f"Invalid Stasis Pod texture {index}")
         (texture_dir / name).write_bytes(raw)
         print(f"STASIS_POD_TEXTURE_OK file={name} bytes={len(raw)}")
