@@ -20,7 +20,6 @@ import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.WritableRegistry;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.core.WritableRegistry;
 
