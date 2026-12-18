@@ -20,6 +20,10 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
@@ -97,6 +101,12 @@ public final class RobotEntity extends PathfinderMob {
     private int wanderRemainingTicks = -1;
     private int wanderDecisionTicks;
     private int robotAttackCreditTicks;
+    private UUID remoteController;
+    private float remoteForward, remoteStrafe, remoteYaw, remotePitch;
+    private int remoteInputAge;
+    private boolean remoteJump, remoteAttack, remoteUse;
+    private boolean remoteLastJump, remoteLastAttack;
+    private int remoteActionCooldown;
 
     // The robot uses a small, explicit physics step so Python actions can wait
     // for visible movement while vanilla collision shapes still stop it.
@@ -159,17 +169,19 @@ public final class RobotEntity extends PathfinderMob {
         if (!level().isClientSide()) {
             tickPowerSystem();
             tickPose();
-            tickWander();
             tickVoice();
             if (robotAttackCreditTicks > 0) robotAttackCreditTicks--;
-            // Vanilla AI and gravity are disabled; this controlled step keeps
-            // the entity server-authoritative and applies gravity every tick.
-            setDeltaMovement(Vec3.ZERO);
-            if (action == Action.NONE) {
-                moveWithGravity(0.0D, 0.0D);
-                tickWalkAnimationGrace();
+            if (remoteController != null) {
+                tickRemoteControl();
             } else {
-                tickAction();
+                tickWander();
+                setDeltaMovement(Vec3.ZERO);
+                if (action == Action.NONE) {
+                    moveWithGravity(0.0D, 0.0D);
+                    tickWalkAnimationGrace();
+                } else {
+                    tickAction();
+                }
             }
             pickupNearbyItems();
             if (++computerLinkScanTicks >= 5) {
@@ -538,7 +550,7 @@ public final class RobotEntity extends PathfinderMob {
         } else {
             chargeTicks = 0;
             if (wasCharging) appendLog("[POWER] Charging stopped. Battery " + battery + "%.");
-            if ((running || action != Action.NONE) && battery > 1 && ++batteryDrainTicks >= 1200) {
+            if ((running || action != Action.NONE || remoteController != null) && battery > 1 && ++batteryDrainTicks >= 1200) {
                 batteryDrainTicks = 0;
                 battery--;
                 if (battery % 10 == 0) appendLog("[BATTERY] " + battery + "%");
@@ -955,6 +967,115 @@ public final class RobotEntity extends PathfinderMob {
             serverLevel.addFreshEntity(dropped);
         }
         return hurt;
+    }
+
+    public synchronized boolean tryBeginRemoteControl(UUID playerId) {
+        if (playerId == null || !isAlive() || remoteController != null ||
+                robotMenuOwner != null || robotPickupOwner != null || battery <= 1) return false;
+        remoteController = playerId;
+        remoteInputAge = 0;
+        remoteForward = remoteStrafe = 0.0F;
+        remoteJump = remoteAttack = remoteUse = false;
+        remoteLastJump = remoteLastAttack = false;
+        cancelRobotAction();
+        setWandering(false, 0);
+        return true;
+    }
+
+    public synchronized boolean isRemoteControlledBy(UUID playerId) {
+        return playerId != null && playerId.equals(remoteController) && isAlive();
+    }
+
+    public synchronized void releaseRemoteControl(UUID playerId) {
+        if (playerId == null || !playerId.equals(remoteController)) return;
+        remoteController = null;
+        remoteInputAge = 0;
+        remoteForward = remoteStrafe = 0.0F;
+        remoteJump = remoteAttack = remoteUse = false;
+        remoteLastJump = remoteLastAttack = false;
+        setDeltaMovement(Vec3.ZERO);
+        verticalVelocity = 0.0D;
+        getEntityData().set(DATA_WALKING, false);
+        getEntityData().set(DATA_JUMPING, false);
+    }
+
+    public void acceptRemoteInput(UUID playerId, float forward, float strafe,
+                                  float yaw, float pitch, boolean jump,
+                                  boolean attack, boolean use) {
+        if (!isRemoteControlledBy(playerId)) return;
+        remoteForward = Mth.clamp(forward, -1.0F, 1.0F);
+        remoteStrafe = Mth.clamp(strafe, -1.0F, 1.0F);
+        remoteYaw = Mth.wrapDegrees(yaw);
+        remotePitch = Mth.clamp(pitch, -89.0F, 89.0F);
+        remoteJump = jump;
+        remoteAttack = attack;
+        remoteUse = use;
+        remoteInputAge = 0;
+    }
+
+    private void tickRemoteControl() {
+        if (++remoteInputAge > 8) {
+            remoteForward = remoteStrafe = 0.0F;
+            remoteJump = remoteAttack = remoteUse = false;
+        }
+        setYRot(remoteYaw);
+        setYHeadRot(remoteYaw);
+        setYBodyRot(remoteYaw);
+        setXRot(remotePitch);
+
+        if (remoteJump && !remoteLastJump && onGround()) verticalVelocity = 0.42D;
+        remoteLastJump = remoteJump;
+
+        float forward = remoteForward;
+        float strafe = remoteStrafe;
+        float magnitude = Mth.sqrt(forward * forward + strafe * strafe);
+        if (magnitude > 1.0F) {
+            forward /= magnitude;
+            strafe /= magnitude;
+        }
+        float yawRadians = remoteYaw * ((float) Math.PI / 180.0F);
+        double dx = (-Mth.sin(yawRadians) * forward + Mth.cos(yawRadians) * strafe) * 0.13D;
+        double dz = ( Mth.cos(yawRadians) * forward + Mth.sin(yawRadians) * strafe) * 0.13D;
+        moveWithGravity(dx, dz);
+        boolean walking = Math.abs(dx) + Math.abs(dz) > 0.001D;
+        getEntityData().set(DATA_WALKING, walking);
+        if (walking) advanceWalkAnimation();
+        getEntityData().set(DATA_JUMPING, !onGround() && verticalVelocity > 0.0D);
+
+        if (remoteActionCooldown > 0) remoteActionCooldown--;
+        if (remoteAttack && !remoteLastAttack && remoteActionCooldown == 0) {
+            performRemoteAttack();
+            remoteActionCooldown = 8;
+        }
+        remoteLastAttack = remoteAttack;
+        setDeltaMovement(Vec3.ZERO);
+    }
+
+    private void performRemoteAttack() {
+        if (!(level() instanceof ServerLevel serverLevel)) return;
+        Vec3 start = getEyePosition();
+        Vec3 end = start.add(getLookAngle().scale(4.2D));
+        BlockHitResult blockHit = level().clip(new ClipContext(start, end,
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, this));
+        if (blockHit.getType() != BlockHitResult.Type.MISS) {
+            BlockPos target = blockHit.getBlockPos();
+            if (!level().getBlockState(target).isAir() &&
+                    level().getBlockState(target).getDestroySpeed(level(), target) >= 0.0F) {
+                level().destroyBlock(target, true, this);
+                return;
+            }
+        }
+        AABB area = getBoundingBox().expandTowards(getLookAngle().scale(4.0D)).inflate(0.75D);
+        LivingEntity target = level().getEntitiesOfClass(LivingEntity.class, area,
+                        entity -> entity != this && entity.isAlive())
+                .stream()
+                .filter(entity -> {
+                    Vec3 to = entity.getEyePosition().subtract(start);
+                    return to.lengthSqr() <= 18.0D && getLookAngle().dot(to.normalize()) > 0.88D;
+                })
+                .min(java.util.Comparator.comparingDouble(entity -> entity.distanceToSqr(this)))
+                .orElse(null);
+        if (target != null) target.hurt(serverLevel.damageSources().mobAttack(this), 4.0F);
     }
 
     public boolean isRunning() {
