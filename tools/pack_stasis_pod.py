@@ -213,7 +213,6 @@ def fit_item_model(model: dict) -> dict:
         for label in ("from", "to"):
             if any(value < 0.0 or value > 16.0 for value in element[label]):
                 raise SystemExit(f"Controller Station item {label} remains outside 0..16: {element[label]}")
-    model["item_fit_scale"] = round(scale, 6)
     return model
 
 
