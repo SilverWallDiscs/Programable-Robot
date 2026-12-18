@@ -258,6 +258,7 @@ jobs:
           assert "float u0=uv.get(0).getAsFloat(), v0=uv.get(1).getAsFloat();" in renderer, (
               "Packed Blockbench UVs are already in vanilla 0..16 space and must not be divided twice"
           )
+          packer = Path("tools/pack_stasis_pod.py").read_text(encoding="utf-8")
           assert '"uv": [round(float(value) / 16.0, 4) for value in uv]' in packer, (
               "Blockbench 256x256 texel coordinates must be converted to vanilla model UVs exactly once"
           )
