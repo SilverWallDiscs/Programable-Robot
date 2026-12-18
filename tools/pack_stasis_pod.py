@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import gzip
 import json
+import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "src/main/resources/assets/programmable_robot"
@@ -54,8 +55,8 @@ def rotate_model_point(point, rotation):
     rz = float(rotation.get("z", 0.0))
 
     if abs(rx) > 1e-6:
-        radians = __import__("math").radians(rx)
-        cosine, sine = __import__("math").cos(radians), __import__("math").sin(radians)
+        radians = math.radians(rx)
+        cosine, sine = math.cos(radians), math.sin(radians)
         y, z = y * cosine - z * sine, y * sine + z * cosine
     if abs(ry) > 1e-6:
         radians = __import__("math").radians(ry)
