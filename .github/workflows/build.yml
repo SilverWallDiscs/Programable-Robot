@@ -101,7 +101,7 @@ jobs:
           root = Path("src/main/resources/assets/programmable_robot")
           data_parts = sorted(root.glob("stasis_pod_data_*.b64"),
                               key=lambda p: int(p.stem.rsplit("_", 1)[1]))
-          assert [int(p.stem.rsplit("_", 1)[1]) for p in data_parts] == [0, 1], (
+          assert [int(p.stem.rsplit("_", 1)[1]) for p in data_parts] == [0, 1, 2], (
               "Stasis Pod model chunks must be contiguous and complete"
           )
           source = json.loads(gzip.decompress(base64.b64decode(
