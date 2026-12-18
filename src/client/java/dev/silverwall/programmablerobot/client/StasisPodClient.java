@@ -36,10 +36,6 @@ public final class StasisPodClient {
     private static int transitionAge;
     private static int remoteRobotId = -1;
     private static boolean pendingInventoryOpen;
-    // The pod occupant keeps these angles while the independent robot camera turns.
-    private static float podBodyYaw;
-    private static float podBodyPitch;
-    private static boolean podBodyRotationSaved;
     private static StasisPodScreen pendingPodScreen;
     private static CameraType previousCameraType;
     private static boolean previousNoPhysics;
@@ -119,9 +115,6 @@ public final class StasisPodClient {
             if (client.player != null) {
                 previousNoPhysics = client.player.noPhysics;
                 previousNoGravity = client.player.isNoGravity();
-                podBodyYaw = client.player.getYRot();
-                podBodyPitch = client.player.getXRot();
-                podBodyRotationSaved = true;
                 localBodyStateSaved = true;
             }
             if (previousCameraType == null) previousCameraType = client.options.getCameraType();
@@ -134,7 +127,6 @@ public final class StasisPodClient {
         remoteRobotId = -1;
         if (client.player != null) client.setCameraEntity(client.player);
         pendingInventoryOpen = false;
-        podBodyRotationSaved = false;
         if (client.player != null && localBodyStateSaved) {
             client.player.noPhysics = previousNoPhysics;
             client.player.setNoGravity(previousNoGravity);
@@ -155,9 +147,7 @@ public final class StasisPodClient {
         client.player.setPose(Pose.STANDING);
         client.player.setDeltaMovement(0.0D, 0.0D, 0.0D);
 
-        // Mouse look belongs to the RobotEntity camera. Keep the pilot's rendered
-        // body facing the pod's original direction instead of following that look.
-        if (remoteControl) lockLocalPodBody(client.player);
+        // Mouse deltas are redirected to the robot by StasisPodMouseLookMixin.
         if (remoteControl && (!transitionActive || transitionCameraSwitched)) ensureRobotCamera();
 
         // The selector is still open while the player is physically in the pod.
@@ -257,16 +247,6 @@ public final class StasisPodClient {
     private static float smoothstep(float value) {
         float t = Math.max(0.0F, Math.min(1.0F, value));
         return t * t * (3.0F - 2.0F * t);
-    }
-
-    private static void lockLocalPodBody(net.minecraft.client.player.LocalPlayer player) {
-        if (!podBodyRotationSaved) return;
-        player.setYRot(podBodyYaw);
-        player.setXRot(podBodyPitch);
-        player.setYHeadRot(podBodyYaw);
-        player.setYBodyRot(podBodyYaw);
-        player.yRotO = podBodyYaw;
-        player.xRotO = podBodyPitch;
     }
 
     /**
