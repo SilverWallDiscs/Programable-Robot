@@ -18,6 +18,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.Container;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -66,7 +71,7 @@ public final class StasisPodSessions {
             this.originalPose = player.getPose();
             this.originalNoPhysics = player.noPhysics;
             this.originalNoGravity = player.isNoGravity();
-            this.originalInvulnerable = player.isInvulnerable();
+            this.originalInvulnerable = player.getAbilities().invulnerable;
             this.originalFood = player.getFoodData().getFoodLevel();
             this.originalSaturation = player.getFoodData().getSaturationLevel();
         }
@@ -101,7 +106,8 @@ public final class StasisPodSessions {
         player.stopRiding();
         player.setNoGravity(true);
         player.noPhysics = true;
-        player.setInvulnerable(true);
+        player.getAbilities().invulnerable = true;
+        player.onUpdateAbilities();
         player.setPose(Pose.SLEEPING);
         positionBody(player, session);
         showPodMenu(player, session);
@@ -183,7 +189,9 @@ public final class StasisPodSessions {
         }
         if (usePressed && (session.previousButtons & USE) == 0) {
             try {
-                new RobotApi(robot, session.level).use();
+                if (!openRemoteContainer(player, robot)) {
+                    new RobotApi(robot, session.level).use();
+                }
             } catch (RuntimeException exception) {
                 robot.playTaskError();
             }
@@ -241,6 +249,22 @@ public final class StasisPodSessions {
         }
         player.setCamera(robot);
         ServerPlayNetworking.send(player, new StasisPodLinkPayload(true, robot.getId(), false));
+    }
+
+    /** Opens a looked-at block-entity inventory from the robot when its hand is empty. */
+    private static boolean openRemoteContainer(ServerPlayer player, RobotEntity robot) {
+        if (!robot.getRobotHand().isEmpty()) return false;
+
+        Vec3 start = robot.getEyePosition();
+        Vec3 end = start.add(robot.getLookAngle().scale(6.0D));
+        BlockHitResult hit = robot.level().clip(new ClipContext(
+                start, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, robot
+        ));
+        if (hit.getType() != HitResult.Type.BLOCK) return false;
+
+        BlockEntity blockEntity = robot.level().getBlockEntity(hit.getBlockPos());
+        if (!(blockEntity instanceof Container container)) return false;
+        return ModMenus.openRemoteContainerMenu(player, robot, hit.getBlockPos(), container);
     }
 
     private static void showPodMenu(ServerPlayer player, Session session) {
@@ -341,7 +365,7 @@ public final class StasisPodSessions {
 
     private static Direction movementDirection(float yaw, int buttons) {
         double radians = Math.toRadians(yaw);
-        Direction forward = Direction.getNearest(-Math.sin(radians), 0.0D, Math.cos(radians));
+        Direction forward = Direction.getNearest((int) Math.round(-Math.sin(radians)), 0, (int) Math.round(Math.cos(radians)), Direction.SOUTH);
         if ((buttons & FORWARD) != 0) return forward;
         if ((buttons & BACK) != 0) return forward.getOpposite();
         if ((buttons & LEFT) != 0) return forward.getCounterClockWise();
@@ -375,7 +399,8 @@ public final class StasisPodSessions {
         player.setCamera(player);
         player.noPhysics = session.originalNoPhysics;
         player.setNoGravity(session.originalNoGravity);
-        player.setInvulnerable(session.originalInvulnerable);
+        player.getAbilities().invulnerable = session.originalInvulnerable;
+        player.onUpdateAbilities();
         player.setPose(session.originalPose);
         player.setDeltaMovement(Vec3.ZERO);
         player.setPos(session.originalPosition.x, session.originalPosition.y, session.originalPosition.z);

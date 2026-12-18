@@ -185,7 +185,7 @@ jobs:
           )
           assert "OCCUPANTS.putIfAbsent" in sessions, "Only one player may occupy a pod"
           assert "tryAcquireRemoteControl" in sessions and "releaseRemoteControl" in sessions
-          assert "player.setInvulnerable(true)" in sessions and "player.noPhysics = true" in sessions
+          assert "player.getAbilities().invulnerable = true" in sessions and "player.onUpdateAbilities()" in sessions and "player.noPhysics = true" in sessions
           assert "player.setCamera(robot)" in sessions and "player.setCamera(player)" in sessions
           assert "robot.getBatteryLevel() / 5" in sessions, "Remote food HUD must reflect robot battery"
           assert "StasisPodSessions.handleControl" in networking
@@ -194,6 +194,17 @@ jobs:
           assert "options.keyInventory.setKey(InputConstants.UNKNOWN)" in client
           assert "GLFW_KEY_E" in client and "CameraType.FIRST_PERSON" in client
           assert "SALIR DE LA CAPSULA" in selector
+          container_menu = (root / "menu/StasisContainerMenu.java").read_text(encoding="utf-8")
+          menu_registry = (root / "registry/ModMenus.java").read_text(encoding="utf-8")
+          client_init = Path("src/client/java/dev/silverwall/programmablerobot/client/ProgrammableRobotClient.java").read_text(encoding="utf-8")
+          container_screen = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/StasisContainerScreen.java").read_text(encoding="utf-8")
+          assert "openRemoteContainer(player, robot)" in sessions, "Use input must open targeted remote containers"
+          assert "STASIS_CONTAINER_MENU" in menu_registry and "openRemoteContainerMenu" in menu_registry
+          assert "moveItemStackTo(stack, containerSize, containerSize + ROBOT_SIZE, false)" in container_menu
+          assert "moveItemStackTo(stack, 0, containerSize, true)" in container_menu
+          assert "addStandardInventorySlots" not in container_menu, "Remote container must not expose player inventory"
+          assert "STASIS_CONTAINER_MENU" in client_init and "StasisContainerScreen" in container_screen
+          print("STASIS_REMOTE_CONTAINER_OK container_slots=block+robot_storage=27 player_slots=hidden shift_transfer=true")
           print("STASIS_POD_SESSION_OK range=40 one-controller-per-robot body-protected remote-inventory battery-hud exit-link")
           PY
 

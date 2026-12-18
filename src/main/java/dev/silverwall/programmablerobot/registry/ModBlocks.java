@@ -43,7 +43,7 @@ public final class ModBlocks {
                     .setId(ResourceKey.create(Registries.BLOCK, STASIS_POD_ID))
                     .strength(4.0F)
                     .noOcclusion()
-                    .noCollission())
+                    .noCollision())
     );
 
     private ModBlocks() {}
