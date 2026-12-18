@@ -29,6 +29,7 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        StasisPodClient.initialize();
         ModelLayerRegistry.registerModelLayer(ROBOT_LAYER, RobotModel::createBodyLayer);
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.ROBOT, RobotRenderer::new);
         MenuScreens.register(

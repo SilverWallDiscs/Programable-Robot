@@ -89,6 +89,7 @@ public final class RobotEntity extends PathfinderMob {
     private int battery = 100;
     private UUID robotMenuOwner;
     private UUID robotPickupOwner;
+    private UUID robotRemoteController;
     private int batteryDrainTicks;
     private int chargeTicks;
     private int voiceTicks = 400;
@@ -538,7 +539,7 @@ public final class RobotEntity extends PathfinderMob {
         } else {
             chargeTicks = 0;
             if (wasCharging) appendLog("[POWER] Charging stopped. Battery " + battery + "%.");
-            if ((running || action != Action.NONE) && battery > 1 && ++batteryDrainTicks >= 1200) {
+            if ((running || action != Action.NONE || robotRemoteController != null) && battery > 1 && ++batteryDrainTicks >= 1200) {
                 batteryDrainTicks = 0;
                 battery--;
                 if (battery % 10 == 0) appendLog("[BATTERY] " + battery + "%");
@@ -982,6 +983,7 @@ public final class RobotEntity extends PathfinderMob {
     public synchronized boolean tryAcquireRobotMenu(UUID playerId) {
         if (playerId == null || !isAlive() || robotPickupOwner != null) return false;
         if (robotMenuOwner != null && !robotMenuOwner.equals(playerId)) return false;
+        if (robotRemoteController != null && !robotRemoteController.equals(playerId)) return false;
         robotMenuOwner = playerId;
         return true;
     }
@@ -1004,6 +1006,38 @@ public final class RobotEntity extends PathfinderMob {
 
     public synchronized void cancelRobotPickup(UUID playerId) {
         if (playerId != null && playerId.equals(robotPickupOwner)) robotPickupOwner = null;
+    }
+
+    /** Grants an exclusive remote-control lease without deleting or moving the robot. */
+    public synchronized boolean tryAcquireRemoteControl(UUID playerId) {
+        if (playerId == null || !isAlive() || robotPickupOwner != null) return false;
+        if (robotRemoteController != null && !robotRemoteController.equals(playerId)) return false;
+        if (robotMenuOwner != null && !robotMenuOwner.equals(playerId)) return false;
+        robotRemoteController = playerId;
+        return true;
+    }
+
+    public synchronized boolean canAcquireRemoteControl(UUID playerId) {
+        return playerId != null && isAlive() && robotPickupOwner == null
+                && (robotRemoteController == null || robotRemoteController.equals(playerId))
+                && (robotMenuOwner == null || robotMenuOwner.equals(playerId));
+    }
+
+    public synchronized boolean isRemoteControlled() {
+        return robotRemoteController != null;
+    }
+
+    public synchronized boolean isRemoteControlledBy(UUID playerId) {
+        return playerId != null && playerId.equals(robotRemoteController);
+    }
+
+    public synchronized void releaseRemoteControl(UUID playerId) {
+        if (playerId != null && playerId.equals(robotRemoteController)) robotRemoteController = null;
+    }
+
+    /** True while a scripted or remote movement/mining action is in progress. */
+    public boolean isPerformingAction() {
+        return action != Action.NONE;
     }
 
     public NonNullList<ItemStack> getRobotInventory() {

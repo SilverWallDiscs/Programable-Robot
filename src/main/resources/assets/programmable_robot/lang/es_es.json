@@ -4,6 +4,8 @@
   "item.programmable_robot.robot": "Robot programable",
   "block.programmable_robot.charging_station": "Estación de carga del robot",
   "item.programmable_robot.charging_station": "Estación de carga del robot",
+  "block.programmable_robot.stasis_pod": "Cápsula de estasis",
+  "item.programmable_robot.stasis_pod": "Cápsula de estasis",
   "item.programmable_robot.music_disc_winding_the_ram": "Disco de música - Winding the RAM",
   "subtitles.programmable_robot.completed_task": "El robot terminó su programa",
   "subtitles.programmable_robot.enter_computer": "Computador abierto",

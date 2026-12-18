@@ -4,6 +4,7 @@ import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.menu.RobotMenu;
 import dev.silverwall.programmablerobot.menu.RobotMenuData;
+import dev.silverwall.programmablerobot.remote.StasisPodSessions;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
 import net.minecraft.core.Registry;
@@ -25,6 +26,33 @@ public final class ModMenus {
     private ModMenus() {}
 
     public static void register() {}
+
+    /** Opens the robot-only storage while this player is linked through a Stasis Pod. */
+    public static void openRemoteRobotMenu(ServerPlayer player, RobotEntity robot) {
+        if (robot == null || !robot.isAlive() || robot.level() != player.level()
+                || !StasisPodSessions.isRemoteRobot(player, robot)) return;
+        if (player.containerMenu instanceof RobotMenu current && current.isRemoteMode()
+                && current.getRobotEntityId() == robot.getId()) return;
+        if (!robot.tryAcquireRobotMenu(player.getUUID())) return;
+
+        ExtendedMenuProvider<RobotMenuData> provider = new ExtendedMenuProvider<RobotMenuData>() {
+            @Override
+            public RobotMenuData getScreenOpeningData(ServerPlayer openingPlayer) {
+                return new RobotMenuData(robot.getId(), true);
+            }
+
+            @Override
+            public Component getDisplayName() {
+                return Component.literal(robot.getRobotName() + " // REMOTE");
+            }
+
+            @Override
+            public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player openingPlayer) {
+                return new RobotMenu(containerId, inventory, robot, true);
+            }
+        };
+        if (player.openMenu(provider).isEmpty()) robot.releaseRobotMenu(player.getUUID());
+    }
 
     public static void openRobotMenu(ServerPlayer player, RobotEntity robot) {
         if (robot == null || !robot.isAlive() || robot.level() != player.level()

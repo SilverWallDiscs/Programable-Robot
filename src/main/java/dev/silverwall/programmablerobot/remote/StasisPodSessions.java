@@ -1,0 +1,408 @@
+package dev.silverwall.programmablerobot.remote;
+
+import dev.silverwall.programmablerobot.block.StasisPodBlock;
+import dev.silverwall.programmablerobot.entity.RobotEntity;
+import dev.silverwall.programmablerobot.network.StasisControlPayload;
+import dev.silverwall.programmablerobot.network.StasisPodLinkPayload;
+import dev.silverwall.programmablerobot.network.StasisPodOpenPayload;
+import dev.silverwall.programmablerobot.python.RobotApi;
+import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
+import dev.silverwall.programmablerobot.registry.ModBlocks;
+import dev.silverwall.programmablerobot.registry.ModMenus;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Server-authoritative player bodies, pod occupancy and remote robot leases. */
+public final class StasisPodSessions {
+    private static final int RANGE = 40;
+    private static final int FORWARD = 1;
+    private static final int BACK = 2;
+    private static final int LEFT = 4;
+    private static final int RIGHT = 8;
+    private static final int JUMP = 16;
+    private static final int ATTACK = 32;
+    private static final int USE = 64;
+
+    private record PodKey(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
+                          BlockPos pos) {}
+
+    private static final class Session {
+        private final ServerLevel level;
+        private final BlockPos podPos;
+        private final Vec3 originalPosition;
+        private final float originalYaw;
+        private final float originalPitch;
+        private final Pose originalPose;
+        private final boolean originalNoPhysics;
+        private final boolean originalNoGravity;
+        private final boolean originalInvulnerable;
+        private final int originalFood;
+        private final float originalSaturation;
+        private int robotEntityId = -1;
+        private int previousButtons;
+
+        private Session(ServerPlayer player, ServerLevel level, BlockPos podPos) {
+            this.level = level;
+            this.podPos = podPos.immutable();
+            this.originalPosition = player.position();
+            this.originalYaw = player.getYRot();
+            this.originalPitch = player.getXRot();
+            this.originalPose = player.getPose();
+            this.originalNoPhysics = player.noPhysics;
+            this.originalNoGravity = player.isNoGravity();
+            this.originalInvulnerable = player.isInvulnerable();
+            this.originalFood = player.getFoodData().getFoodLevel();
+            this.originalSaturation = player.getFoodData().getSaturationLevel();
+        }
+    }
+
+    private static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
+    private static final Map<PodKey, UUID> OCCUPANTS = new ConcurrentHashMap<>();
+
+    private StasisPodSessions() {}
+
+    public static void register() {
+        ServerTickEvents.END_SERVER_TICK.register(StasisPodSessions::tick);
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            Session session = SESSIONS.get(handler.player.getUUID());
+            if (session != null) restore(handler.player, session, false);
+        });
+    }
+
+    public static boolean enter(ServerPlayer player, ServerLevel level, BlockPos pos) {
+        if (player.isSpectator() || SESSIONS.containsKey(player.getUUID()) ||
+                !level.hasChunkAt(pos) || !level.getBlockState(pos).is(ModBlocks.STASIS_POD)) return false;
+        var state = level.getBlockState(pos);
+        if (!state.getValue(StasisPodBlock.OPEN)) return false;
+
+        PodKey key = new PodKey(level.dimension(), pos.immutable());
+        UUID owner = OCCUPANTS.putIfAbsent(key, player.getUUID());
+        if (owner != null && !owner.equals(player.getUUID())) return false;
+
+        player.closeContainer();
+        Session session = new Session(player, level, pos);
+        SESSIONS.put(player.getUUID(), session);
+        player.stopRiding();
+        player.setNoGravity(true);
+        player.noPhysics = true;
+        player.setInvulnerable(true);
+        player.setPose(Pose.SLEEPING);
+        positionBody(player, session);
+        showPodMenu(player, session);
+        return true;
+    }
+
+    public static boolean reopen(ServerPlayer player, BlockPos pos) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session == null || session.robotEntityId >= 0 || !session.podPos.equals(pos) ||
+                session.level != player.level()) return false;
+        showPodMenu(player, session);
+        return true;
+    }
+
+    public static boolean isRemoteRobot(Player player, RobotEntity robot) {
+        if (player == null || robot == null) return false;
+        Session session = SESSIONS.get(player.getUUID());
+        return session != null && session.robotEntityId == robot.getId() &&
+                session.level == robot.level() && robot.isRemoteControlledBy(player.getUUID());
+    }
+
+    public static void handleAction(ServerPlayer player, BlockPos pos, String action, int robotEntityId) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session == null || !session.podPos.equals(pos) || session.level != player.level() ||
+                !session.level.hasChunkAt(pos) ||
+                !session.level.getBlockState(pos).is(ModBlocks.STASIS_POD)) return;
+
+        switch (action) {
+            case "connect" -> connect(player, session, robotEntityId);
+            case "exit_control" -> returnToPod(player, true);
+            case "exit_pod" -> {
+                if (session.robotEntityId < 0) restore(player, session, true);
+            }
+            case "inventory" -> {
+                RobotEntity robot = getControlledRobot(session);
+                if (robot != null && robot.isRemoteControlledBy(player.getUUID())) {
+                    ModMenus.openRemoteRobotMenu(player, robot);
+                }
+            }
+            default -> { }
+        }
+    }
+
+    public static void handleControl(ServerPlayer player, StasisControlPayload payload) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session == null || session.robotEntityId != payload.robotEntityId() ||
+                session.level != player.level()) return;
+
+        RobotEntity robot = getControlledRobot(session);
+        if (robot == null || !robot.isRemoteControlledBy(player.getUUID())) {
+            returnToPod(player, true);
+            return;
+        }
+
+        float rawYaw = Float.isFinite(payload.yaw()) ? payload.yaw() : robot.getYRot();
+        float rawPitch = Float.isFinite(payload.pitch()) ? payload.pitch() : robot.getXRot();
+        float yaw = wrapDegrees(rawYaw);
+        float pitch = Math.max(-90.0F, Math.min(90.0F, rawPitch));
+        robot.setYRot(yaw);
+        robot.setYHeadRot(yaw);
+        robot.setYBodyRot(yaw);
+        robot.setXRot(pitch);
+
+        if (payload.openInventory()) {
+            ModMenus.openRemoteRobotMenu(player, robot);
+        }
+
+        int buttons = payload.buttons() & (FORWARD | BACK | LEFT | RIGHT | JUMP | ATTACK | USE);
+        boolean attackPressed = (buttons & ATTACK) != 0;
+        boolean usePressed = (buttons & USE) != 0;
+        boolean jumpPressed = (buttons & JUMP) != 0;
+
+        if (attackPressed && (session.previousButtons & ATTACK) == 0) {
+            try {
+                new RobotApi(robot, session.level).hit();
+            } catch (RuntimeException exception) {
+                robot.playTaskError();
+            }
+        }
+        if (usePressed && (session.previousButtons & USE) == 0) {
+            try {
+                new RobotApi(robot, session.level).use();
+            } catch (RuntimeException exception) {
+                robot.playTaskError();
+            }
+        }
+
+        Direction direction = movementDirection(yaw, buttons);
+        if (!robot.isPerformingAction()) {
+            if (jumpPressed && (session.previousButtons & JUMP) == 0) {
+                robot.beginJump(direction);
+            } else if (direction != null) {
+                robot.beginWalkForce(direction);
+            }
+        }
+        session.previousButtons = buttons;
+    }
+
+    /** Releases the robot and returns the camera to the still-occupied pod. */
+    public static void returnToPod(ServerPlayer player, boolean reopenSelector) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session == null) return;
+        releaseRobot(player, session);
+        player.closeContainer();
+        player.setCamera(player);
+        if (session.level.hasChunkAt(session.podPos)) {
+            var state = session.level.getBlockState(session.podPos);
+            if (state.is(ModBlocks.STASIS_POD)) {
+                session.level.setBlock(session.podPos, state.setValue(StasisPodBlock.OPEN, true),
+                        net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+            }
+        }
+        restoreFood(player, session);
+        positionBody(player, session);
+        ServerPlayNetworking.send(player, new StasisPodLinkPayload(false, -1, reopenSelector));
+        if (reopenSelector) showPodMenu(player, session);
+    }
+
+    private static void connect(ServerPlayer player, Session session, int entityId) {
+        if (session.robotEntityId >= 0) return;
+        var entity = session.level.getEntity(entityId);
+        if (!(entity instanceof RobotEntity robot) || !robot.isAlive() ||
+                robot.level() != session.level ||
+                robot.position().distanceToSqr(Vec3.atCenterOf(session.podPos)) > RANGE * RANGE ||
+                !robot.tryAcquireRemoteControl(player.getUUID())) {
+            showPodMenu(player, session);
+            return;
+        }
+
+        RobotPythonRuntime.stop(robot);
+        session.robotEntityId = robot.getId();
+        session.previousButtons = 0;
+        var state = session.level.getBlockState(session.podPos);
+        if (state.is(ModBlocks.STASIS_POD)) {
+            session.level.setBlock(session.podPos, state.setValue(StasisPodBlock.OPEN, false),
+                    net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        }
+        player.setCamera(robot);
+        ServerPlayNetworking.send(player, new StasisPodLinkPayload(true, robot.getId(), false));
+    }
+
+    private static void showPodMenu(ServerPlayer player, Session session) {
+        if (session.robotEntityId >= 0) return;
+        Vec3 center = Vec3.atCenterOf(session.podPos);
+        var nearby = new ArrayList<>(session.level.getEntitiesOfClass(RobotEntity.class,
+                new AABB(session.podPos).inflate(RANGE),
+                robot -> robot.isAlive() &&
+                        robot.position().distanceToSqr(center) <= RANGE * RANGE &&
+                        robot.canAcquireRemoteControl(player.getUUID())));
+        nearby.sort(Comparator.comparingDouble(robot -> robot.position().distanceToSqr(center)));
+
+        StringBuilder roster = new StringBuilder();
+        for (RobotEntity robot : nearby) {
+            if (roster.length() > 7000) break;
+            roster.append(robot.getId()).append('|')
+                    .append(robot.getRobotName().replace('|', ' '))
+                    .append('|').append(robot.getBatteryLevel())
+                    .append('|').append(String.format(java.util.Locale.ROOT, "%.1f",
+                            Math.sqrt(robot.position().distanceToSqr(center))))
+                    .append('\n');
+        }
+        ServerPlayNetworking.send(player, new StasisPodOpenPayload(session.podPos, roster.toString()));
+    }
+
+    private static void tick(MinecraftServer server) {
+        for (Map.Entry<UUID, Session> entry : SESSIONS.entrySet()) {
+            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+            Session session = entry.getValue();
+            if (player == null) continue;
+
+            if (!player.isAlive() || session.level != player.level() ||
+                    !session.level.hasChunkAt(session.podPos) ||
+                    !session.level.getBlockState(session.podPos).is(ModBlocks.STASIS_POD)) {
+                restore(player, session, true);
+                continue;
+            }
+
+            player.setNoGravity(true);
+            player.noPhysics = true;
+            player.setInvulnerable(true);
+            player.setPose(Pose.SLEEPING);
+            player.setDeltaMovement(Vec3.ZERO);
+            positionBody(player, session);
+
+            RobotEntity robot = getControlledRobot(session);
+            if (session.robotEntityId >= 0 &&
+                    (robot == null || !robot.isAlive() || robot.getBatteryLevel() <= 1)) {
+                returnToPod(player, true);
+            } else if (robot != null) {
+                // Map the robot's 0-100 battery to the vanilla 0-20 food HUD.
+                player.getFoodData().setFoodLevel(Math.max(0, Math.min(20, robot.getBatteryLevel() / 5)));
+                player.getFoodData().setSaturation(0.0F);
+            }
+        }
+    }
+
+    private static void positionBody(ServerPlayer player, Session session) {
+        var state = session.level.getBlockState(session.podPos);
+        Direction facing = state.hasProperty(StasisPodBlock.FACING)
+                ? state.getValue(StasisPodBlock.FACING) : Direction.NORTH;
+
+        // Exact Blockbench Steve_Position origin: [-3.5, 11, 0] pixels.
+        double offsetX = -3.5D / 16.0D;
+        double offsetZ = 0.0D;
+        double rotatedX;
+        double rotatedZ;
+        switch (facing) {
+            case EAST -> {
+                rotatedX = offsetZ;
+                rotatedZ = -offsetX;
+            }
+            case SOUTH -> {
+                rotatedX = -offsetX;
+                rotatedZ = -offsetZ;
+            }
+            case WEST -> {
+                rotatedX = -offsetZ;
+                rotatedZ = offsetX;
+            }
+            default -> {
+                rotatedX = offsetX;
+                rotatedZ = offsetZ;
+            }
+        }
+
+        player.setPos(session.podPos.getX() + 0.5D + rotatedX,
+                session.podPos.getY() + 11.0D / 16.0D,
+                session.podPos.getZ() + 0.5D + rotatedZ);
+        // Blockbench's +90 degree Y locator rotation is clockwise in model space;
+        // Minecraft entity yaw uses the opposite sign for the same world-facing direction.
+        float yaw = facing.toYRot() - 90.0F;
+        player.setYRot(yaw);
+        player.setYHeadRot(yaw);
+        player.setYBodyRot(yaw);
+        player.setXRot(0.0F);
+    }
+
+    private static Direction movementDirection(float yaw, int buttons) {
+        double radians = Math.toRadians(yaw);
+        Direction forward = Direction.getNearest(-Math.sin(radians), 0.0D, Math.cos(radians));
+        if ((buttons & FORWARD) != 0) return forward;
+        if ((buttons & BACK) != 0) return forward.getOpposite();
+        if ((buttons & LEFT) != 0) return forward.getCounterClockWise();
+        if ((buttons & RIGHT) != 0) return forward.getClockWise();
+        return null;
+    }
+
+    private static RobotEntity getControlledRobot(Session session) {
+        if (session.robotEntityId < 0) return null;
+        var entity = session.level.getEntity(session.robotEntityId);
+        return entity instanceof RobotEntity robot ? robot : null;
+    }
+
+    private static void restoreFood(ServerPlayer player, Session session) {
+        player.getFoodData().setFoodLevel(session.originalFood);
+        player.getFoodData().setSaturation(session.originalSaturation);
+    }
+
+    private static void releaseRobot(ServerPlayer player, Session session) {
+        RobotEntity robot = getControlledRobot(session);
+        if (robot != null) {
+            robot.releaseRemoteControl(player.getUUID());
+        }
+        session.robotEntityId = -1;
+        session.previousButtons = 0;
+    }
+
+    private static void restore(ServerPlayer player, Session session, boolean notifyClient) {
+        releaseRobot(player, session);
+        player.closeContainer();
+        player.setCamera(player);
+        player.noPhysics = session.originalNoPhysics;
+        player.setNoGravity(session.originalNoGravity);
+        player.setInvulnerable(session.originalInvulnerable);
+        player.setPose(session.originalPose);
+        player.setDeltaMovement(Vec3.ZERO);
+        player.setPos(session.originalPosition.x, session.originalPosition.y, session.originalPosition.z);
+        player.setYRot(session.originalYaw);
+        player.setXRot(session.originalPitch);
+        player.setYHeadRot(session.originalYaw);
+        player.setYBodyRot(session.originalYaw);
+        restoreFood(player, session);
+
+        OCCUPANTS.remove(new PodKey(session.level.dimension(), session.podPos), player.getUUID());
+        if (session.level.hasChunkAt(session.podPos)) {
+            var state = session.level.getBlockState(session.podPos);
+            if (state.is(ModBlocks.STASIS_POD) && !state.getValue(StasisPodBlock.OPEN)) {
+                session.level.setBlock(session.podPos, state.setValue(StasisPodBlock.OPEN, true),
+                        net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+            }
+        }
+        SESSIONS.remove(player.getUUID(), session);
+        if (notifyClient) {
+            ServerPlayNetworking.send(player, new StasisPodLinkPayload(false, -1, false));
+        }
+    }
+
+    private static float wrapDegrees(float value) {
+        float result = value % 360.0F;
+        if (result >= 180.0F) result -= 360.0F;
+        if (result < -180.0F) result += 360.0F;
+        return result;
+    }
+}

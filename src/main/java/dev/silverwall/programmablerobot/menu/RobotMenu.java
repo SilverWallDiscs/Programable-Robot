@@ -3,6 +3,7 @@ package dev.silverwall.programmablerobot.menu;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.registry.ModMenus;
+import dev.silverwall.programmablerobot.remote.StasisPodSessions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -28,25 +29,33 @@ public final class RobotMenu extends AbstractContainerMenu {
 
     public static final int PICK_UP_BUTTON = 0;
     public static final int TOGGLE_RUN_BUTTON = 1;
+    public static final int EXIT_CONTROL_BUTTON = 2;
 
     private final RobotEntity robot;
     private final int robotEntityId;
+    private final boolean remoteMode;
     private final int[] clientInfo = new int[2];
 
     // Client constructor: the slot contents arrive through vanilla menu sync.
     public RobotMenu(int containerId, Inventory playerInventory, RobotMenuData data) {
-        this(containerId, playerInventory, null, data.entityId());
+        this(containerId, playerInventory, null, data.entityId(), data.remoteMode());
     }
 
     // Server constructor: slots are backed by the live RobotEntity.
     public RobotMenu(int containerId, Inventory playerInventory, RobotEntity robot) {
-        this(containerId, playerInventory, robot, robot.getId());
+        this(containerId, playerInventory, robot, robot.getId(), false);
     }
 
-    private RobotMenu(int containerId, Inventory playerInventory, RobotEntity robot, int robotEntityId) {
+    public RobotMenu(int containerId, Inventory playerInventory, RobotEntity robot, boolean remoteMode) {
+        this(containerId, playerInventory, robot, robot.getId(), remoteMode);
+    }
+
+    private RobotMenu(int containerId, Inventory playerInventory, RobotEntity robot,
+                      int robotEntityId, boolean remoteMode) {
         super(ModMenus.ROBOT_MENU, containerId);
         this.robot = robot;
         this.robotEntityId = robotEntityId;
+        this.remoteMode = remoteMode;
         Container storage = robot == null ? new SimpleContainer(ROBOT_STORAGE_SIZE) : new RobotStorage(robot);
 
         for (int slot = 0; slot < ROBOT_STORAGE_SIZE; slot++) {
@@ -76,8 +85,11 @@ public final class RobotMenu extends AbstractContainerMenu {
             });
         }
 
-        // The player inventory has its own lower panel, visually distinct from robot storage.
-        addStandardInventorySlots(playerInventory, 17, 194);
+        // The player body stays in the pod; a remote session exposes only robot storage.
+        if (!remoteMode) {
+            // The player inventory has its own lower panel, visually distinct from robot storage.
+            addStandardInventorySlots(playerInventory, 17, 194);
+        }
 
         // Running state and battery are synchronized separately from the entity
         // because they are server-owned values, not vanilla entity metadata.
@@ -109,6 +121,10 @@ public final class RobotMenu extends AbstractContainerMenu {
         return robotEntityId;
     }
 
+    public boolean isRemoteMode() {
+        return remoteMode;
+    }
+
     public boolean isRobotRunning() {
         return clientInfo[0] != 0;
     }
@@ -121,7 +137,8 @@ public final class RobotMenu extends AbstractContainerMenu {
     public boolean stillValid(Player player) {
         return robot == null || (robot.isAlive() && robot.level() == player.level()
                 && robot.isRobotMenuOwner(player.getUUID())
-                && player.distanceToSqr(robot) <= 64.0D);
+                && (remoteMode ? StasisPodSessions.isRemoteRobot(player, robot)
+                        : player.distanceToSqr(robot) <= 64.0D));
     }
 
     @Override
@@ -149,6 +166,10 @@ public final class RobotMenu extends AbstractContainerMenu {
     public boolean clickMenuButton(Player player, int buttonId) {
         if (robot == null || !stillValid(player) || !(player instanceof ServerPlayer serverPlayer)) return false;
 
+        if (remoteMode && buttonId == EXIT_CONTROL_BUTTON) {
+            StasisPodSessions.returnToPod(serverPlayer, true);
+            return true;
+        }
         if (buttonId == TOGGLE_RUN_BUTTON) {
             if (robot.isRunning()) RobotPythonRuntime.stop(robot);
             else RobotPythonRuntime.start(robot);
