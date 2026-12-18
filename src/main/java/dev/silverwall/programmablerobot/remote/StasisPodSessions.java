@@ -26,10 +26,12 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -381,18 +383,35 @@ public final class StasisPodSessions {
             }
         }
 
-        player.setPos(session.podPos.getX() + 0.5D + rotatedX,
-                session.podPos.getY() + 11.0D / 16.0D,
-                session.podPos.getZ() + 0.5D + rotatedZ);
+        // Steve_Position is a feet locator. Sending a server teleport packet is
+        // required here: setPos alone moves the server entity but does not reliably
+        // synchronize the player's own client before the pod menu appears.
+        double targetX = session.podPos.getX() + 0.5D + rotatedX;
+        double targetY = session.podPos.getY() + 11.0D / 16.0D;
+        double targetZ = session.podPos.getZ() + 0.5D + rotatedZ;
+        float targetYaw = updateRotation ? facing.toYRot() - 90.0F : player.getYRot();
+        float targetPitch = updateRotation ? 0.0F : player.getXRot();
+
+        Vec3 targetPosition = new Vec3(targetX, targetY, targetZ);
+        boolean needsTeleport = player.position().distanceToSqr(targetPosition) > 1.0E-6D;
         if (updateRotation) {
-            // Blockbench's +90 degree Y locator rotation is clockwise in model space;
-            // Minecraft entity yaw uses the opposite sign for the same world-facing direction.
-            float yaw = facing.toYRot() - 90.0F;
-            player.setYRot(yaw);
-            player.setYHeadRot(yaw);
-            player.setYBodyRot(yaw);
-            player.setXRot(0.0F);
+            needsTeleport |= Math.abs(Mth.wrapDegrees(player.getYRot() - targetYaw)) > 0.1F
+                    || Math.abs(player.getXRot() - targetPitch) > 0.1F;
         }
+
+        if (needsTeleport && !player.teleportTo(
+                session.level, targetX, targetY, targetZ, Set.of(), targetYaw, targetPitch, false)) {
+            // Same-level fallback for unusual server implementations that reject
+            // a no-op/same-dimension teleport while the player is immobilized.
+            player.setPos(targetX, targetY, targetZ);
+        }
+        if (updateRotation) {
+            player.setYRot(targetYaw);
+            player.setYHeadRot(targetYaw);
+            player.setYBodyRot(targetYaw);
+            player.setXRot(targetPitch);
+        }
+        player.setDeltaMovement(Vec3.ZERO);
     }
 
     private static Direction movementDirection(float yaw, int buttons) {
