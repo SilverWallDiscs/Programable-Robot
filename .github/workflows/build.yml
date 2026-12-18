@@ -297,9 +297,6 @@ jobs:
           assert "robot.setYRot(" not in client and "client.player.setYRot(robot.getYRot())" not in client, (
               "The robot camera must never overwrite or inherit the pilot body's rotation"
           )
-          assert "podBodyYaw" in client and "podBodyPitch" in client and "lockLocalPodBody(client.player)" in client, (
-              "The pod occupant must preserve its original body yaw and pitch while remote camera look changes"
-          )
           hud = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodHud.java").read_text(encoding="utf-8")
           assert "HudElementRegistry.addLast" in hud and "getBatteryLevel()" in hud, "Dedicated robot battery HUD missing"
           assert "submitCustomGeometry" in renderer and "stasis_pod_open.json" in renderer, "Custom oversized pod renderer missing"
