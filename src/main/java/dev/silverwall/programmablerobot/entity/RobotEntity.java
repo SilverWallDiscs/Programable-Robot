@@ -107,7 +107,7 @@ public final class RobotEntity extends PathfinderMob {
     private float remoteForward, remoteStrafe, remoteYaw, remotePitch;
     private int remoteInputAge;
     private boolean remoteJump, remoteAttack, remoteUse;
-    private boolean remoteLastJump, remoteLastAttack;
+    private boolean remoteLastJump, remoteLastAttack, remoteLastUse;
     private int remoteActionCooldown;
 
     // The robot uses a small, explicit physics step so Python actions can wait
@@ -981,7 +981,7 @@ public final class RobotEntity extends PathfinderMob {
         remoteInputAge = 0;
         remoteForward = remoteStrafe = 0.0F;
         remoteJump = remoteAttack = remoteUse = false;
-        remoteLastJump = remoteLastAttack = false;
+        remoteLastJump = remoteLastAttack = remoteLastUse = false;
         cancelRobotAction();
         setWandering(false, 0);
         return true;
@@ -1053,7 +1053,30 @@ public final class RobotEntity extends PathfinderMob {
             remoteActionCooldown = 8;
         }
         remoteLastAttack = remoteAttack;
+        if (remoteUse && !remoteLastUse && remoteActionCooldown == 0) {
+            performRemoteUse();
+            remoteActionCooldown = 8;
+        }
+        remoteLastUse = remoteUse;
         setDeltaMovement(Vec3.ZERO);
+    }
+
+    private void performRemoteUse() {
+        if (!(level() instanceof ServerLevel serverLevel) || remoteController == null) return;
+        ServerPlayer controller = serverLevel.getServer().getPlayerList().getPlayer(remoteController);
+        if (controller == null || controller.level() != serverLevel) return;
+        Vec3 start = getEyePosition();
+        Vec3 end = start.add(getLookAngle().scale(5.0D));
+        BlockHitResult hit = level().clip(new ClipContext(start, end,
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, this));
+        if (hit.getType() == BlockHitResult.Type.MISS) return;
+
+        // This is invoked only after the remote-control token has been checked
+        // on the server. The packet handler's ordinary reach check is not used:
+        // the ray originates at the robot, not the operator's capsule.
+        controller.gameMode.useItemOn(controller, serverLevel,
+                controller.getItemInHand(InteractionHand.MAIN_HAND),
+                InteractionHand.MAIN_HAND, hit);
     }
 
     private void performRemoteAttack() {
