@@ -182,29 +182,41 @@ public final class StasisPodSessions {
         robot.setXRot(pitch);
 
         if (payload.openInventory()) {
+            // Menus pause remote movement and prevent a held mining action from continuing underneath.
+            robot.setRemoteControlInput(0.0F, 0.0F, false);
+            if (robot.isMining()) robot.cancelRobotAction();
+            session.previousButtons = 0;
             ModMenus.openRemoteRobotMenu(player, robot);
+            return;
         }
 
         int buttons = payload.buttons() & (FORWARD | BACK | LEFT | RIGHT | JUMP | ATTACK | USE);
         boolean attackPressed = (buttons & ATTACK) != 0;
+        boolean attackWasPressed = (session.previousButtons & ATTACK) != 0;
         boolean usePressed = (buttons & USE) != 0;
         boolean jumpPressed = (buttons & JUMP) != 0;
+        RobotApi api = new RobotApi(robot, session.level);
 
-        if (attackPressed && (session.previousButtons & ATTACK) == 0) {
-            try {
-                new RobotApi(robot, session.level).hit();
-            } catch (RuntimeException exception) {
-                robot.playTaskError();
-            }
-        }
-        if (usePressed && (session.previousButtons & USE) == 0) {
-            try {
-                if (!openRemoteContainer(player, robot)) {
-                    new RobotApi(robot, session.level).use();
+        try {
+            if (attackPressed) {
+                if (!attackWasPressed) {
+                    // A click first attacks an entity; if there is none, it begins block mining.
+                    if (!api.remoteAttackEntity()) api.remoteStartMining();
+                } else if (!robot.isMining()) {
+                    // Continue mining the next block while the mouse button remains held.
+                    api.remoteStartMining();
                 }
-            } catch (RuntimeException exception) {
-                robot.playTaskError();
+            } else if (attackWasPressed && robot.isMining()) {
+                api.remoteStopMining();
             }
+
+            if (usePressed && (session.previousButtons & USE) == 0) {
+                if (!openRemoteContainer(player, robot)) {
+                    api.remoteUse();
+                }
+            }
+        } catch (RuntimeException exception) {
+            robot.playTaskError();
         }
 
         float forward = ((buttons & FORWARD) != 0 ? 1.0F : 0.0F)
