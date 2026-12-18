@@ -8,7 +8,8 @@
     "client.StasisPodKeyboardInputMixin",
     "client.StasisPodHandMixin",
     "client.StasisPodControlInputMixin",
-    "client.StasisPodFovMixin"
+    "client.StasisPodFovMixin",
+    "client.StasisPodPlayerRenderMixin"
   ],
   "injectors": {"defaultRequire": 1}
 }
