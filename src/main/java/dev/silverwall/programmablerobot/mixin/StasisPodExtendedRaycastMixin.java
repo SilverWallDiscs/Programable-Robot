@@ -34,12 +34,12 @@ public interface StasisPodExtendedRaycastMixin {
         double bestDistance = current == null ? Double.POSITIVE_INFINITY
                 : from.distanceToSqr(current.getLocation());
 
-        int minX = net.minecraft.core.BlockPos.containing(Math.min(from.x, to.x) - 3.0D).getX();
-        int minY = net.minecraft.core.BlockPos.containing(Math.min(from.y, to.y) - 1.0D).getY();
-        int minZ = net.minecraft.core.BlockPos.containing(Math.min(from.z, to.z) - 3.0D).getZ();
-        int maxX = net.minecraft.core.BlockPos.containing(Math.max(from.x, to.x) + 3.0D).getX();
-        int maxY = net.minecraft.core.BlockPos.containing(Math.max(from.y, to.y) + 1.0D).getY();
-        int maxZ = net.minecraft.core.BlockPos.containing(Math.max(from.z, to.z) + 3.0D).getZ();
+        int minX = net.minecraft.util.Mth.floor(Math.min(from.x, to.x) - 3.0D);
+        int minY = net.minecraft.util.Mth.floor(Math.min(from.y, to.y) - 1.0D);
+        int minZ = net.minecraft.util.Mth.floor(Math.min(from.z, to.z) - 3.0D);
+        int maxX = net.minecraft.util.Mth.floor(Math.max(from.x, to.x) + 3.0D);
+        int maxY = net.minecraft.util.Mth.floor(Math.max(from.y, to.y) + 1.0D);
+        int maxZ = net.minecraft.util.Mth.floor(Math.max(from.z, to.z) + 3.0D);
 
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         for (int x = minX; x <= maxX; x++) {
