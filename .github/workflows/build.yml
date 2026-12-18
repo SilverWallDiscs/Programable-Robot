@@ -113,8 +113,8 @@ jobs:
           assert locator is not None, "Missing Steve_Position body anchor"
           assert locator["origin"] == [-3.5, 11, 0], "Steve_Position anchor moved"
           assert locator["rotation"] == [0, 90, 0], "Steve_Position orientation changed"
-          assert {"Open", "Close"} <= {clip["name"] for clip in source.get("animations", [])}, (
-              "Stasis Pod must contain Open and Close clips"
+          assert {"Steve_Position", "VR_Headset", "Glass"} <= groups.keys(), (
+              "Stasis Pod must retain its player locator, headset and glass groups"
           )
 
           for index, filename in ((0, "stasis_pod.png"), (1, "stasis_pod_glass.png")):
@@ -158,7 +158,7 @@ jobs:
           assert "glass" in closed_model["textures"]
           assert (root / "blockstates/stasis_pod.json").is_file()
           assert (root / "items/stasis_pod.json").is_file()
-          print("STASIS_POD_OK cubes=133 groups=15 animations=Open,Close locator=Steve_Position textures=2 open=120 closed=128")
+          print("STASIS_POD_OK cubes=133 groups=15 locator=Steve_Position headset=VR_Headset glass=Glass textures=2 open=120 closed=128")
           PY
 
       - name: Verify Stasis Pod remote session safeguards
