@@ -45,6 +45,68 @@ def model_rotation(rotation, origin, y_offset: float = 0.0):
     }
 
 
+def rotate_model_point(point, rotation):
+    """Apply the same XYZ pivot rotation used by StasisPodRenderer."""
+    origin = rotation["origin"]
+    x, y, z = (float(point[i]) - float(origin[i]) for i in range(3))
+    rx = float(rotation.get("x", 0.0))
+    ry = float(rotation.get("y", 0.0))
+    rz = float(rotation.get("z", 0.0))
+
+    if abs(rx) > 1e-6:
+        radians = __import__("math").radians(rx)
+        cosine, sine = __import__("math").cos(radians), __import__("math").sin(radians)
+        y, z = y * cosine - z * sine, y * sine + z * cosine
+    if abs(ry) > 1e-6:
+        radians = __import__("math").radians(ry)
+        cosine, sine = __import__("math").cos(radians), __import__("math").sin(radians)
+        x, z = x * cosine + z * sine, -x * sine + z * cosine
+    if abs(rz) > 1e-6:
+        radians = __import__("math").radians(rz)
+        cosine, sine = __import__("math").cos(radians), __import__("math").sin(radians)
+        x, y = x * cosine - y * sine, x * sine + y * cosine
+
+    return [
+        x + float(origin[0]),
+        y + float(origin[1]),
+        z + float(origin[2]),
+    ]
+
+
+def build_collision_boxes(model: dict) -> list[list[float]]:
+    """
+    Build one solid AABB per actual Blockbench cube. Rotated cubes are enclosed
+    by their transformed eight-corner bounds because VoxelShape cannot represent
+    arbitrary-angle boxes. X/Z receive +8 pixels to match the BER's initial
+    translate(0.5, 0, 0.5); facing rotation is applied later around (8, 8).
+    """
+    boxes = []
+    for element in model["elements"]:
+        low = element["from"]
+        high = element["to"]
+        corners = [
+            [low[0] if x == 0 else high[0],
+             low[1] if y == 0 else high[1],
+             low[2] if z == 0 else high[2]]
+            for x in range(2) for y in range(2) for z in range(2)
+        ]
+        rotation = element.get("rotation")
+        if rotation is not None:
+            corners = [rotate_model_point(point, rotation) for point in corners]
+
+        minimum = [min(point[axis] for point in corners) for axis in range(3)]
+        maximum = [max(point[axis] for point in corners) for axis in range(3)]
+        minimum[0] += 8.0
+        maximum[0] += 8.0
+        minimum[2] += 8.0
+        maximum[2] += 8.0
+        boxes.append([
+            round(minimum[0], 4), round(minimum[1], 4), round(minimum[2], 4),
+            round(maximum[0], 4), round(maximum[1], 4), round(maximum[2], 4),
+        ])
+    return boxes
+
+
 def build_model(source: dict, closed: bool) -> dict:
     groups = {group["uuid"]: group for group in source["groups"]}
     elements = {element["uuid"]: element for element in source["elements"]}
@@ -248,6 +310,15 @@ def main():
         rotation_count = verify_rotations(source, model, suffix)
         path = runtime_dir / f"stasis_pod_{suffix}.json"
         path.write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")
+        collision_path = runtime_dir / f"stasis_pod_collision_{suffix}.json"
+        collision_boxes = build_collision_boxes(model)
+        collision_path.write_text(
+            json.dumps(collision_boxes, separators=(",", ":")), encoding="utf-8"
+        )
+        print(
+            f"STASIS_POD_COLLISION_GEOMETRY_OK state={suffix} "
+            f"boxes={len(collision_boxes)} from_model_cubes={len(model['elements'])}"
+        )
         (block_models / f"stasis_pod_{suffix}.json").write_text(
             json.dumps(safe_block_model, separators=(",", ":")), encoding="utf-8"
         )
