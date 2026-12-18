@@ -215,7 +215,7 @@ jobs:
           assert "HudElementRegistry.addLast" in hud and "getBatteryLevel()" in hud, "Dedicated robot battery HUD missing"
           assert "submitCustomGeometry" in renderer and "stasis_pod_open.json" in renderer, "Custom oversized pod renderer missing"
           assert "RenderShape.INVISIBLE" in pod and "Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D)" in pod, "Pod needs symmetric interaction and custom rendering"
-          assert "StasisPodCameraMixin" in mixins and "StasisPodKeyboardInputMixin" in mixins and "StasisPodHandMixin" in mixins, "Control mixins not registered"
+          assert "StasisPodCameraMixin" in mixins and "StasisPodKeyboardInputMixin" in mixins and "StasisPodHandMixin" in mixins and "StasisPodFovMixin" in mixins and "StasisPodPlayerRenderMixin" in mixins, "Control and pod rendering mixins not registered"
           assert "StasisPodSessions.handleControl" in networking
           assert "EXIT_CONTROL_BUTTON" in menu and "StasisPodSessions.returnToPod" in menu
           assert "openRemoteRobotMenu" in menus and "isRemoteMode()" in menu
