@@ -18,12 +18,15 @@ public abstract class StasisPodCameraMixin {
     }
 
     /**
-     * Use a camera-owned rotation, independently from the network-interpolated
-     * entity yaw/pitch. This is the same camera pipeline used by mc-starer's
-     * camera-only implementation and keeps third-person collision in sync.
+     * Minecraft 26.4 delegates entity camera alignment from update() to
+     * alignWithEntity(float). The setRotation call lives in that method,
+     * so modify its arguments there instead of searching update().
+     *
+     * This keeps the view rotation independent from the network-interpolated
+     * entity yaw/pitch while preserving vanilla camera positioning/collision.
      */
     @ModifyArgs(
-            method = "update",
+            method = "alignWithEntity(F)V",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/Camera;setRotation(FF)V"

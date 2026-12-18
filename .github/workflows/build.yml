@@ -287,9 +287,9 @@ jobs:
           assert 'method = "turnPlayer(D)V"' in mouse and 'target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"' in mouse
           assert "StasisPodClient.applyRemoteMouseLook(deltaYaw, deltaPitch)" in mouse
           assert "original.call(player, deltaYaw, deltaPitch)" in mouse, "Vanilla look must remain unchanged outside remote piloting"
-          assert "@ModifyArgs(" in camera_mixin and 'target = "Lnet/minecraft/client/Camera;setRotation(FF)V"' in camera_mixin
+          assert "@ModifyArgs(" in camera_mixin and 'method = "alignWithEntity(F)V"' in camera_mixin and 'target = "Lnet/minecraft/client/Camera;setRotation(FF)V"' in camera_mixin
           assert "StasisPodClient.getRemoteCameraYaw()" in camera_mixin and "StasisPodClient.getRemoteCameraPitch()" in camera_mixin, (
-              "Camera.update must consume independent camera angles rather than the network-interpolated entity rotation"
+              "Camera.alignWithEntity must consume independent camera angles where setRotation is invoked"
           )
           assert "remoteCameraYaw" in client and "remoteCameraPitch" in client
           assert "remoteCameraYaw, remoteCameraPitch, openInventory" in client, (
