@@ -288,8 +288,14 @@ jobs:
           assert "StasisPodCollisionMixin" in mixins and 'method = "getBlockCollisions"' in collision_mixin, (
               "Oversized pod collision must be injected into world-space entity collision queries"
           )
-          assert "getWorldCollisionShape(cursor.immutable(), state)" in collision_mixin, (
-              "Every adjacent block cell must discover the pod's full collision geometry"
+          assert "getWorldCollisionShapes(cursor.immutable(), state)" in collision_mixin, (
+              "Every adjacent block cell must discover the pod's complete set of collision boxes"
+          )
+          assert "Map<Direction, List<VoxelShape>>" in pod and "Shapes.or(" not in pod, (
+              "Pod collision cubes must remain independent; voxel-unioning 120+ high-resolution cubes stalls initialization"
+          )
+          assert "for (VoxelShape shape : localShapes)" in pod and "shape.move(anchor.getX()" in pod, (
+              "Each independent collision cube must be translated into world coordinates"
           )
           assert "cir.setReturnValue(true)" in range_mixin and "distanceSquared" not in range_mixin, (
               "Stasis Pod interactions must not be rejected by a distance check"
