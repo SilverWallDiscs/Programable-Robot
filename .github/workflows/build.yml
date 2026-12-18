@@ -283,6 +283,18 @@ jobs:
           assert "StasisPodBlock.getModelBounds(podPos)" in raycast, (
               "Client/server ray selection must use the same full model bounds as reach validation"
           )
+          assert "getHitFace(modelBounds, hit)" in raycast, (
+              "A ray hit on any side of the Controller Station must retain its actual hit face"
+          )
+          for boundary in (
+              "Math.abs(hit.x - bounds.minX)", "Math.abs(hit.x - bounds.maxX)",
+              "Math.abs(hit.y - bounds.minY)", "Math.abs(hit.y - bounds.maxY)",
+              "Math.abs(hit.z - bounds.minZ)", "Math.abs(hit.z - bounds.maxZ)",
+          ):
+              assert boundary in raycast, f"Controller Station hit-face resolver is missing {boundary}"
+          assert "Direction.getNearest" not in raycast, (
+              "Shallow diagonal rays must use the actual AABB entry face, not dominant ray direction"
+          )
           assert "StasisPodCameraMixin" in mixins and "StasisPodKeyboardInputMixin" in mixins and "StasisPodHandMixin" in mixins and "StasisPodFovMixin" in mixins and "StasisPodPlayerRenderMixin" in mixins, "Control and pod rendering mixins not registered"
           assert "StasisPodSessions.handleControl" in networking
           assert "EXIT_CONTROL_BUTTON" in menu and "StasisPodSessions.returnToPod" in menu
