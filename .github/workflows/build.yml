@@ -196,12 +196,12 @@ jobs:
           input_mixin = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodControlInputMixin.java").read_text(encoding="utf-8")
           render_state = Path("src/client/java/dev/silverwall/programmablerobot/client/render/StasisPodRenderState.java").read_text(encoding="utf-8")
           mixins = Path("src/main/resources/programmable_robot.mixins.json").read_text(encoding="utf-8")
+          renderer = Path("src/client/java/dev/silverwall/programmablerobot/client/render/StasisPodRenderer.java").read_text(encoding="utf-8")
           assert "StasisPodControlInputMixin" in mixins and 'method = "startAttack"' in input_mixin and 'method = "startUseItem"' in input_mixin, "Vanilla local attack/use must be routed through remote robot control"
           assert "animationStartTime" in render_state and "state.openProgress" in renderer and "renderAnimatedGlass" in renderer, "Blockbench open/close animation must be interpolated"
           assert "client.player.getYRot(), client.player.getXRot()" in client, "Control packets must use local mouse look"
           assert "syncCameraToRobot" in client and "client.setCameraEntity(robot)" in client, "Camera must follow remote robot"
           hud = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodHud.java").read_text(encoding="utf-8")
-          renderer = Path("src/client/java/dev/silverwall/programmablerobot/client/render/StasisPodRenderer.java").read_text(encoding="utf-8")
           assert "HudElementRegistry.addLast" in hud and "getBatteryLevel()" in hud, "Dedicated robot battery HUD missing"
           assert "submitCustomGeometry" in renderer and "stasis_pod_open.json" in renderer, "Custom oversized pod renderer missing"
           assert "RenderShape.INVISIBLE" in pod and "Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D)" in pod, "Pod needs symmetric interaction and custom rendering"
