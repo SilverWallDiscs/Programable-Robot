@@ -64,7 +64,7 @@ public interface StasisPodExtendedRaycastMixin {
                     if (distance >= bestDistance) continue;
 
                     Vec3 ray = to.subtract(from);
-                    Direction face = Direction.getNearest(-ray.x, -ray.y, -ray.z);
+                    Direction face = Direction.getNearest((int) Math.round(-ray.x), (int) Math.round(-ray.y), (int) Math.round(-ray.z), Direction.NORTH);
                     bestDistance = distance;
                     cir.setReturnValue(new BlockHitResult(hit, face, podPos, false));
                 }
