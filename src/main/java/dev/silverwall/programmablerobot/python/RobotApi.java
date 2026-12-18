@@ -153,6 +153,65 @@ public final class RobotApi {
         });
     }
 
+    /** Direct server-thread attack used by the Stasis Pod controller. */
+    public boolean remoteAttackEntity() {
+        LivingEntity target = traceLivingTarget(5.0D);
+        if (target == null) return false;
+
+        FakePlayer fakePlayer = FakePlayer.get(level);
+        fakePlayer.setPos(robot.getX(), robot.getY(), robot.getZ());
+        fakePlayer.setYRot(robot.getYRot());
+        fakePlayer.setXRot(robot.getXRot());
+        fakePlayer.setItemInHand(InteractionHand.MAIN_HAND, robot.getRobotHand().copy());
+        if (target instanceof RobotEntity targetRobot) targetRobot.markRobotAttackCredit();
+        fakePlayer.attack(target);
+        robot.setRobotHand(fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy());
+        return true;
+    }
+
+    /** Starts real block mining without scheduling a nested server-thread task. */
+    public boolean remoteStartMining() {
+        if (robot.isMining()) return true;
+        BlockHitResult sight = traceLooking(6.0D);
+        if (sight == null) return false;
+
+        BlockPos target = sight.getBlockPos();
+        BlockState state = level.getBlockState(target);
+        if (state.isAir() || state.getDestroySpeed(level, target) < 0.0F) return false;
+
+        FakePlayer fakePlayer = FakePlayer.get(level);
+        fakePlayer.setPos(robot.getX(), robot.getY(), robot.getZ());
+        fakePlayer.setYRot(robot.getYRot());
+        fakePlayer.setXRot(robot.getXRot());
+        fakePlayer.setItemInHand(InteractionHand.MAIN_HAND, robot.getRobotHand().copy());
+
+        float progressPerTick = state.getDestroyProgress(fakePlayer, level, target);
+        if (progressPerTick <= 0.0F) return false;
+
+        CompletableFuture<Boolean> mining = robot.beginMining(target, progressPerTick, () -> {
+            boolean destroyed = level.destroyBlock(target, true, fakePlayer);
+            if (destroyed) {
+                fakePlayer.getItemInHand(InteractionHand.MAIN_HAND)
+                        .mineBlock(level, state, target, fakePlayer);
+            }
+            robot.setRobotHand(fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy());
+            return destroyed;
+        });
+        return !mining.isDone();
+    }
+
+    /** Stops a held mouse mining action when the pilot releases the button. */
+    public void remoteStopMining() {
+        if (robot.isMining()) robot.cancelRobotAction();
+    }
+
+    /** Direct right-click interaction for remote control, including BlockItem placement. */
+    public String remoteUse() {
+        UseOutcome outcome = interactWithTarget(robot.getRobotHand().copy());
+        robot.setRobotHand(outcome.remaining().copy());
+        return outcome.message();
+    }
+
     @HostAccess.Export
     public boolean break_block() {
         CompletableFuture<Boolean> action = onServer(() -> {
