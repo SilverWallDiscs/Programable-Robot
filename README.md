@@ -114,3 +114,12 @@ The distributable mod jar is created in `build/libs/`.
 ## Models and animation
 
 The robot uses its Blockbench model with UV offsets corrected for the torso and a right-hand attachment point for equipped items, alongside its animated walking and mining arm animations. See `assets/programmable_robot/blockbench/README.md` for the prepared Blockbench replacement workflow. The robot model layer and texture lookup are kept separate from server-side behaviour and Python runtime.
+
+### Controller Station model assets
+
+The full Stasis Pod/Controller Station geometry is stored in
+`assets/programmable_robot/blockbench_runtime/` and loaded by its custom block-entity
+renderer. It is intentionally kept outside `models/`, because the capsule spans multiple
+blocks and its coordinates exceed the bounds accepted by vanilla cuboid models.
+The vanilla block models are safe anchors; the inventory model is uniformly fitted
+to the normal 0–16 model bounds while retaining the source UVs and rotations.
