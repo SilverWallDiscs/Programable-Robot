@@ -302,7 +302,15 @@ jobs:
           )
           assert "RenderShape.MODEL" in pod and "Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D)" in pod, "Pod needs an empty anchor model for its custom block-entity renderer and full symmetric interaction bounds"
           raycast = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodExtendedRaycastMixin.java").read_text(encoding="utf-8")
-          assert "Math.min(from.y, to.y) - 4.25D" in raycast and "Math.max(from.y, to.y)" in raycast, "Controller Station raycast must find the anchor from its full model height"
+          assert "AABB localBounds = StasisPodBlock.getModelBounds(BlockPos.ZERO)" in raycast, (
+              "Controller Station raycast must derive candidate anchors from every generated model part"
+          )
+          assert "localBounds.maxY" in raycast and "localBounds.minY" in raycast, (
+              "Controller Station raycast must cover the complete generated model height"
+          )
+          assert "AABB localBounds = StasisPodBlock.getModelBounds(BlockPos.ZERO)" in collision_mixin, (
+              "World collisions must search anchors from full model bounds, not only the anchor cell"
+          )
           range_mixin = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodInteractionRangeMixin.java").read_text(encoding="utf-8")
           assert "StasisPodInteractionRangeMixin" in mixins and "isWithinBlockInteractionRange" in range_mixin, (
               "The full Controller Station must participate in vanilla block reach validation"
