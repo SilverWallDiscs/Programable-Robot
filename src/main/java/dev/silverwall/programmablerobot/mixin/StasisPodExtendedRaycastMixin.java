@@ -34,14 +34,15 @@ public interface StasisPodExtendedRaycastMixin {
         double bestDistance = current == null ? Double.POSITIVE_INFINITY
                 : from.distanceToSqr(current.getLocation());
 
-        int minX = net.minecraft.util.Mth.floor(Math.min(from.x, to.x) - 3.0D);
-        // A ray can hit the roof while the anchor block is several blocks below it.
-        // Search down by the complete model height, not just one block around the ray.
-        int minY = net.minecraft.util.Mth.floor(Math.min(from.y, to.y) - 4.25D);
-        int minZ = net.minecraft.util.Mth.floor(Math.min(from.z, to.z) - 3.0D);
-        int maxX = net.minecraft.util.Mth.floor(Math.max(from.x, to.x) + 3.0D);
-        int maxY = net.minecraft.util.Mth.floor(Math.max(from.y, to.y));
-        int maxZ = net.minecraft.util.Mth.floor(Math.max(from.z, to.z) + 3.0D);
+        // Candidate anchors are derived from the model AABB, not from a
+        // small cube around the ray. This includes the roof and all four sides.
+        final double epsilon = 1.0E-5D;
+        int minX = net.minecraft.util.Mth.floor(Math.min(from.x, to.x) - 2.5D - epsilon);
+        int minY = net.minecraft.util.Mth.floor(Math.min(from.y, to.y) - 4.25D - epsilon);
+        int minZ = net.minecraft.util.Mth.floor(Math.min(from.z, to.z) - 2.5D - epsilon);
+        int maxX = net.minecraft.util.Mth.floor(Math.max(from.x, to.x) + 1.5D + epsilon);
+        int maxY = net.minecraft.util.Mth.floor(Math.max(from.y, to.y) + epsilon);
+        int maxZ = net.minecraft.util.Mth.floor(Math.max(from.z, to.z) + 1.5D + epsilon);
 
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         for (int x = minX; x <= maxX; x++) {
@@ -51,13 +52,8 @@ public interface StasisPodExtendedRaycastMixin {
                     BlockState state = ((BlockGetter) (Object) this).getBlockState(cursor);
                     if (!state.is(ModBlocks.STASIS_POD)) continue;
 
-                    // The complete Blockbench mesh bounds around the anchor.
-                    // The X/Z envelope is symmetric under all four horizontal facings.
                     BlockPos podPos = cursor.immutable();
-                    AABB modelBounds = new AABB(
-                            x - 1.5D, y, z - 1.5D,
-                            x + 2.5D, y + 4.25D, z + 2.5D
-                    );
+                    AABB modelBounds = StasisPodBlock.getModelBounds(podPos);
                     Optional<Vec3> intersection = modelBounds.clip(from, to);
                     if (intersection.isEmpty()) continue;
 
