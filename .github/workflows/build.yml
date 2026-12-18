@@ -157,9 +157,18 @@ jobs:
           assert open_model["render_type"] == "translucent"
           assert closed_model["render_type"] == "translucent"
           assert "glass" in closed_model["textures"]
+          item_model = json.loads((root / "models/item/stasis_pod.json").read_text())
+          assert len(item_model["elements"]) == 128, "Controller Station item model must contain the closed pod geometry"
+          assert item_model["textures"]["pod"] == "programmable_robot:block/stasis_pod"
+          assert item_model["textures"]["glass"] == "programmable_robot:block/stasis_pod_glass"
+          item_faces = [face for element in item_model["elements"] for face in element["faces"].values()]
+          assert any(face["texture"] == "#pod" for face in item_faces), "Controller Station has no pod texture faces"
+          assert any(face["texture"] == "#glass" for face in item_faces), "Controller Station has no glass texture faces"
+          item_definition = json.loads((root / "items/stasis_pod.json").read_text())
+          assert item_definition["model"]["model"] == "programmable_robot:item/stasis_pod"
           assert (root / "blockstates/stasis_pod.json").is_file()
           assert (root / "items/stasis_pod.json").is_file()
-          print("STASIS_POD_OK cubes=133 groups=15 locator=Steve_Position headset=VR_Headset glass=Glass textures=2 open=120 closed=128")
+          print("STASIS_POD_OK cubes=133 groups=15 locator=Steve_Position headset=VR_Headset glass=Glass textures=2 open=120 closed=128 item=128")
           PY
 
       - name: Verify Stasis Pod remote session safeguards
@@ -210,9 +219,13 @@ jobs:
           assert "StasisPodSessions.handleControl" in networking
           assert "EXIT_CONTROL_BUTTON" in menu and "StasisPodSessions.returnToPod" in menu
           assert "openRemoteRobotMenu" in menus and "isRemoteMode()" in menu
-          assert "options.keyInventory.setKey(InputConstants.UNKNOWN)" in client
-          assert "InputConstants.KEY_E" in client and "KeyMappingHelper.registerKeyMapping" in client
-          assert "remoteInventoryKey.consumeClick()" in client and "CameraType.FIRST_PERSON" in client
+          assert "options.keyInventory.setKey" not in client and "remoteInventoryKey" not in client, (
+              "Vanilla inventory E must never be unbound or replaced with a second key mapping"
+          )
+          assert "consumeRemoteInventoryPriority" in client and "CameraType.FIRST_PERSON" in client
+          assert "keyInventory.consumeClick()" in input_mixin, (
+              "The robot must consume the vanilla E click before Minecraft opens player inventory"
+          )
           assert "pendingInventoryOpen" in client and "boolean openInventory = pendingInventoryOpen" in client, (
               "Inventory key presses must survive client packet handling"
           )
@@ -255,17 +268,28 @@ jobs:
           assert "api.remoteAttackEntity()" in sessions and "api.remoteStartMining()" in sessions and "api.remoteStopMining()" in sessions, "Stasis Pod must route held attack and release into robot mining"
           assert "api.remoteUse()" in sessions and "new RobotApi(robot, session.level).use()" not in sessions, "Remote use must not call a nested server executor"
           assert "useWithoutItem(" in pod and "useItemOn(" in pod and "UseBlockCallback" not in networking, "Controller Station must enter on ordinary right-click"
-          assert "restorePlayerInventory(client.options)" in client and "remoteInventoryKey.setKey(InputConstants.UNKNOWN)" in client, "Vanilla E binding must be restored when returning from robot control"
+          assert "consumeRemoteInventoryPriority" in client and "client.options.keyInventory.consumeClick()" in client, (
+              "Robot inventory must take priority using the same, still-bound Minecraft E key"
+          )
           assert "client.gui.screen().onClose()" in client and "isRemoteMenuOpen(client)" in client, "Remote E must close the robot inventory when pressed again"
           assert "hud/heart/container" in hud and "hud/heart/full" in hud and "hud/heart/half" in hud, "Robot health hearts missing"
           assert "getRobotHand()" in hud and "graphics.item(hand" in hud, "Robot one-item hotbar missing"
           assert "WASD" not in hud and "ESPACIO" not in hud and "inventario" not in hud, "Robot HUD must not show control hints"
           robot_screen = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/RobotScreen.java").read_text(encoding="utf-8")
           assert "if (!menu.isRemoteMode())" in robot_screen and "EXIT_CONTROL_BUTTON" in robot_screen, "Remote inventory must hide Run and keep the exit control"
-          assert "LINK START" not in transition and "LINK TERMINATED" not in transition and "graphics.text" not in transition, "Warp transition must be textless"
-          item_model = Path("src/main/resources/assets/programmable_robot/models/item/stasis_pod.json").read_text(encoding="utf-8")
-          assert "programmable_robot:block/stasis_pod_open" in item_model, "Controller Station item must inherit the textured Blockbench model"
-          print("STASIS_POD_SESSION_OK range=40 one-controller-per-robot body-protected remote-inventory battery-hud exit-link")
+          fov_mixin = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodFovMixin.java").read_text(encoding="utf-8")
+          assert "StasisPodFovMixin" in mixins and 'method = "getFov"' in fov_mixin
+          assert "getTransitionFovBoost" in fov_mixin and "178.0F" in fov_mixin
+          assert "advanceTransition" in transition and "0x00FFFFFF" in transition and "graphics.text" not in transition
+          assert "options.keyInventory.setKey" not in client, "Do not unbind the player's inventory key"
+          assert "graphics.fill(0, screenHeight - 48, screenWidth" not in hud, "Robot HUD must not draw a full-width bottom bar"
+          packer = Path("tools/pack_stasis_pod.py").read_text(encoding="utf-8")
+          assert "item_model = build_model(source, closed=True)" in packer
+          assert '"pod": "programmable_robot:block/stasis_pod"' in packer
+          assert '"glass": "programmable_robot:block/stasis_pod_glass"' in packer
+          item_definition = Path("src/main/resources/assets/programmable_robot/items/stasis_pod.json").read_text(encoding="utf-8")
+          assert '"programmable_robot:item/stasis_pod"' in item_definition, "Controller Station item definition must resolve its dedicated item model"
+          print("STASIS_POD_SESSION_OK range=40 one-controller-per-robot body-protected remote-E-priority compact-HUD FOV-white-transition dedicated-item-textures")
           PY
 
       - name: Verify registered sound events and playable OGG assets
