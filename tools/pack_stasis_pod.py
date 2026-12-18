@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Pack the Stasis Pod Blockbench model, textures and dedicated Controller Station item model."""
+"""Pack the original Blockbench Stasis Pod geometry, UVs, rotations and textures."""
 from __future__ import annotations
 
 import base64
 import gzip
 import json
-import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "src/main/resources/assets/programmable_robot"
+POD_TEXTURE = "programmable_robot:block/stasis_pod"
+GLASS_TEXTURE = "programmable_robot:block/stasis_pod_glass"
 
 
 def read_chunks(prefix: str) -> str:
-    paths = sorted(ROOT.glob(prefix + "_*.b64"),
-                   key=lambda path: int(path.stem.rsplit("_", 1)[1]))
+    paths = sorted(
+        ROOT.glob(prefix + "_*.b64"),
+        key=lambda path: int(path.stem.rsplit("_", 1)[1]),
+    )
     if not paths:
         raise SystemExit(f"Missing {prefix} data chunks")
     indexes = [int(path.stem.rsplit("_", 1)[1]) for path in paths]
@@ -22,35 +25,24 @@ def read_chunks(prefix: str) -> str:
     return "".join(path.read_text(encoding="ascii").strip() for path in paths)
 
 
-def rotate(vector, rotation):
-    x, y, z = vector
-    rx, ry, rz = (math.radians(float(value)) for value in rotation)
-    if abs(rx) > 1e-7:
-        c, s = math.cos(rx), math.sin(rx)
-        y, z = y * c - z * s, y * s + z * c
-    if abs(ry) > 1e-7:
-        c, s = math.cos(ry), math.sin(ry)
-        x, z = x * c + z * s, -x * s + z * c
-    if abs(rz) > 1e-7:
-        c, s = math.cos(rz), math.sin(rz)
-        x, y = x * c - y * s, x * s + y * c
-    return x, y, z
+def is_rotated(rotation) -> bool:
+    return rotation is not None and any(abs(float(value)) > 1e-6 for value in rotation)
 
 
-def transform(point, chain):
-    for origin, rotation in reversed(chain):
-        relative = tuple(point[index] - origin[index] for index in range(3))
-        rotated = rotate(relative, rotation)
-        point = tuple(rotated[index] + origin[index] for index in range(3))
-    return point
-
-
-NORMALS = {
-    "north": (0, 0, -1), "south": (0, 0, 1),
-    "east": (1, 0, 0), "west": (-1, 0, 0),
-    "up": (0, 1, 0), "down": (0, -1, 0),
-}
-FACE_BY_NORMAL = {value: key for key, value in NORMALS.items()}
+def model_rotation(rotation, origin, y_offset: float = 0.0):
+    """Keep Blockbench's complete pivot and XYZ rotation for Minecraft 26.4."""
+    if not is_rotated(rotation):
+        return None
+    return {
+        "origin": [
+            round(float(origin[0]) + 8.0, 4),
+            round(float(origin[1]) + y_offset, 4),
+            round(float(origin[2]) + 8.0, 4),
+        ],
+        "x": round(float(rotation[0]), 4),
+        "y": round(float(rotation[1]), 4),
+        "z": round(float(rotation[2]), 4),
+    }
 
 
 def build_model(source: dict, closed: bool) -> dict:
@@ -58,98 +50,139 @@ def build_model(source: dict, closed: bool) -> dict:
     elements = {element["uuid"]: element for element in source["elements"]}
     output = []
 
-    def walk(node, chain, names):
+    def walk(node, current_group=None):
         if isinstance(node, dict):
             group = groups.get(node["uuid"])
-            if not group:
+            if group is None:
                 return
-            name = group["name"]
-            # The actual player is rendered at Steve_Position by Minecraft.
-            if name == "Steve_Position":
+            if group["name"] == "Steve_Position":
+                # This is a locator, not pod geometry. The live player occupies it.
                 return
-            # Glass is only part of the closed animation endpoint.
-            if name == "Glass" and not closed:
-                return
-            chain = chain + [(group.get("origin", [0, 0, 0]),
-                              group.get("rotation", [0, 0, 0]))]
-            names = names + (name,)
             for child in node.get("children", []):
-                walk(child, chain, names)
+                walk(child, group)
             return
 
         element = elements.get(node)
-        if not element or element.get("type", "cube") != "cube" or element.get("export", True) is False:
+        if element is None or element.get("type", "cube") != "cube":
+            return
+        if element.get("export", True) is False:
+            return
+        if current_group is None:
+            raise SystemExit(f"Blockbench element {element.get('name')} has no parent group")
+
+        group_rotation = current_group.get("rotation", [0, 0, 0])
+        element_rotation = element.get("rotation")
+        if is_rotated(group_rotation) and is_rotated(element_rotation):
+            raise SystemExit(
+                f"Element {element.get('name')} has both group and element rotations; "
+                "the packer requires a combined pivot transform for this model."
+            )
+
+        headset_offset = -6.75 if closed and current_group["name"] == "VR_Headset" else 0.0
+        rotation = element_rotation if is_rotated(element_rotation) else group_rotation
+        pivot = (
+            element.get("origin", [0, 0, 0])
+            if is_rotated(element_rotation)
+            else current_group.get("origin", [0, 0, 0])
+        )
+
+        faces = {}
+        for direction, definition in element.get("faces", {}).items():
+            if not definition or definition.get("texture") is None:
+                continue
+            texture_id = int(definition["texture"])
+            if texture_id == 0:
+                texture = "#pod"
+            elif texture_id == 1:
+                texture = "#glass"
+            else:
+                raise SystemExit(
+                    f"Unknown Blockbench texture id {texture_id} on {element.get('name')}"
+                )
+
+            uv = definition.get("uv")
+            if uv is None or len(uv) != 4:
+                raise SystemExit(f"Missing/invalid UV rectangle on {element.get('name')}:{direction}")
+            face = {
+                "uv": [round(float(value) / 16.0, 4) for value in uv],
+                "texture": texture,
+            }
+            face_rotation = int(definition.get("rotation", 0))
+            if face_rotation:
+                face["rotation"] = face_rotation
+            faces[direction] = face
+
+        if not faces:
             return
 
-        corners = [
-            transform((x, y, z), chain)
-            for x in (element["from"][0], element["to"][0])
-            for y in (element["from"][1], element["to"][1])
-            for z in (element["from"][2], element["to"][2])
+        from_pos = [
+            round(float(element["from"][0]) + 8.0, 4),
+            round(float(element["from"][1]) + headset_offset, 4),
+            round(float(element["from"][2]) + 8.0, 4),
         ]
-        minimum = [min(point[i] for point in corners) for i in range(3)]
-        maximum = [max(point[i] for point in corners) for i in range(3)]
-
-        # The Close clip lowers the headset by 6.75 px onto the player's face.
-        if closed and "VR_Headset" in names:
-            minimum[1] -= 6.75
-            maximum[1] -= 6.75
-
-        # Blockbench origin is the center of the pod; Minecraft block models use
-        # block-local coordinates, so center X/Z at 8 px.
-        minimum = [minimum[0] + 8, minimum[1], minimum[2] + 8]
-        maximum = [maximum[0] + 8, maximum[1], maximum[2] + 8]
-
-        total_rotation = [
-            sum(float(item[1][i]) for item in chain) for i in range(3)
+        to_pos = [
+            round(float(element["to"][0]) + 8.0, 4),
+            round(float(element["to"][1]) + headset_offset, 4),
+            round(float(element["to"][2]) + 8.0, 4),
         ]
-        faces = {}
-        for face, info in element.get("faces", {}).items():
-            if not info or info.get("texture") is None:
-                continue
-            normal = NORMALS.get(face)
-            if normal is None:
-                continue
-            turned = tuple(int(round(value)) for value in rotate(normal, total_rotation))
-            target = FACE_BY_NORMAL.get(turned, face)
-            uv = info.get("uv", [0, 0, 256, 256])
-            face_data = {
-                "uv": [round(float(value) / 16.0, 4) for value in uv],
-                "texture": "#glass" if info.get("texture", 0) == 1 else "#pod",
-            }
-            if info.get("rotation") in (0, 90, 180, 270):
-                face_data["rotation"] = info["rotation"]
-            faces[target] = face_data
 
-        north = element.get("faces", {}).get("north") or next(
-            (face for face in element.get("faces", {}).values() if face), {}
-        )
-        depth = float(element["to"][2]) - float(element["from"][2])
-        north_uv = north.get("uv", [0, 0, 256, 256])
-        uv_offset = [
-            round(float(north_uv[0]) - depth, 4),
-            round(float(north_uv[1]) - depth, 4),
-        ]
-        output.append({
-            "from": [round(value, 4) for value in minimum],
-            "to": [round(value, 4) for value in maximum],
-            "uv_offset": uv_offset,
+        baked = {
+            "from": from_pos,
+            "to": to_pos,
             "faces": faces,
-        })
+        }
+        rotation_json = model_rotation(rotation, pivot, headset_offset)
+        if rotation_json is not None:
+            baked["rotation"] = rotation_json
+        output.append(baked)
 
     for root in source["outliner"]:
-        walk(root, [], ())
+        walk(root)
 
-    model = {
+    return {
         "parent": "minecraft:block/block",
         "render_type": "translucent",
         "textures": {
-            "pod": "programmable_robot:block/stasis_pod",
-            "glass": "programmable_robot:block/stasis_pod_glass",
+            "pod": POD_TEXTURE,
+            "glass": GLASS_TEXTURE,
+            "particle": POD_TEXTURE,
         },
         "elements": output,
     }
-    return model
+
+
+def verify_rotations(source: dict, model: dict, suffix: str):
+    """Fail the build if any authored rotated parts were flattened into AABBs."""
+    source_by_name = {element["name"]: element for element in source["elements"]}
+    packed_by_name = {element["name"]: element for element in model["elements"] if "name" in element}
+    rotated_source = [
+        element for element in source["elements"]
+        if is_rotated(element.get("rotation"))
+    ]
+    if not rotated_source:
+        raise SystemExit("Blockbench source has no rotated elements; expected the supplied pod model")
+
+    rotation_count = sum("rotation" in element for element in model["elements"])
+    if rotation_count < 30:
+        raise SystemExit(
+            f"{suffix} model lost Blockbench rotation data: only {rotation_count} pivots survived"
+        )
+    if not any(
+        element.get("rotation", {}).get("y") == 45.0
+        for element in model["elements"]
+    ):
+        raise SystemExit(f"{suffix} model is missing the authored 45-degree geometry")
+    if not any(
+        element.get("rotation", {}).get("y") == 315.0
+        for element in model["elements"]
+    ):
+        raise SystemExit(f"{suffix} model is missing the authored 315-degree geometry")
+    if not any(
+        element.get("rotation", {}).get("y") == -90.0
+        for element in model["elements"]
+    ):
+        raise SystemExit(f"{suffix} model is missing the rotated neural cradle/headset groups")
+    return rotation_count
 
 
 def main():
@@ -157,64 +190,75 @@ def main():
     source = json.loads(gzip.decompress(packed))
     if len(source.get("elements", [])) != 133 or len(source.get("groups", [])) != 15:
         raise SystemExit("Unexpected Stasis Pod Blockbench geometry")
-    group_names = {group["name"] for group in source["groups"]}
-    if "Steve_Position" not in group_names or "VR_Headset" not in group_names:
-        raise SystemExit("Stasis Pod model is missing the Steve_Position or VR_Headset group")
+
+    groups = {group["name"]: group for group in source["groups"]}
+    if not {"Steve_Position", "VR_Headset", "Glass", "Base", "Top_Cap", "Pillar"} <= groups.keys():
+        raise SystemExit("Stasis Pod is missing a required Blockbench group/locator")
+    if groups["Steve_Position"]["origin"] != [-3.5, 11, 0]:
+        raise SystemExit("The Steve_Position locator moved; collision and player placement need review")
 
     output = ROOT / "models/block"
     output.mkdir(parents=True, exist_ok=True)
     for suffix, closed in (("open", False), ("closed", True)):
         model = build_model(source, closed)
+        rotation_count = verify_rotations(source, model, suffix)
         path = output / f"stasis_pod_{suffix}.json"
         path.write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")
-        print(f"STASIS_POD_MODEL_OK state={suffix} cubes={len(model['elements'])}")
+        print(
+            f"STASIS_POD_MODEL_OK state={suffix} cubes={len(model['elements'])} "
+            f"rotated_elements={rotation_count}"
+        )
 
-    # A dedicated item model contains its own closed-state geometry and both
-    # texture references. It no longer relies on the block model as a parent,
-    # which keeps the Blockbench UV atlas attached to the Controller Station.
+    # The Controller Station is a real 3D item model, not an untextured anchor
+    # or a flattened approximation. Keep all Blockbench face UVs and pivots.
     item_model = build_model(source, closed=True)
-    item_model["gui_light"] = "front"
+    item_model["gui_light"] = "side"
     item_model["display"] = {
         "gui": {
             "rotation": [25, 225, 0],
             "translation": [0, 0, 0],
-            "scale": [0.22, 0.22, 0.22]
+            "scale": [0.22, 0.22, 0.22],
         },
         "ground": {
             "rotation": [0, 0, 0],
             "translation": [0, 2, 0],
-            "scale": [0.14, 0.14, 0.14]
+            "scale": [0.14, 0.14, 0.14],
         },
         "fixed": {
             "rotation": [0, 0, 0],
             "translation": [0, 0, 0],
-            "scale": [0.18, 0.18, 0.18]
+            "scale": [0.18, 0.18, 0.18],
         },
         "thirdperson_righthand": {
             "rotation": [75, 45, 0],
             "translation": [0, 2.5, 0],
-            "scale": [0.16, 0.16, 0.16]
+            "scale": [0.16, 0.16, 0.16],
         },
         "firstperson_righthand": {
             "rotation": [0, 45, 0],
             "translation": [0, 0, 0],
-            "scale": [0.16, 0.16, 0.16]
-        }
+            "scale": [0.16, 0.16, 0.16],
+        },
     }
-    if not any(face.get("texture") == "#pod"
-               for element in item_model["elements"]
-               for face in element["faces"].values()):
-        raise SystemExit("Controller Station item model contains no pod-textured faces")
-    if not any(face.get("texture") == "#glass"
-               for element in item_model["elements"]
-               for face in element["faces"].values()):
-        raise SystemExit("Controller Station item model contains no glass-textured faces")
+    item_rotation_count = verify_rotations(source, item_model, "item")
+    item_faces = [
+        face
+        for element in item_model["elements"]
+        for face in element["faces"].values()
+    ]
+    if not any(face["texture"] == "#pod" for face in item_faces):
+        raise SystemExit("Controller Station item has no pod-texture faces")
+    if not any(face["texture"] == "#glass" for face in item_faces):
+        raise SystemExit("Controller Station item has no glass-texture faces")
     item_output = ROOT / "models/item"
     item_output.mkdir(parents=True, exist_ok=True)
     (item_output / "stasis_pod.json").write_text(
         json.dumps(item_model, separators=(",", ":")), encoding="utf-8"
     )
-    print(f"CONTROLLER_STATION_ITEM_OK cubes={len(item_model['elements'])} textures=pod+glass")
+    print(
+        f"CONTROLLER_STATION_ITEM_OK cubes={len(item_model['elements'])} "
+        f"rotated_elements={item_rotation_count} textures=pod+glass"
+    )
 
     texture_dir = ROOT / "textures/block"
     texture_dir.mkdir(parents=True, exist_ok=True)
