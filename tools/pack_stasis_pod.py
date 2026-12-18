@@ -58,6 +58,9 @@ def build_model(source: dict, closed: bool) -> dict:
             if group["name"] == "Steve_Position":
                 # This is a locator, not pod geometry. The live player occupies it.
                 return
+            if group["name"] == "Glass" and not closed:
+                # The eight glass panels are raised out of the open pod.
+                return
             for child in node.get("children", []):
                 walk(child, group)
             return
@@ -184,6 +187,9 @@ def main():
     groups = {group["name"]: group for group in source["groups"]}
     if not {"Steve_Position", "VR_Headset", "Glass", "Base", "Top_Cap", "Pillar"} <= groups.keys():
         raise SystemExit("Stasis Pod is missing a required Blockbench group/locator")
+    rotated_groups = [(group["name"], group.get("rotation")) for group in source["groups"]
+                      if is_rotated(group.get("rotation"))]
+    print(f"STASIS_POD_SOURCE_GROUP_ROTATIONS {rotated_groups}")
     if groups["Steve_Position"]["origin"] != [-3.5, 11, 0]:
         raise SystemExit("The Steve_Position locator moved; collision and player placement need review")
 
