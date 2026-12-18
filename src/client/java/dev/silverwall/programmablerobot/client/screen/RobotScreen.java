@@ -33,8 +33,7 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
     private static final int RUN_HEIGHT = 18;
 
     public RobotScreen(RobotMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, SCREEN_WIDTH, SCREEN_HEIGHT);
-        if (menu.isRemoteMode()) imageHeight = 184;
+        super(menu, inventory, title, SCREEN_WIDTH, menu.isRemoteMode() ? 184 : SCREEN_HEIGHT);
         titleLabelX = 12;
         titleLabelY = 10;
         inventoryLabelX = 12;
