@@ -236,6 +236,8 @@ jobs:
           render_state = Path("src/client/java/dev/silverwall/programmablerobot/client/render/StasisPodRenderState.java").read_text(encoding="utf-8")
           mixins = Path("src/main/resources/programmable_robot.mixins.json").read_text(encoding="utf-8")
           renderer = Path("src/client/java/dev/silverwall/programmablerobot/client/render/StasisPodRenderer.java").read_text(encoding="utf-8")
+          assert 'Identifier.fromNamespaceAndPath("programmable_robot", "textures/block/stasis_pod.png")' in renderer, "Placed Controller Station renderer must resolve the full POD texture resource path"
+          assert 'Identifier.fromNamespaceAndPath("programmable_robot", "textures/block/stasis_pod_glass.png")' in renderer, "Placed Controller Station renderer must resolve the full GLASS texture resource path"
           assert "StasisPodControlInputMixin" in mixins and 'method = "startAttack"' in input_mixin and 'method = "startUseItem"' in input_mixin, "Vanilla local attack/use must be routed through remote robot control"
           assert "animationStartTime" in render_state and "state.openProgress" in renderer and "renderAnimatedGlass" in renderer, "Blockbench open/close animation must be interpolated"
           assert "CLOSED_GEOMETRY.podFaces, OPEN_GEOMETRY.podFaces" in renderer and "1.0F - openProgress" in renderer, "Stasis Pod glass and headset animation endpoints must match Blockbench Open/Close direction"
