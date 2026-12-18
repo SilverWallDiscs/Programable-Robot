@@ -90,7 +90,7 @@ public final class StasisPodRenderer implements BlockEntityRenderer<StasisPodBlo
         poseStack.translate(-0.5D, 0.0D, -0.5D);
 
         if (!OPEN_GEOMETRY.podFaces.isEmpty()) {
-            RenderType cutout = RenderTypes.entityCutoutNoCull(POD_TEXTURE);
+            RenderType cutout = RenderTypes.entityTranslucent(POD_TEXTURE);
             collector.submitCustomGeometry(poseStack, cutout, (pose, vertices) -> {
                 if (OPEN_GEOMETRY.podFaces.size() == CLOSED_GEOMETRY.podFaces.size()) {
                     renderInterpolatedFaces(CLOSED_GEOMETRY.podFaces, OPEN_GEOMETRY.podFaces,
