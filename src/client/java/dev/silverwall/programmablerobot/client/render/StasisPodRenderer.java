@@ -47,14 +47,38 @@ public final class StasisPodRenderer implements BlockEntityRenderer<StasisPodBlo
                                    float partialTick, Vec3 cameraPosition,
                                    ModelFeatureRenderer.CrumblingOverlay breakProgress) {
         BlockEntityRenderer.super.extractRenderState(be, state, partialTick, cameraPosition, breakProgress);
-        state.open = be.getBlockState().getValue(StasisPodBlock.OPEN);
+        boolean open = be.getBlockState().getValue(StasisPodBlock.OPEN);
         state.facing = be.getBlockState().getValue(StasisPodBlock.FACING);
+
+        double animationTime = be.getLevel() == null
+                ? 0.0D
+                : be.getLevel().getGameTime() + partialTick;
+
+        if (!state.animationInitialized) {
+            state.animationInitialized = true;
+            state.open = open;
+            state.openProgress = open ? 1.0F : 0.0F;
+            state.animationStartProgress = state.openProgress;
+            state.animationTargetProgress = state.openProgress;
+            state.animationStartTime = animationTime;
+        } else if (state.open != open) {
+            state.open = open;
+            state.animationStartProgress = state.openProgress;
+            state.animationTargetProgress = open ? 1.0F : 0.0F;
+            state.animationStartTime = animationTime;
+        }
+
+        // The supplied Blockbench Open/Close clips are 0.5 seconds (10 game ticks).
+        float t = (float) Math.max(0.0D, Math.min(1.0D,
+                (animationTime - state.animationStartTime) / 10.0D));
+        state.openProgress = state.animationStartProgress
+                + (state.animationTargetProgress - state.animationStartProgress) * t;
     }
 
     @Override
     public void submit(StasisPodRenderState state, PoseStack poseStack,
                        SubmitNodeCollector collector, CameraRenderState camera) {
-        Geometry geometry = state.open ? OPEN_GEOMETRY : CLOSED_GEOMETRY;
+        float openProgress = Math.max(0.0F, Math.min(1.0F, state.openProgress));
         poseStack.pushPose();
         poseStack.translate(0.5D, 0.0D, 0.5D);
         poseStack.rotateDegrees(Axis.YP, switch (state.facing) {
@@ -65,21 +89,66 @@ public final class StasisPodRenderer implements BlockEntityRenderer<StasisPodBlo
         });
         poseStack.translate(-0.5D, 0.0D, -0.5D);
 
-        if (!geometry.podFaces.isEmpty()) {
+        if (!OPEN_GEOMETRY.podFaces.isEmpty()) {
             RenderType cutout = RenderTypes.entityCutout(POD_TEXTURE);
-            collector.submitCustomGeometry(poseStack, cutout,
-                    (pose, vertices) -> renderFaces(geometry.podFaces, pose, vertices, state.lightCoords));
+            collector.submitCustomGeometry(poseStack, cutout, (pose, vertices) -> {
+                if (OPEN_GEOMETRY.podFaces.size() == CLOSED_GEOMETRY.podFaces.size()) {
+                    renderInterpolatedFaces(OPEN_GEOMETRY.podFaces, CLOSED_GEOMETRY.podFaces,
+                            openProgress, pose, vertices, state.lightCoords);
+                } else {
+                    Geometry endpoint = openProgress >= 0.5F ? OPEN_GEOMETRY : CLOSED_GEOMETRY;
+                    renderFaces(endpoint.podFaces, pose, vertices, state.lightCoords);
+                }
+            });
         }
-        if (!geometry.glassFaces.isEmpty()) {
+
+        if (openProgress > 0.001F && !CLOSED_GEOMETRY.glassFaces.isEmpty()) {
             RenderType translucent = RenderTypes.entityTranslucent(GLASS_TEXTURE);
             collector.submitCustomGeometry(poseStack, translucent,
-                    (pose, vertices) -> renderFaces(geometry.glassFaces, pose, vertices, state.lightCoords));
+                    (pose, vertices) -> renderAnimatedGlass(CLOSED_GEOMETRY.glassFaces,
+                            openProgress, pose, vertices, state.lightCoords));
         }
         poseStack.popPose();
     }
 
     @Override public boolean shouldRenderOffScreen() { return true; }
     @Override public int getViewDistance() { return 128; }
+
+    private static void renderInterpolatedFaces(List<Face> openFaces, List<Face> closedFaces, float progress,
+                                                PoseStack.Pose pose, VertexConsumer vertices, int light) {
+        for (int faceIndex = 0; faceIndex < openFaces.size(); faceIndex++) {
+            Face open = openFaces.get(faceIndex);
+            Face closed = closedFaces.get(faceIndex);
+            for (int vertex = 0; vertex < 4; vertex++) {
+                float[] from = open.vertices[vertex];
+                float[] to = closed.vertices[vertex];
+                float x = from[0] + (to[0] - from[0]) * progress;
+                float y = from[1] + (to[1] - from[1]) * progress;
+                float z = from[2] + (to[2] - from[2]) * progress;
+                float[] uv = open.uv[vertex];
+                vertices.addVertex(pose.pose(), x / 16.0F, y / 16.0F, z / 16.0F)
+                        .setColor(255, 255, 255, 255).setUv(uv[0], uv[1])
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+                        .setNormal(pose, open.normal[0], open.normal[1], open.normal[2]);
+            }
+        }
+    }
+
+    private static void renderAnimatedGlass(List<Face> faces, float progress,
+                                            PoseStack.Pose pose, VertexConsumer vertices, int light) {
+        int alpha = Math.max(0, Math.min(255, Math.round(progress * 255.0F)));
+        for (Face face : faces) {
+            for (int vertex = 0; vertex < 4; vertex++) {
+                float[] point = face.vertices[vertex], uv = face.uv[vertex];
+                // The Blockbench Glass group starts 5 px raised and at zero height.
+                float y = point[1] * progress + 5.0F * (1.0F - progress);
+                vertices.addVertex(pose.pose(), point[0] / 16.0F, y / 16.0F, point[2] / 16.0F)
+                        .setColor(255, 255, 255, alpha).setUv(uv[0], uv[1])
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+                        .setNormal(pose, face.normal[0], face.normal[1], face.normal[2]);
+            }
+        }
+    }
 
     private static void renderFaces(List<Face> faces, PoseStack.Pose pose, VertexConsumer vertices, int light) {
         for (Face face : faces) {
