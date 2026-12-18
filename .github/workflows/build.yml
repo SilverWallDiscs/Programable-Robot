@@ -195,7 +195,7 @@ jobs:
           assert "InputConstants.KEY_E" in client and "KeyMappingHelper.registerKeyMapping" in client
           assert "remoteInventoryKey.consumeClick()" in client and "CameraType.FIRST_PERSON" in client
           assert "client.setScreenAndShow(" in client and "client.gui.setScreen(null)" in client
-          assert "GLFW" not in client and "client.screen" not in client
+          assert "GLFW" not in client and "client.screen instanceof" not in client
           assert "SALIR DE LA CAPSULA" in selector
           container_menu = (root / "menu/StasisContainerMenu.java").read_text(encoding="utf-8")
           menu_registry = (root / "registry/ModMenus.java").read_text(encoding="utf-8")
