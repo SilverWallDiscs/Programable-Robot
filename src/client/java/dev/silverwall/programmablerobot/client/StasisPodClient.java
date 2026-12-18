@@ -151,7 +151,7 @@ public final class StasisPodClient {
                 && remoteInventoryKey.consumeClick()) {
             if (isRemoteMenuOpen(client)) {
                 pendingInventoryOpen = false;
-                if (client.screen != null) client.screen.onClose();
+                if (client.gui.screen() != null) client.gui.screen().onClose();
                 else client.player.closeContainer();
                 return;
             }
@@ -160,7 +160,7 @@ public final class StasisPodClient {
 
         // The selector is still open while the player is physically in the pod.
         // E should be able to show the ordinary player inventory in that state.
-        if (!remoteControl && podSession && client.screen instanceof StasisPodScreen
+        if (!remoteControl && podSession && client.gui.screen() instanceof StasisPodScreen
                 && client.options.keyInventory.consumeClick()) {
             client.setScreenAndShow(new InventoryScreen(client.player));
             return;
