@@ -5,6 +5,7 @@ import dev.silverwall.programmablerobot.client.screen.StasisTransitionScreen;
 import dev.silverwall.programmablerobot.menu.RobotMenu;
 import dev.silverwall.programmablerobot.menu.StasisContainerMenu;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
+import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.network.StasisControlPayload;
 import dev.silverwall.programmablerobot.network.StasisPodLinkPayload;
 import dev.silverwall.programmablerobot.network.StasisPodOpenPayload;
@@ -14,6 +15,7 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Pose;
 
 /** Client camera, keyboard routing and the FOV/white-flash neural transition. */
@@ -42,6 +44,14 @@ public final class StasisPodClient {
     private static boolean previousNoGravity;
     private static boolean localBodyStateSaved;
 
+    // Camera yaw/pitch are client-owned while piloting. The camera renderer reads
+    // these values independently from the synchronized RobotEntity rotation.
+    private static float remoteCameraYaw;
+    private static float remoteCameraPitch;
+    private static boolean remoteCameraRotationInitialized;
+    private static boolean remoteMouseInputLogged;
+    private static boolean remoteCameraOverrideLogged;
+
     private StasisPodClient() {}
 
     public static void initialize() {
@@ -62,6 +72,10 @@ public final class StasisPodClient {
                         beginLocalPodSession(client);
                         remoteControl = true;
                         remoteRobotId = payload.robotEntityId();
+                        remoteCameraRotationInitialized = false;
+                        remoteMouseInputLogged = false;
+                        remoteCameraOverrideLogged = false;
+                        initializeRemoteCameraRotation(client);
                         pendingInventoryOpen = false;
                         startTransition(true, false);
                         client.options.setCameraType(CameraType.FIRST_PERSON);
@@ -71,6 +85,9 @@ public final class StasisPodClient {
                         int previousRobotId = remoteRobotId;
                         remoteControl = false;
                         remoteRobotId = -1;
+                        remoteCameraRotationInitialized = false;
+                        remoteMouseInputLogged = false;
+                        remoteCameraOverrideLogged = false;
                         pendingInventoryOpen = false;
 
                         // "SALIR DE LA CAPSULA" is a direct exit, not a neural
@@ -125,6 +142,9 @@ public final class StasisPodClient {
         podSession = false;
         remoteControl = false;
         remoteRobotId = -1;
+        remoteCameraRotationInitialized = false;
+        remoteMouseInputLogged = false;
+        remoteCameraOverrideLogged = false;
         if (client.player != null) client.setCameraEntity(client.player);
         pendingInventoryOpen = false;
         if (client.player != null && localBodyStateSaved) {
@@ -147,7 +167,7 @@ public final class StasisPodClient {
         client.player.setPose(Pose.STANDING);
         client.player.setDeltaMovement(0.0D, 0.0D, 0.0D);
 
-        // Mouse deltas are redirected to the robot by StasisPodMouseLookMixin.
+        // Mouse deltas update independent camera yaw/pitch through StasisPodMouseMixin.
         if (remoteControl && (!transitionActive || transitionCameraSwitched)) ensureRobotCamera();
 
         // The selector is still open while the player is physically in the pod.
@@ -178,12 +198,16 @@ public final class StasisPodClient {
             return;
         }
 
+        if (!remoteCameraRotationInitialized) {
+            initializeRemoteCameraRotation(client);
+        }
+
         boolean openInventory = pendingInventoryOpen;
         pendingInventoryOpen = false;
-        // Read the orientation from the actual camera entity. Reading the frozen
-        // pilot body here would continuously snap the robot back toward the pod.
+        // Send the independent camera angles. Entity synchronization may update the
+        // robot's render rotation, but it must never snap the operator's camera.
         ClientPlayNetworking.send(new StasisControlPayload(remoteRobotId, buttons,
-                cameraRobot.getYRot(), cameraRobot.getXRot(), openInventory));
+                remoteCameraYaw, remoteCameraPitch, openInventory));
     }
 
     /**
@@ -247,6 +271,73 @@ public final class StasisPodClient {
     private static float smoothstep(float value) {
         float t = Math.max(0.0F, Math.min(1.0F, value));
         return t * t * (3.0F - 2.0F * t);
+    }
+
+    private static boolean initializeRemoteCameraRotation(Minecraft client) {
+        if (client.level == null) return false;
+        if (!(client.level.getEntity(remoteRobotId) instanceof RobotEntity robot)) return false;
+        remoteCameraYaw = robot.getYRot();
+        remoteCameraPitch = robot.getXRot();
+        remoteCameraRotationInitialized = true;
+        return true;
+    }
+
+    /**
+     * Receives already sensitivity-scaled vanilla mouse deltas. Keep the view
+     * orientation in client-owned fields rather than relying on entity sync.
+     */
+    public static void applyRemoteMouseLook(double deltaYaw, double deltaPitch) {
+        Minecraft client = Minecraft.getInstance();
+        if (!remoteControl || client.level == null) return;
+        if (!(client.level.getEntity(remoteRobotId) instanceof RobotEntity robot)) return;
+        if (!remoteCameraRotationInitialized && !initializeRemoteCameraRotation(client)) return;
+
+        // Matches Entity.turn's 0.15-degree scale and vanilla pitch clamp.
+        remoteCameraYaw = Mth.wrapDegrees(remoteCameraYaw + (float) deltaYaw * 0.15F);
+        remoteCameraPitch = Mth.clamp(remoteCameraPitch + (float) deltaPitch * 0.15F, -90.0F, 90.0F);
+
+        // Keep the robot's local pose and the values sent to the server in sync.
+        // CameraMixin still uses the independent fields below, so server entity
+        // interpolation cannot pull the actual view back toward an older rotation.
+        robot.setYRot(remoteCameraYaw);
+        robot.setYHeadRot(remoteCameraYaw);
+        robot.setYBodyRot(remoteCameraYaw);
+        robot.setXRot(remoteCameraPitch);
+
+        if (!remoteMouseInputLogged) {
+            ProgrammableRobot.LOGGER.info(
+                    "[StasisPod] Remote mouse input captured; robotId={}, cameraYaw={}, cameraPitch={}",
+                    remoteRobotId, remoteCameraYaw, remoteCameraPitch
+            );
+            remoteMouseInputLogged = true;
+        }
+    }
+
+    /** True only after the camera handoff has completed and the remote robot is the view target. */
+    public static boolean shouldOverrideRemoteCameraRotation() {
+        Minecraft client = Minecraft.getInstance();
+        if (!remoteControl || !remoteCameraRotationInitialized || client.level == null) return false;
+        if (transitionActive && !transitionCameraSwitched) return false;
+        if (!(client.level.getEntity(remoteRobotId) instanceof RobotEntity robot)) return false;
+        return client.getCameraEntity() == robot;
+    }
+
+    public static float getRemoteCameraYaw() {
+        return remoteCameraYaw;
+    }
+
+    public static float getRemoteCameraPitch() {
+        return remoteCameraPitch;
+    }
+
+    /** One log entry proves that Camera.update actually consumed the independent view angles. */
+    public static void markRemoteCameraOverrideApplied() {
+        if (remoteCameraOverrideLogged) return;
+        ProgrammableRobot.LOGGER.info(
+                "[StasisPod] Independent camera rotation applied; robotId={}, yaw={}, pitch={}",
+                remoteRobotId, remoteCameraYaw, remoteCameraPitch
+        );
+        remoteCameraOverrideLogged = true;
     }
 
     /**
