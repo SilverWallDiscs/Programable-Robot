@@ -33,9 +33,9 @@ public final class StasisPodRenderer implements BlockEntityRenderer<StasisPodBlo
     private static final Identifier GLASS_TEXTURE =
             Identifier.fromNamespaceAndPath("programmable_robot", "block/stasis_pod_glass");
     private static final Geometry OPEN_GEOMETRY =
-            loadGeometry("/assets/programmable_robot/models/block/stasis_pod_open.json");
+            loadGeometry("/assets/programmable_robot/blockbench_runtime/stasis_pod_open.json");
     private static final Geometry CLOSED_GEOMETRY =
-            loadGeometry("/assets/programmable_robot/models/block/stasis_pod_closed.json");
+            loadGeometry("/assets/programmable_robot/blockbench_runtime/stasis_pod_closed.json");
 
     public StasisPodRenderer(BlockEntityRendererProvider.Context context) { }
 
