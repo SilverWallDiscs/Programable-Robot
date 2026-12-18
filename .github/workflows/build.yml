@@ -255,7 +255,9 @@ jobs:
           assert "state.getValue(OPEN)" in pod and "state.getValue(FACING)" in pod, (
               "Collision must update with the capsule state and all four model facings"
           )
-          assert "RenderShape.INVISIBLE" in pod and "Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D)" in pod, "Pod needs symmetric interaction and custom rendering"
+          assert "RenderShape.MODEL" in pod and "Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D)" in pod, "Pod needs an empty anchor model for its custom block-entity renderer and full symmetric interaction bounds"
+          raycast = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodExtendedRaycastMixin.java").read_text(encoding="utf-8")
+          assert "Math.min(from.y, to.y) - 4.25D" in raycast and "Math.max(from.y, to.y)" in raycast, "Controller Station raycast must find the anchor from its full model height"
           assert "StasisPodCameraMixin" in mixins and "StasisPodKeyboardInputMixin" in mixins and "StasisPodHandMixin" in mixins and "StasisPodFovMixin" in mixins and "StasisPodPlayerRenderMixin" in mixins, "Control and pod rendering mixins not registered"
           assert "StasisPodSessions.handleControl" in networking
           assert "EXIT_CONTROL_BUTTON" in menu and "StasisPodSessions.returnToPod" in menu
