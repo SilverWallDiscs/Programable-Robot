@@ -11,15 +11,11 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.entity.Entity;
 
 import java.util.UUID;
 
@@ -93,7 +89,7 @@ public final class StasisPodClientState {
                 remoteActive = false;
                 robotId = ZERO_UUID;
                 podPos = BlockPos.ZERO;
-                client.setScreen(null);
+                client.setScreen(new StasisPodTransitionScreen(false));
             }
         }
     }
@@ -113,10 +109,11 @@ public final class StasisPodClientState {
         boolean jump = client.options.keyJump.isDown();
         boolean attack = client.options.keyAttack.isDown();
         boolean use = client.options.keyUse.isDown();
+        Entity cameraEntity = client.getCameraEntity();
+        float yaw = cameraEntity == null ? client.player.getYRot() : cameraEntity.getYRot();
+        float pitch = cameraEntity == null ? client.player.getXRot() : cameraEntity.getXRot();
         ClientPlayNetworking.send(new RobotRemoteInputPayload(
-                robotId, forward, strafe,
-                client.player.getYRot(), client.player.getXRot(),
-                jump, attack, use
+                robotId, forward, strafe, yaw, pitch, jump, attack, use
         ));
 
         // The player's real body is kept in its capsule by the server.
