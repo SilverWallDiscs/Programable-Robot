@@ -64,6 +64,8 @@ public final class RobotEntity extends PathfinderMob {
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_CHARGING =
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_BATTERY =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.INT);
 
     private enum Action {
         NONE,
@@ -156,6 +158,7 @@ public final class RobotEntity extends PathfinderMob {
         builder.define(DATA_SITTING, false);
         builder.define(DATA_DANCING, false);
         builder.define(DATA_CHARGING, false);
+        builder.define(DATA_BATTERY, 100);
     }
 
     @Override
@@ -478,11 +481,12 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public int getBatteryLevel() {
-        return battery;
+        return level().isClientSide() ? getEntityData().get(DATA_BATTERY) : battery;
     }
 
     public void setBatteryLevel(int value) {
         battery = Math.max(1, Math.min(100, value));
+        getEntityData().set(DATA_BATTERY, battery);
         batteryDrainTicks = 0;
         chargeTicks = 0;
     }
@@ -560,6 +564,7 @@ public final class RobotEntity extends PathfinderMob {
                 }
             }
         }
+        getEntityData().set(DATA_BATTERY, battery);
     }
 
     private void tickPose() {
