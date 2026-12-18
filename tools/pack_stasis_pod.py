@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pack the Stasis Pod Blockbench free model into Minecraft block models and textures."""
+"""Pack the Stasis Pod Blockbench model, textures and dedicated Controller Station item model."""
 from __future__ import annotations
 
 import base64
@@ -64,11 +64,10 @@ def build_model(source: dict, closed: bool) -> dict:
             if not group:
                 return
             name = group["name"]
-            # This group contains a dummy Steve mesh plus the precise body locator.
-            # The actual server-side player is rendered at Steve_Position instead.
+            # The actual player is rendered at Steve_Position by Minecraft.
             if name == "Steve_Position":
                 return
-            # The glass geometry is only present at the closed animation endpoint.
+            # Glass is only part of the closed animation endpoint.
             if name == "Glass" and not closed:
                 return
             chain = chain + [(group.get("origin", [0, 0, 0]),
@@ -141,7 +140,7 @@ def build_model(source: dict, closed: bool) -> dict:
     for root in source["outliner"]:
         walk(root, [], ())
 
-    return {
+    model = {
         "parent": "minecraft:block/block",
         "render_type": "translucent",
         "textures": {
@@ -150,6 +149,7 @@ def build_model(source: dict, closed: bool) -> dict:
         },
         "elements": output,
     }
+    return model
 
 
 def main():
@@ -168,6 +168,53 @@ def main():
         path = output / f"stasis_pod_{suffix}.json"
         path.write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")
         print(f"STASIS_POD_MODEL_OK state={suffix} cubes={len(model['elements'])}")
+
+    # A dedicated item model contains its own closed-state geometry and both
+    # texture references. It no longer relies on the block model as a parent,
+    # which keeps the Blockbench UV atlas attached to the Controller Station.
+    item_model = build_model(source, closed=True)
+    item_model["gui_light"] = "front"
+    item_model["display"] = {
+        "gui": {
+            "rotation": [25, 225, 0],
+            "translation": [0, 0, 0],
+            "scale": [0.22, 0.22, 0.22]
+        },
+        "ground": {
+            "rotation": [0, 0, 0],
+            "translation": [0, 2, 0],
+            "scale": [0.14, 0.14, 0.14]
+        },
+        "fixed": {
+            "rotation": [0, 0, 0],
+            "translation": [0, 0, 0],
+            "scale": [0.18, 0.18, 0.18]
+        },
+        "thirdperson_righthand": {
+            "rotation": [75, 45, 0],
+            "translation": [0, 2.5, 0],
+            "scale": [0.16, 0.16, 0.16]
+        },
+        "firstperson_righthand": {
+            "rotation": [0, 45, 0],
+            "translation": [0, 0, 0],
+            "scale": [0.16, 0.16, 0.16]
+        }
+    }
+    if not any(face.get("texture") == "#pod"
+               for element in item_model["elements"]
+               for face in element["faces"].values()):
+        raise SystemExit("Controller Station item model contains no pod-textured faces")
+    if not any(face.get("texture") == "#glass"
+               for element in item_model["elements"]
+               for face in element["faces"].values()):
+        raise SystemExit("Controller Station item model contains no glass-textured faces")
+    item_output = ROOT / "models/item"
+    item_output.mkdir(parents=True, exist_ok=True)
+    (item_output / "stasis_pod.json").write_text(
+        json.dumps(item_model, separators=(",", ":")), encoding="utf-8"
+    )
+    print(f"CONTROLLER_STATION_ITEM_OK cubes={len(item_model['elements'])} textures=pod+glass")
 
     texture_dir = ROOT / "textures/block"
     texture_dir.mkdir(parents=True, exist_ok=True)
