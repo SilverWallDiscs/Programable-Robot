@@ -50,7 +50,7 @@ public final class StasisContainerMenu extends AbstractContainerMenu {
         for (int slot = 0; slot < this.containerSize; slot++) {
             int x = 8 + (slot % 9) * 18;
             int y = 18 + (slot / 9) * 18;
-            addSlot(new Slot(targetContainer, slot, x, y));
+            addSlot(new Slot(targetContainer, slot, x, y, Slot.Section.CONTAINER));
         }
 
         Container robotStorage = robot == null ? new SimpleContainer(ROBOT_SIZE) : new RobotStorage(robot);
@@ -58,7 +58,7 @@ public final class StasisContainerMenu extends AbstractContainerMenu {
         for (int slot = 0; slot < ROBOT_SIZE; slot++) {
             int x = 8 + (slot % 9) * 18;
             int y = robotTop + (slot / 9) * 18;
-            addSlot(new Slot(robotStorage, slot, x, y));
+            addSlot(new Slot(robotStorage, slot, x, y, Slot.Section.CONTAINER));
         }
     }
 
