@@ -173,6 +173,30 @@ jobs:
           assert len(closed_collision) > len(open_collision), (
               "Closed pod collision must additionally include all retracted glass panels"
           )
+          for label, model, boxes in (
+              ("open", open_model, open_collision),
+              ("closed", closed_model, closed_collision),
+          ):
+              axis_aligned_count = 0
+              for element, box in zip(model["elements"], boxes):
+                  if "rotation" in element:
+                      continue
+                  # The renderer consumes these runtime coordinates verbatim.
+                  # Axis-aligned collision boxes must therefore exactly match
+                  # the model from/to values (apart from the tiny plane thickness).
+                  expected = list(element["from"]) + list(element["to"])
+                  for axis in range(3):
+                      if expected[axis + 3] - expected[axis] < 0.25:
+                          center = (expected[axis] + expected[axis + 3]) * 0.5
+                          expected[axis] = center - 0.125
+                          expected[axis + 3] = center + 0.125
+                  assert all(abs(box[index] - expected[index]) < 1.0e-4
+                             for index in range(6)), (
+                      f"{label} collision box is offset from its runtime model cube: "
+                      f"{box} != {expected}"
+                  )
+                  axis_aligned_count += 1
+              assert axis_aligned_count > 0, f"{label} model has no axis-aligned alignment fixtures"
           for label, model in (("open", open_model), ("closed", closed_model)):
               rotations = [element["rotation"] for element in model["elements"] if "rotation" in element]
               assert len(rotations) >= 30, f"{label} model flattened Blockbench's rotated geometry"
@@ -275,6 +299,9 @@ jobs:
               "Packed Blockbench UVs are already in vanilla 0..16 space and must not be divided twice"
           )
           packer = Path("tools/pack_stasis_pod.py").read_text(encoding="utf-8")
+          assert "minimum[0] += 8.0" not in packer and "minimum[2] += 8.0" not in packer, (
+              "Collision boxes must not apply the model's existing +8-pixel X/Z origin offset twice"
+          )
           assert '"uv": [round(float(value) / 16.0, 4) for value in uv]' in packer, (
               "Blockbench 256x256 texel coordinates must be converted to vanilla model UVs exactly once"
           )
@@ -314,8 +341,14 @@ jobs:
           assert "AABB localBounds = StasisPodBlock.getModelBounds(BlockPos.ZERO)" in raycast, (
               "Controller Station raycast must derive candidate anchors from every generated model part"
           )
+          assert "getWorldCollisionShapes(podPos, state)" in raycast and "collisionBounds.clip(from, to)" in raycast, (
+              "Controller Station clicks must target the actual aligned collision boxes"
+          )
           assert "localBounds.maxY" in raycast and "localBounds.minY" in raycast, (
               "Controller Station raycast must cover the complete generated model height"
+          )
+          assert "return Shapes.empty();" in pod, (
+              "The broad selection AABB must not make empty spaces between pod parts clickable"
           )
           assert "AABB localBounds = StasisPodBlock.getModelBounds(BlockPos.ZERO)" in collision_mixin, (
               "World collisions must search anchors from full model bounds, not only the anchor cell"
