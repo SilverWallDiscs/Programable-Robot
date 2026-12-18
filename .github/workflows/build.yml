@@ -314,8 +314,8 @@ jobs:
           assert "graphics.fill(0, screenHeight - 48, screenWidth" not in hud, "Robot HUD must not draw a full-width bottom bar"
           packer = Path("tools/pack_stasis_pod.py").read_text(encoding="utf-8")
           assert "item_model = build_model(source, closed=True)" in packer
-          assert '"pod": "programmable_robot:block/stasis_pod"' in packer
-          assert '"glass": "programmable_robot:block/stasis_pod_glass"' in packer
+          assert 'POD_TEXTURE = "programmable_robot:block/stasis_pod"' in packer
+          assert 'GLASS_TEXTURE = "programmable_robot:block/stasis_pod_glass"' in packer
           item_definition = Path("src/main/resources/assets/programmable_robot/items/stasis_pod.json").read_text(encoding="utf-8")
           assert '"programmable_robot:item/stasis_pod"' in item_definition, "Controller Station item definition must resolve its dedicated item model"
           print("STASIS_POD_SESSION_OK range=40 one-controller-per-robot body-protected remote-E-priority compact-HUD FOV-white-transition dedicated-item-textures")
