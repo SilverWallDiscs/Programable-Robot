@@ -1,6 +1,7 @@
 package dev.silverwall.programmablerobot.mixin;
 
 import dev.silverwall.programmablerobot.block.StasisPodBlock;
+import dev.silverwall.programmablerobot.mixin.StasisPodClipContextAccessor;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,6 +31,13 @@ public interface StasisPodExtendedRaycastMixin {
     @Inject(method = "clip", at = @At("RETURN"), cancellable = true)
     private void programmableRobot$includeControllerStationCollisionBoxes(
             ClipContext context, CallbackInfoReturnable<BlockHitResult> cir) {
+        // Camera positioning uses VISUAL raycasts so transparent pod glass does
+        // not pull a third-person camera outside the capsule. Only OUTLINE is
+        // a player interaction ray and should select the custom pod hitboxes.
+        ClipContext.Block blockMode =
+                ((StasisPodClipContextAccessor) (Object) context).programmableRobot$getBlockMode();
+        if (blockMode != ClipContext.Block.OUTLINE) return;
+
         BlockHitResult current = cir.getReturnValue();
         Vec3 from = context.getFrom();
         Vec3 to = context.getTo();
