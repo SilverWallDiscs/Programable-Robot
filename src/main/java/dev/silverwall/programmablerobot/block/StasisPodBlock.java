@@ -115,8 +115,9 @@ public final class StasisPodBlock extends BaseEntityBlock {
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        // The oversized Blockbench mesh is rendered by StasisPodRenderer.
-        return RenderShape.INVISIBLE;
+        // Keep the empty anchor model in the chunk model pass. The actual multi-block
+        // mesh and its textures are submitted by StasisPodRenderer as a block entity.
+        return RenderShape.MODEL;
     }
 
     @Override
