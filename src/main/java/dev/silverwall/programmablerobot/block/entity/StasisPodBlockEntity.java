@@ -49,8 +49,29 @@ public final class StasisPodBlockEntity extends BlockEntity {
         if (pod.occupant != null) {
             ServerPlayer player = serverLevel.getServer().getPlayerList().getPlayer(pod.occupant);
             if (player == null || player.level() != serverLevel) {
-                pod.clearSession(serverLevel, false);
+                // Do not discard the saved operator inventory when they disconnect.
+                RobotEntity linked = pod.inventoryRobot == null ? null : pod.findRobot(serverLevel, pod.inventoryRobot);
+                if (linked != null) linked.releaseRemoteControl(pod.occupant);
+                pod.setOpen(true);
+                pod.setChanged();
                 return;
+            }
+
+            if (pod.inventorySwapped && pod.inventoryOwner != null &&
+                    pod.inventoryOwner.equals(player.getUUID())) {
+                RobotEntity linked = pod.inventoryRobot == null ? null : pod.findRobot(serverLevel, pod.inventoryRobot);
+                if (linked == null || !linked.isRemoteControlledBy(player.getUUID())) {
+                    pod.restoreInventories(player, linked);
+                    pod.activeRobot = null;
+                    pod.pendingRobot = null;
+                    player.setCamera(player);
+                    player.setNoGravity(false);
+                    player.setDeltaMovement(Vec3.ZERO);
+                    pod.setOpen(true);
+                    pod.sendUi(player, "selector", pod.robotList(serverLevel), ZERO_UUID);
+                    pod.setChanged();
+                    return;
+                }
             }
 
             // Keep the physical player body secured in the pod while the camera
@@ -163,11 +184,16 @@ public final class StasisPodBlockEntity extends BlockEntity {
     public void exit(ServerPlayer player) {
         if (level == null || !(level instanceof ServerLevel serverLevel) ||
                 occupant == null || !occupant.equals(player.getUUID())) return;
-        disconnect(player);
-        RobotEntity active = activeRobot == null ? null : findRobot(serverLevel, activeRobot);
-        if (active != null) active.releaseRemoteControl(player.getUUID());
-        pendingRobot = null;
+        RobotEntity robot = activeRobot == null ? null : findRobot(serverLevel, activeRobot);
+        if (robot == null && inventoryRobot != null) robot = findRobot(serverLevel, inventoryRobot);
+        restoreInventories(player, robot);
+        if (robot != null) robot.releaseRemoteControl(player.getUUID());
+        RobotEntity pending = pendingRobot == null ? null : findRobot(serverLevel, pendingRobot);
+        if (pending != null) pending.releaseRemoteControl(player.getUUID());
         activeRobot = null;
+        pendingRobot = null;
+        linkDelay = 0;
+        player.closeContainer();
         player.setCamera(player);
         player.setNoGravity(false);
         player.setDeltaMovement(Vec3.ZERO);
@@ -176,6 +202,30 @@ public final class StasisPodBlockEntity extends BlockEntity {
         occupant = null;
         returnDelay = 0;
         sendUi(player, "exited", "", ZERO_UUID);
+        setOpen(true);
+        setChanged();
+    }
+
+    /** Called before the block is removed so an occupant is never trapped. */
+    public void ejectForBreak() {
+        if (!(level instanceof ServerLevel serverLevel) || occupant == null) return;
+        ServerPlayer player = serverLevel.getServer().getPlayerList().getPlayer(occupant);
+        if (player != null) {
+            RobotEntity robot = activeRobot == null ? null : findRobot(serverLevel, activeRobot);
+            if (robot == null && inventoryRobot != null) robot = findRobot(serverLevel, inventoryRobot);
+            restoreInventories(player, robot);
+            if (robot != null) robot.releaseRemoteControl(player.getUUID());
+            player.setCamera(player);
+            player.setNoGravity(false);
+            player.setDeltaMovement(Vec3.ZERO);
+            Vec3 exit = exitPosition();
+            player.teleportTo(exit.x, exit.y, exit.z);
+            sendUi(player, "exited", "", ZERO_UUID);
+        }
+        occupant = null;
+        activeRobot = null;
+        pendingRobot = null;
+        linkDelay = 0;
         setOpen(true);
         setChanged();
     }
@@ -322,6 +372,47 @@ public final class StasisPodBlockEntity extends BlockEntity {
         try { return UUID.fromString(value); }
         catch (IllegalArgumentException ignored) { return null; }
     }
+    @Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.putBoolean("pod_inventory_swapped", inventorySwapped);
+        output.putInt("pod_inventory_backup_size", operatorInventoryBackup.size());
+        output.putInt("pod_link_delay", linkDelay);
+        if (occupant != null) output.putString("pod_occupant", occupant.toString());
+        if (activeRobot != null) output.putString("pod_active_robot", activeRobot.toString());
+        if (pendingRobot != null) output.putString("pod_pending_robot", pendingRobot.toString());
+        if (inventoryOwner != null) output.putString("pod_inventory_owner", inventoryOwner.toString());
+        if (inventoryRobot != null) output.putString("pod_inventory_robot", inventoryRobot.toString());
+        for (int slot = 0; slot < operatorInventoryBackup.size(); slot++) {
+            ItemStack stack = operatorInventoryBackup.get(slot);
+            if (!stack.isEmpty()) output.store("pod_operator_inventory_" + slot, ItemStack.CODEC, stack);
+        }
+    }
+
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        occupant = readUuid(input.getStringOr("pod_occupant", ""));
+        activeRobot = readUuid(input.getStringOr("pod_active_robot", ""));
+        pendingRobot = readUuid(input.getStringOr("pod_pending_robot", ""));
+        inventoryOwner = readUuid(input.getStringOr("pod_inventory_owner", ""));
+        inventoryRobot = readUuid(input.getStringOr("pod_inventory_robot", ""));
+        inventorySwapped = input.getBooleanOr("pod_inventory_swapped", false);
+        linkDelay = Math.max(0, Math.min(40, input.getIntOr("pod_link_delay", 0)));
+        int size = Math.max(0, Math.min(64, input.getIntOr("pod_inventory_backup_size", 41)));
+        operatorInventoryBackup = NonNullList.withSize(size, ItemStack.EMPTY);
+        for (int slot = 0; slot < size; slot++) {
+            operatorInventoryBackup.set(slot,
+                    input.read("pod_operator_inventory_" + slot, ItemStack.CODEC).orElse(ItemStack.EMPTY));
+        }
+    }
+
+    private static UUID readUuid(String value) {
+        if (value == null || value.isBlank()) return null;
+        try { return UUID.fromString(value); }
+        catch (IllegalArgumentException ignored) { return null; }
+    }
+
     private Vec3 bodyAnchor() {
         Direction facing = getBlockState().getValue(dev.silverwall.programmablerobot.block.StasisPodBlock.FACING);
         double angle = Math.toRadians(-facing.toYRot());
@@ -353,11 +444,8 @@ public final class StasisPodBlockEntity extends BlockEntity {
 
     private RobotEntity findRobot(ServerLevel serverLevel, UUID id) {
         if (id == null) return null;
-        return serverLevel.getEntitiesOfClass(RobotEntity.class,
-                        new AABB(worldPosition).inflate(40.0D),
-                        candidate -> candidate.isAlive() && candidate.getUUID().equals(id) &&
-                                candidate.distanceToSqr(Vec3.atCenterOf(worldPosition)) <= 1600.0D)
-                .stream().findFirst().orElse(null);
+        net.minecraft.world.entity.Entity entity = serverLevel.getEntity(id);
+        return entity instanceof RobotEntity robot && robot.isAlive() ? robot : null;
     }
 
     private String robotList(ServerLevel serverLevel) {
