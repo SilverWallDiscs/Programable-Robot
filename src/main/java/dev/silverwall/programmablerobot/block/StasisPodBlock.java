@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -68,6 +69,17 @@ public final class StasisPodBlock extends BaseEntityBlock {
     // oversize model can be right-clicked, including its upper shell.
     private static final VoxelShape MODEL_SELECTION =
             Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D);
+
+    /**
+     * Full world-space selection volume of the placed Blockbench station.
+     * It is intentionally larger than the physical collision pieces.
+     */
+    public static AABB getModelBounds(BlockPos anchor) {
+        return new AABB(
+                anchor.getX() - 1.5D, anchor.getY(), anchor.getZ() - 1.5D,
+                anchor.getX() + 2.5D, anchor.getY() + 4.25D, anchor.getZ() + 2.5D
+        );
+    }
 
     private static final Map<Direction, VoxelShape> OPEN_COLLISIONS = buildCollisionShapes(false);
     private static final Map<Direction, VoxelShape> CLOSED_COLLISIONS = buildCollisionShapes(true);
