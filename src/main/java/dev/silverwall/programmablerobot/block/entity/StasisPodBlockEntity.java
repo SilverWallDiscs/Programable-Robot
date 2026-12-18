@@ -284,7 +284,10 @@ public final class StasisPodBlockEntity extends BlockEntity {
     private void restoreInventories(ServerPlayer player, RobotEntity robot) {
         if (!inventorySwapped || player == null || inventoryOwner == null ||
                 !inventoryOwner.equals(player.getUUID())) return;
-        if (robot != null && robot.isAlive() && inventoryRobot != null && inventoryRobot.equals(robot.getUUID())) {
+        boolean returnedToRobot = robot != null && robot.isAlive() &&
+                inventoryRobot != null && inventoryRobot.equals(robot.getUUID());
+        NonNullList<ItemStack> orphanedItems = NonNullList.create();
+        if (returnedToRobot) {
             for (int slot = 0; slot < 27; slot++) {
                 robot.getRobotInventory().set(slot, player.getInventory().getItem(slot + 9).copy());
                 player.getInventory().setItem(slot + 9, ItemStack.EMPTY);
@@ -300,10 +303,31 @@ public final class StasisPodBlockEntity extends BlockEntity {
                     player.getInventory().setItem(slot, ItemStack.EMPTY);
                 }
             }
+        } else {
+            // The robot entity may have unloaded while the operator was linked.
+            // Keep every remote item; recover it into the operator inventory or
+            // drop overflow at the pod instead of silently deleting it.
+            for (int slot = 0; slot < 36; slot++) {
+                ItemStack stack = player.getInventory().getItem(slot);
+                if (!stack.isEmpty()) orphanedItems.add(stack.copy());
+                player.getInventory().setItem(slot, ItemStack.EMPTY);
+            }
         }
         player.getInventory().clearContent();
         for (int slot = 0; slot < operatorInventoryBackup.size() && slot < player.getInventory().getContainerSize(); slot++) {
             player.getInventory().setItem(slot, operatorInventoryBackup.get(slot).copy());
+        }
+        if (!orphanedItems.isEmpty()) {
+            for (ItemStack stack : orphanedItems) {
+                if (!player.getInventory().add(stack) &&
+                        player.level() instanceof ServerLevel serverLevel) {
+                    net.minecraft.world.entity.item.ItemEntity drop =
+                            new net.minecraft.world.entity.item.ItemEntity(
+                                    serverLevel, player.getX(), player.getY() + 0.25D, player.getZ(), stack);
+                    drop.setDefaultPickUpDelay();
+                    serverLevel.addFreshEntity(drop);
+                }
+            }
         }
         player.getInventory().setChanged();
         operatorInventoryBackup.clear();
@@ -418,7 +442,7 @@ public final class StasisPodBlockEntity extends BlockEntity {
     private String robotList(ServerLevel serverLevel) {
         StringBuilder result = new StringBuilder();
         serverLevel.getEntitiesOfClass(RobotEntity.class, new AABB(worldPosition).inflate(40.0D),
-                        robot -> robot.isAlive() &&
+                        robot -> robot.canBeRemoteControlled() &&
                                 robot.distanceToSqr(Vec3.atCenterOf(worldPosition)) <= 1600.0D)
                 .stream()
                 .sorted(Comparator.comparingDouble(robot -> robot.distanceToSqr(Vec3.atCenterOf(worldPosition))))
