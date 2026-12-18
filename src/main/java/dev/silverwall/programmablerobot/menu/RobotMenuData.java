@@ -1,11 +1,16 @@
 package dev.silverwall.programmablerobot.menu;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
-/** Opening data sent to the client so the screen can find its robot entity. */
-public record RobotMenuData(int entityId) {
+/** Opening data for a normal robot menu or a remote-control inventory view. */
+public record RobotMenuData(int entityId, boolean remoteControl, BlockPos podPos) {
     public static final StreamCodec<RegistryFriendlyByteBuf, RobotMenuData> STREAM_CODEC =
-            StreamCodec.composite(ByteBufCodecs.VAR_INT, RobotMenuData::entityId, RobotMenuData::new);
+            StreamCodec.of((buffer, value) -> {
+                buffer.writeVarInt(value.entityId());
+                buffer.writeBoolean(value.remoteControl());
+                buffer.writeBlockPos(value.podPos());
+            }, buffer -> new RobotMenuData(
+                    buffer.readVarInt(), buffer.readBoolean(), buffer.readBlockPos()));
 }
