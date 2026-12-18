@@ -59,7 +59,9 @@ public final class RobotMenu extends AbstractContainerMenu {
         this.robotEntityId = robotEntityId;
         this.remoteControl = remoteControl;
         this.podPos = podPos == null ? BlockPos.ZERO : podPos;
-        Container storage = robot == null ? new SimpleContainer(ROBOT_STORAGE_SIZE) : new RobotStorage(robot);
+        Container storage = remoteControl
+                ? new RemotePlayerStorage(playerInventory)
+                : robot == null ? new SimpleContainer(ROBOT_STORAGE_SIZE) : new RobotStorage(robot);
 
         if (remoteControl) {
             for (int slot = 0; slot < ROBOT_INVENTORY_SIZE; slot++) {
@@ -191,6 +193,46 @@ public final class RobotMenu extends AbstractContainerMenu {
     public void removed(Player player) {
         super.removed(player);
         if (robot != null) robot.releaseRobotMenu(player.getUUID());
+    }
+
+    /** Mirrors the 27 robot slots that currently occupy the operator's main inventory. */
+    private static final class RemotePlayerStorage implements Container {
+        private final Inventory inventory;
+
+        private RemotePlayerStorage(Inventory inventory) {
+            this.inventory = inventory;
+        }
+
+        @Override public int getContainerSize() { return ROBOT_INVENTORY_SIZE; }
+        @Override public boolean isEmpty() {
+            for (int slot = 0; slot < ROBOT_INVENTORY_SIZE; slot++) {
+                if (!getItem(slot).isEmpty()) return false;
+            }
+            return true;
+        }
+        @Override public ItemStack getItem(int slot) {
+            return slot < 0 || slot >= ROBOT_INVENTORY_SIZE ? ItemStack.EMPTY : inventory.getItem(slot + 9);
+        }
+        @Override public ItemStack removeItem(int slot, int amount) {
+            if (slot < 0 || slot >= ROBOT_INVENTORY_SIZE) return ItemStack.EMPTY;
+            return inventory.removeItem(slot + 9, amount);
+        }
+        @Override public ItemStack removeItemNoUpdate(int slot) {
+            if (slot < 0 || slot >= ROBOT_INVENTORY_SIZE) return ItemStack.EMPTY;
+            return inventory.removeItemNoUpdate(slot + 9);
+        }
+        @Override public void setItem(int slot, ItemStack stack) {
+            if (slot >= 0 && slot < ROBOT_INVENTORY_SIZE) inventory.setItem(slot + 9, stack);
+        }
+        @Override public int getMaxStackSize() { return 64; }
+        @Override public void setChanged() { inventory.setChanged(); }
+        @Override public boolean stillValid(Player player) { return true; }
+        @Override public void clearContent() {
+            for (int slot = 0; slot < ROBOT_INVENTORY_SIZE; slot++) setItem(slot, ItemStack.EMPTY);
+        }
+        @Override public boolean canPlaceItem(int slot, ItemStack stack) {
+            return slot >= 0 && slot < ROBOT_INVENTORY_SIZE && stack != null && !stack.isEmpty();
+        }
     }
 
     private static final class RobotStorage implements Container {
