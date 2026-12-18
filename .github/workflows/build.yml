@@ -249,6 +249,12 @@ jobs:
           assert "applyElementRotation(face,cube)" in renderer and "rotateVector" in renderer, (
               "World renderer must apply the preserved Blockbench element/group pivots to vertices and normals"
           )
+          assert "FaceInfo.fromFacing(facing)" in renderer and "getVertexInfo(vertex).select" in renderer, (
+              "World renderer must use vanilla's face vertex order for every cube face"
+          )
+          assert "CuboidFace.getU(uvRect, uvRotation, vertex)" in renderer and "CuboidFace.getV(uvRect, uvRotation, vertex)" in renderer, (
+              "World renderer must use vanilla's normalized UV quadrant mapping"
+          )
           mod_blocks = (root / "registry/ModBlocks.java").read_text(encoding="utf-8")
           assert ".noCollision()" not in mod_blocks, "Controller Station must allow its custom collision shape"
           assert "OPEN_COLLISIONS" in pod and "CLOSED_COLLISIONS" in pod and "CLOSED_GLASS_COLLISION_BOXES" in pod, (
@@ -260,6 +266,16 @@ jobs:
           assert "RenderShape.MODEL" in pod and "Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D)" in pod, "Pod needs an empty anchor model for its custom block-entity renderer and full symmetric interaction bounds"
           raycast = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodExtendedRaycastMixin.java").read_text(encoding="utf-8")
           assert "Math.min(from.y, to.y) - 4.25D" in raycast and "Math.max(from.y, to.y)" in raycast, "Controller Station raycast must find the anchor from its full model height"
+          range_mixin = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodInteractionRangeMixin.java").read_text(encoding="utf-8")
+          assert "StasisPodInteractionRangeMixin" in mixins and "isWithinBlockInteractionRange" in range_mixin, (
+              "The full Controller Station must participate in vanilla block reach validation"
+          )
+          assert "getModelBounds(pos).distanceToSqr(player.getEyePosition())" in range_mixin, (
+              "Controller Station reach must be measured to its visible model bounds, not its base anchor"
+          )
+          assert "StasisPodBlock.getModelBounds(podPos)" in raycast, (
+              "Client/server ray selection must use the same full model bounds as reach validation"
+          )
           assert "StasisPodCameraMixin" in mixins and "StasisPodKeyboardInputMixin" in mixins and "StasisPodHandMixin" in mixins and "StasisPodFovMixin" in mixins and "StasisPodPlayerRenderMixin" in mixins, "Control and pod rendering mixins not registered"
           assert "StasisPodSessions.handleControl" in networking
           assert "EXIT_CONTROL_BUTTON" in menu and "StasisPodSessions.returnToPod" in menu
@@ -289,6 +305,12 @@ jobs:
           )
           assert "if (player.level() == session.level)" in sessions, (
               "Restoration must not use old dimension coordinates after external teleports"
+          )
+          assert "player.teleportTo(" in sessions and "Set.of()" in sessions, (
+              "Steve_Position must be synchronized to the player's client with an authoritative teleport"
+          )
+          assert "11.0D / 16.0D" in sessions and "-3.5D / 16.0D" in sessions, (
+              "Player placement must retain the original Blockbench Steve_Position locator"
           )
           assert sessions.count("if (!player.getAbilities().invulnerable)") >= 2, (
               "Invulnerability ability updates must not be sent every server tick"
