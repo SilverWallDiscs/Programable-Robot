@@ -6,7 +6,8 @@
   "client": [
     "client.StasisPodCameraMixin",
     "client.StasisPodKeyboardInputMixin",
-    "client.StasisPodHandMixin"
+    "client.StasisPodHandMixin",
+    "client.StasisPodControlInputMixin"
   ],
   "injectors": {"defaultRequire": 1}
 }
