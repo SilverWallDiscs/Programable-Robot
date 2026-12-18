@@ -31,15 +31,16 @@ public interface StasisPodCollisionMixin {
             Entity entity, AABB box, CallbackInfoReturnable<Iterable<VoxelShape>> cir) {
         CollisionGetter world = (CollisionGetter) (Object) this;
 
-        // Invert getModelBounds(anchor) to find every possible pod anchor
-        // whose oversized model could intersect the queried entity box.
+        // Invert the model's actual combined bounds to find every anchor
+        // whose geometry can overlap this entity box, even outside the anchor cell.
         final double epsilon = 1.0E-5D;
-        int minX = net.minecraft.util.Mth.floor(box.minX - 2.5D - epsilon);
-        int minY = net.minecraft.util.Mth.floor(box.minY - 4.25D - epsilon);
-        int minZ = net.minecraft.util.Mth.floor(box.minZ - 2.5D - epsilon);
-        int maxX = net.minecraft.util.Mth.floor(box.maxX + 1.5D + epsilon);
-        int maxY = net.minecraft.util.Mth.floor(box.maxY + epsilon);
-        int maxZ = net.minecraft.util.Mth.floor(box.maxZ + 1.5D + epsilon);
+        AABB localBounds = StasisPodBlock.getModelBounds(BlockPos.ZERO);
+        int minX = net.minecraft.util.Mth.floor(box.minX - localBounds.maxX - epsilon);
+        int minY = net.minecraft.util.Mth.floor(box.minY - localBounds.maxY - epsilon);
+        int minZ = net.minecraft.util.Mth.floor(box.minZ - localBounds.maxZ - epsilon);
+        int maxX = net.minecraft.util.Mth.floor(box.maxX - localBounds.minX + epsilon);
+        int maxY = net.minecraft.util.Mth.floor(box.maxY - localBounds.minY + epsilon);
+        int maxZ = net.minecraft.util.Mth.floor(box.maxZ - localBounds.minZ + epsilon);
 
         List<VoxelShape> additional = new ArrayList<>();
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
