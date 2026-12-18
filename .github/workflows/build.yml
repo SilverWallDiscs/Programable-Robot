@@ -163,6 +163,7 @@ jobs:
               assert any(rotation.get("y") == 45.0 for rotation in rotations), f"{label} model lost 45-degree UV geometry"
               assert any(rotation.get("y") == 315.0 for rotation in rotations), f"{label} model lost 315-degree UV geometry"
               assert any(rotation.get("y") == -90.0 for rotation in rotations), f"{label} model lost group pivots"
+          item_model = json.loads((root / "models/item/stasis_pod.json").read_text())
           # The vanilla item preview must fit the normal 0..16 cuboid bounds.
           for element in item_model["elements"]:
               for coordinate in element["from"] + element["to"]:
