@@ -429,7 +429,7 @@ jobs:
           assert "Steve_Position" in model and "collectGroupGeometry" in model
           assert "keyInventory.consumeClick()" in state and "VanillaHudElements.FOOD_BAR" in state
           assert "ROBOT BATTERY" in state
-          assert "RANGE 40 BLOCKS" in screen and '"exit"' in (java / "block/entity/StasisPodBlockEntity.java").read_text(encoding="utf-8")
+          assert "RANGE 40 BLOCKS" in screen and 'case "exit"' in networking
           assert "LINK START" in transition and "SYSTEM SHUTDOWN" in transition
           print("STASIS_POD_OK cubes=133 groups=15 textures=2 animations=Open,Close body_anchor=Steve_Position")
           print("STASIS_LINK_OK range=40m inventory_backup=true robot_camera=true battery_hud=true")
