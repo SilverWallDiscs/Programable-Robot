@@ -67,36 +67,67 @@ public final class StasisPodModel {
 
         Map<String, List<Quad>> base = new LinkedHashMap<>();
         Map<String, List<Quad>> glass = new LinkedHashMap<>();
+        Map<String, JsonObject> elements = new LinkedHashMap<>();
         for (JsonElement element : source.getAsJsonArray("elements")) {
             JsonObject cube = element.getAsJsonObject();
-            if (cube.has("export") && !cube.get("export").getAsBoolean()) continue;
-            String groupId = cube.has("group") ? cube.get("group").getAsString() : "";
-            Group group = GROUPS.get(groupId);
-            if (group == null || "Steve_Position".equals(group.name())) continue;
-            JsonArray from = cube.getAsJsonArray("from");
-            JsonArray to = cube.getAsJsonArray("to");
-            JsonArray origin = cube.has("origin") ? cube.getAsJsonArray("origin") : from;
-            JsonArray rotation = cube.has("rotation") ? cube.getAsJsonArray("rotation") : new JsonArray();
-            Matrix4f elementTransform = new Matrix4f()
-                    .translate(at(origin, 0), at(origin, 1), at(origin, 2))
-                    .rotateXYZ((float) Math.toRadians(at(rotation, 0)),
-                            (float) Math.toRadians(at(rotation, 1)),
-                            (float) Math.toRadians(at(rotation, 2)))
-                    .translate(-at(origin, 0), -at(origin, 1), -at(origin, 2));
-
-            JsonObject faces = cube.getAsJsonObject("faces");
-            for (Map.Entry<String, JsonElement> faceEntry : faces.entrySet()) {
-                JsonObject face = faceEntry.getValue().getAsJsonObject();
-                if (!face.has("texture") || face.get("texture").isJsonNull() || !face.has("uv")) continue;
-                int texture = face.get("texture").getAsInt();
-                Quad quad = makeQuad(faceEntry.getKey(), from, to,
-                        face.getAsJsonArray("uv"), face.has("rotation") ? face.get("rotation").getAsInt() : 0,
-                        elementTransform);
-                (texture == 1 ? glass : base).computeIfAbsent(groupId, ignored -> new ArrayList<>()).add(quad);
-            }
+            elements.put(cube.get("uuid").getAsString(), cube);
         }
+        // Blockbench stores element/group ownership only in the outliner tree,
+        // not in a "group" field on each cube. Walk that tree and attach every
+        // face to its actual group before rendering.
+        collectGroupGeometry(source.getAsJsonArray("outliner"), elements, groups, base, glass);
         BASE_QUADS = immutable(base);
         GLASS_QUADS = immutable(glass);
+    }
+
+    private static void collectGroupGeometry(JsonArray nodes,
+                                              Map<String, JsonObject> elements,
+                                              Map<String, Group> groups,
+                                              Map<String, List<Quad>> base,
+                                              Map<String, List<Quad>> glass) {
+        for (JsonElement nodeElement : nodes) {
+            if (!nodeElement.isJsonObject()) continue;
+            JsonObject node = nodeElement.getAsJsonObject();
+            String groupId = node.get("uuid").getAsString();
+            Group group = groups.get(groupId);
+            if (group == null || "Steve_Position".equals(group.name())) continue;
+            JsonArray children = node.getAsJsonArray("children");
+            if (children == null) continue;
+            for (JsonElement child : children) {
+                if (child.isJsonObject()) {
+                    collectGroupGeometry(new JsonArray() {{ add(child); }}, elements, groups, base, glass);
+                    continue;
+                }
+                if (!child.isJsonPrimitive()) continue;
+                JsonObject cube = elements.get(child.getAsString());
+                if (cube == null || (cube.has("export") && !cube.get("export").getAsBoolean())) continue;
+                if (!"cube".equals(cube.has("type") ? cube.get("type").getAsString() : "cube")) continue;
+
+                JsonArray from = cube.getAsJsonArray("from");
+                JsonArray to = cube.getAsJsonArray("to");
+                JsonArray origin = cube.has("origin") ? cube.getAsJsonArray("origin") : from;
+                JsonArray rotation = cube.has("rotation") ? cube.getAsJsonArray("rotation") : new JsonArray();
+                Matrix4f transform = new Matrix4f()
+                        .translate(at(origin, 0), at(origin, 1), at(origin, 2))
+                        .rotateXYZ((float) Math.toRadians(at(rotation, 0)),
+                                (float) Math.toRadians(at(rotation, 1)),
+                                (float) Math.toRadians(at(rotation, 2)))
+                        .translate(-at(origin, 0), -at(origin, 1), -at(origin, 2));
+
+                JsonObject faces = cube.getAsJsonObject("faces");
+                for (Map.Entry<String, JsonElement> faceEntry : faces.entrySet()) {
+                    JsonObject face = faceEntry.getValue().getAsJsonObject();
+                    if (!face.has("texture") || face.get("texture").isJsonNull() || !face.has("uv")) continue;
+                    int texture = face.get("texture").getAsInt();
+                    Quad quad = makeQuad(faceEntry.getKey(), from, to,
+                            face.getAsJsonArray("uv"),
+                            face.has("rotation") ? face.get("rotation").getAsInt() : 0,
+                            transform);
+                    (texture == 1 ? glass : base)
+                            .computeIfAbsent(groupId, ignored -> new ArrayList<>()).add(quad);
+                }
+            }
+        }
     }
 
     private StasisPodModel() {}
