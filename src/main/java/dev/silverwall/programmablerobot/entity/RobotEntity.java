@@ -987,6 +987,15 @@ public final class RobotEntity extends PathfinderMob {
         return true;
     }
 
+    public synchronized boolean canBeRemoteControlled() {
+        return isAlive() && remoteController == null && robotMenuOwner == null &&
+                robotPickupOwner == null && battery > 1;
+    }
+
+    public synchronized boolean isRemoteControlled() {
+        return remoteController != null;
+    }
+
     public synchronized boolean isRemoteControlledBy(UUID playerId) {
         return playerId != null && playerId.equals(remoteController) && isAlive();
     }
@@ -1129,7 +1138,8 @@ public final class RobotEntity extends PathfinderMob {
 
     /** Allows only one player to operate this entity's inventory menu at a time. */
     public synchronized boolean tryAcquireRobotMenu(UUID playerId) {
-        if (playerId == null || !isAlive() || robotPickupOwner != null) return false;
+        if (playerId == null || !isAlive() || robotPickupOwner != null ||
+                (remoteController != null && !remoteController.equals(playerId))) return false;
         if (robotMenuOwner != null && !robotMenuOwner.equals(playerId)) return false;
         robotMenuOwner = playerId;
         return true;
