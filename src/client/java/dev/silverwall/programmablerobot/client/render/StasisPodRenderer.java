@@ -181,8 +181,10 @@ public final class StasisPodRenderer implements BlockEntityRenderer<StasisPodBlo
                 for (Map.Entry<String, JsonElement> entry : cube.getAsJsonObject("faces").entrySet()) {
                     JsonObject def = entry.getValue().getAsJsonObject();
                     JsonArray uv = def.getAsJsonArray("uv");
-                    float u0=uv.get(0).getAsFloat()/16.0F, v0=uv.get(1).getAsFloat()/16.0F;
-                    float u1=uv.get(2).getAsFloat()/16.0F, v1=uv.get(3).getAsFloat()/16.0F;
+                    // The packer already converts Blockbench texels to vanilla's 0..16 UV space.
+                    // CuboidFace.getU/getV perform the final /16 normalization for VertexConsumer.
+                    float u0=uv.get(0).getAsFloat(), v0=uv.get(1).getAsFloat();
+                    float u1=uv.get(2).getAsFloat(), v1=uv.get(3).getAsFloat();
                     Face face=createFace(entry.getKey(),x0,y0,z0,x1,y1,z1,u0,v0,u1,v1,
                             def.has("rotation")?def.get("rotation").getAsInt():0);
                     face=applyElementRotation(face,cube);
