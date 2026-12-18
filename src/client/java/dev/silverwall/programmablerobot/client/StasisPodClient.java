@@ -42,6 +42,7 @@ public final class StasisPodClient {
     private static boolean previousNoGravity;
     private static boolean localBodyStateSaved;
     private static KeyMapping remoteInventoryKey;
+    private static InputConstants.Key remoteInventoryBinding;
 
     private StasisPodClient() {}
 
@@ -52,6 +53,8 @@ public final class StasisPodClient {
                 InputConstants.KEY_E,
                 KeyMapping.Category.MISC
         ));
+        remoteInventoryBinding = KeyMappingHelper.getBoundKeyOf(remoteInventoryKey);
+        remoteInventoryKey.setKey(InputConstants.UNKNOWN);
 
         ClientPlayNetworking.registerGlobalReceiver(StasisPodOpenPayload.TYPE, (payload, context) ->
                 context.client().execute(() -> {
@@ -68,6 +71,7 @@ public final class StasisPodClient {
                     Minecraft client = context.client();
                     if (payload.linked()) {
                         beginLocalPodSession(client);
+                        if (remoteInventoryBinding != null) remoteInventoryKey.setKey(remoteInventoryBinding);
                         remoteControl = true;
                         cameraAlignedForRobot = false;
                         transitionActive = true;
@@ -80,6 +84,8 @@ public final class StasisPodClient {
                         remoteControl = false;
                         remoteRobotId = -1;
                         pendingInventoryOpen = false;
+                        restorePlayerInventory(client.options);
+                        remoteInventoryKey.setKey(InputConstants.UNKNOWN);
                         cameraAlignedForRobot = false;
                         if (client.player != null) client.setCameraEntity(client.player);
                         transitionActive = true;
@@ -124,6 +130,7 @@ public final class StasisPodClient {
             previousCameraType = null;
         }
         restorePlayerInventory(client.options);
+        if (remoteInventoryKey != null) remoteInventoryKey.setKey(InputConstants.UNKNOWN);
     }
 
     private static void tick(Minecraft client) {
@@ -137,19 +144,32 @@ public final class StasisPodClient {
 
         if (remoteControl) syncCameraToRobot();
 
-        boolean canSendControl = remoteControl && !transitionActive
-                && !isRemoteMenuOpen(client) && client.getCameraEntity() != null;
-        if (!canSendControl) {
-            // Do not let a key press made inside a menu/transition fire later.
-            if (remoteInventoryKey != null) remoteInventoryKey.consumeClick();
-            pendingInventoryOpen = false;
+        // E toggles the remote inventory in both directions; it remains independent
+        // of the vanilla inventory binding, which is restored as soon as the pilot returns.
+        if (remoteControl && !transitionActive && remoteInventoryKey != null
+                && remoteInventoryKey.consumeClick()) {
+            if (isRemoteMenuOpen(client)) {
+                pendingInventoryOpen = false;
+                if (client.screen != null) client.screen.onClose();
+                else client.player.closeContainer();
+                return;
+            }
+            pendingInventoryOpen = true;
+        }
+
+        // The selector is still open while the player is physically in the pod.
+        // E should be able to show the ordinary player inventory in that state.
+        if (!remoteControl && podSession && client.screen instanceof StasisPodScreen
+                && client.options.keyInventory.consumeClick()) {
+            client.setScreenAndShow(new InventoryScreen(client.player));
             return;
         }
 
-        // Capture the key edge on every client tick and hold it until the next
-        // network tick; otherwise presses on skipped ticks are silently lost.
-        if (remoteInventoryKey != null && remoteInventoryKey.consumeClick()) {
-            pendingInventoryOpen = true;
+        boolean canSendControl = remoteControl && !transitionActive
+                && !isRemoteMenuOpen(client) && client.getCameraEntity() != null;
+        if (!canSendControl) {
+            pendingInventoryOpen = false;
+            return;
         }
         int buttons = 0;
         if (client.options.keyUp.isDown()) buttons |= FORWARD;
