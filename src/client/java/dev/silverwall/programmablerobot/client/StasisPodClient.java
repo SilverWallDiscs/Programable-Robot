@@ -74,8 +74,24 @@ public final class StasisPodClient {
                         remoteRobotId = -1;
                         pendingInventoryOpen = false;
                         cameraAlignedForRobot = false;
-                        startTransition(false, !payload.showPodMenu());
-                        // Hold the robot view until the white flash hides the camera swap.
+
+                        // "SALIR DE LA CAPSULA" is a direct exit, not a neural
+                        // hand-off. Restore the player and close the overlay now:
+                        // no FOV stretch, no white flash, and no transition screen.
+                        if (!payload.showPodMenu()) {
+                            transitionActive = false;
+                            transitionAge = 0;
+                            transitionCameraSwitched = false;
+                            endSessionAfterTransition = false;
+                            pendingPodScreen = null;
+                            endLocalPodSession(client);
+                            client.gui.setScreen(null);
+                            return;
+                        }
+
+                        startTransition(false, false);
+                        // Returning from the robot to the pod keeps the existing
+                        // camera transition, because the player remains in-session.
                         if (client.level != null && previousRobotId >= 0) {
                             var source = client.level.getEntity(previousRobotId);
                             if (source != null) client.setCameraEntity(source);
