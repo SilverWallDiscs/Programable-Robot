@@ -9,7 +9,7 @@ import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
-/** Vanilla-style robot telemetry, equipped-item hotbar and health display. */
+/** Compact vanilla-style robot health, battery and one-slot equipment HUD. */
 public final class StasisPodHud {
     private static final Identifier HEART_CONTAINER =
             Identifier.fromNamespaceAndPath("minecraft", "hud/heart/container");
@@ -33,22 +33,18 @@ public final class StasisPodHud {
         int screenHeight = graphics.guiHeight();
         int battery = Math.max(0, Math.min(100, robot.getBatteryLevel()));
 
-        // Cover the normal player's food/health/hotbar strip; the robot HUD owns this area.
-        graphics.fill(0, screenHeight - 48, screenWidth, screenHeight, 0xFF09121A);
-        graphics.fill(0, screenHeight - 48, screenWidth, screenHeight - 47, 0xFF36C5D0);
-
-        // Battery telemetry replaces the player's food meter without showing key instructions.
+        // Battery telemetry is compact and transparent; no full-width backing strip.
         int batteryX = screenWidth / 2 + 36;
         int batteryY = screenHeight - 38;
         graphics.text(client.font, "BAT " + battery + "%", batteryX, batteryY - 1, 0xFFE4F5F8);
-        graphics.fill(batteryX, batteryY + 11, batteryX + 58, batteryY + 16, 0xFF293B47);
+        graphics.fill(batteryX, batteryY + 11, batteryX + 58, batteryY + 16, 0x99293B47);
         int batteryWidth = 58 * battery / 100;
         if (batteryWidth > 0) {
             graphics.fill(batteryX, batteryY + 11, batteryX + batteryWidth, batteryY + 16,
                     battery <= 20 ? 0xFFFF5B62 : 0xFF43D9E8);
         }
 
-        // Draw the robot's health using the same nine-pixel heart sprites as the vanilla HUD.
+        // Draw robot health with the same heart sprites as the vanilla HUD.
         float maximumHealth = Math.max(1.0F, robot.getMaxHealth());
         float health = Math.max(0.0F, Math.min(maximumHealth, robot.getHealth()));
         int heartCount = Math.min(20, (int) Math.ceil(maximumHealth / 2.0F));
@@ -65,7 +61,7 @@ public final class StasisPodHud {
             }
         }
 
-        // The robot has one equipped hand slot, represented as a one-slot hotbar.
+        // One equipment slot, matching the robot's single held-hand slot.
         int slotX = screenWidth / 2 - 12;
         int slotY = screenHeight - 28;
         graphics.fill(slotX - 3, slotY - 3, slotX + 21, slotY + 21, 0xFF05090D);
