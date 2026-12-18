@@ -359,11 +359,11 @@ jobs:
           assert "player.level().getBlockState(pos).is(ModBlocks.STASIS_POD)" in range_mixin, (
               "Controller Station range exemption must apply only to the pod anchor"
           )
-          assert "StasisPodBlock.getModelBounds(podPos)" in raycast, (
-              "Client/server ray selection must use the same full model bounds as reach validation"
+          assert "getWorldCollisionShapes(podPos, state)" in raycast, (
+              "Ray selection must use the exact same per-part collision geometry as entity collision"
           )
-          assert "getHitFace(modelBounds, hit)" in raycast, (
-              "A ray hit on any side of the Controller Station must retain its actual hit face"
+          assert "getHitFace(collisionBounds, hit)" in raycast, (
+              "A ray hit on any side of an individual pod part must retain its actual hit face"
           )
           for boundary in (
               "Math.abs(hit.x - bounds.minX)", "Math.abs(hit.x - bounds.maxX)",
