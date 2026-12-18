@@ -294,7 +294,7 @@ public final class StasisPodClient {
 
         // Matches Entity.turn's 0.15-degree scale and vanilla pitch clamp.
         remoteCameraYaw = Mth.wrapDegrees(remoteCameraYaw + (float) deltaYaw * 0.15F);
-        remoteCameraPitch = Mth.clamp(remoteCameraPitch + (float) deltaPitch * 0.15F, -90.0F, 90.0F);
+        remoteCameraPitch = Math.max(-90.0F, Math.min(90.0F, remoteCameraPitch + (float) deltaPitch * 0.15F));
 
         // Keep the robot's local pose and the values sent to the server in sync.
         // CameraMixin still uses the independent fields below, so server entity
