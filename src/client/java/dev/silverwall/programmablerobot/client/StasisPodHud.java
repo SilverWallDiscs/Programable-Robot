@@ -3,13 +3,14 @@ package dev.silverwall.programmablerobot.client;
 import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
-/** Compact vanilla-style robot health, battery and one-slot equipment HUD. */
+/** Compact robot health, battery and one-slot equipment HUD. */
 public final class StasisPodHud {
     private static final Identifier HEART_CONTAINER =
             Identifier.fromNamespaceAndPath("minecraft", "hud/heart/container");
@@ -21,7 +22,23 @@ public final class StasisPodHud {
     private StasisPodHud() { }
 
     public static void register() {
+        // Hide only the vanilla survival bars that the robot HUD replaces. The
+        // original HUD elements remain intact and are restored outside the link.
+        hideVanillaWhenPiloting(VanillaHudElements.HEALTH_BAR);
+        hideVanillaWhenPiloting(VanillaHudElements.ARMOR_BAR);
+        hideVanillaWhenPiloting(VanillaHudElements.FOOD_BAR);
+        hideVanillaWhenPiloting(VanillaHudElements.AIR_BAR);
+        hideVanillaWhenPiloting(VanillaHudElements.MOUNT_HEALTH);
+        hideVanillaWhenPiloting(VanillaHudElements.HOTBAR);
         HudElementRegistry.addLast(ProgrammableRobot.id("stasis_pod_hud"), StasisPodHud::render);
+    }
+
+    private static void hideVanillaWhenPiloting(Identifier elementId) {
+        HudElementRegistry.replaceElement(elementId, original -> graphics -> {
+            if (!StasisPodClient.isRemoteControl()) {
+                original.extractRenderState(graphics);
+            }
+        });
     }
 
     private static void render(GuiGraphicsExtractor graphics) {
