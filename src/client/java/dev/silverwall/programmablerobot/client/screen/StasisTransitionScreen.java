@@ -5,8 +5,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** Textless horizontal warp transition used when the neural camera switches bodies. */
+/** White-flash neural transition with the camera handoff hidden at the FOV peak. */
 public final class StasisTransitionScreen extends Screen {
+    private static final int DURATION_TICKS = 24;
     private final boolean showPodMenu;
     private int age;
 
@@ -18,35 +19,29 @@ public final class StasisTransitionScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
-        if (++age >= 20) StasisPodClient.finishTransition(showPodMenu);
+        age = Math.min(DURATION_TICKS, age + 1);
+        float progress = age / (float) DURATION_TICKS;
+        StasisPodClient.advanceTransition(progress);
+        if (age >= DURATION_TICKS) {
+            StasisPodClient.finishTransition(showPodMenu);
+        }
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
-        float progress = Math.max(0.0F, Math.min(1.0F, age / 19.0F));
-        int alpha = Math.max(0, Math.round((1.0F - progress) * 255.0F));
-        graphics.fill(0, 0, width, height, alpha << 24);
-
-        // Horizontal streaks expand from the center as the camera travels to the robot.
-        int centerY = height / 2;
-        for (int i = 0; i < 28; i++) {
-            float band = (i - 13.5F) / 13.5F;
-            float spread = 0.12F + Math.abs(band) * 0.88F;
-            int y = centerY + Math.round(band * height * (0.08F + progress * 0.44F));
-            int streakWidth = Math.max(1, Math.round(width * progress * spread));
-            int streakHeight = 1 + (i % 3);
-            int x = (width - streakWidth) / 2;
-            int streakAlpha = Math.max(0, Math.min(190,
-                    Math.round((1.0F - progress) * (80.0F + (i % 4) * 26.0F))));
-            int color = (streakAlpha << 24) | ((i % 3 == 0) ? 0x00D8FBFF : 0x00FFFFFF);
-            graphics.fill(x, y, x + streakWidth, y + streakHeight, color);
+        float progress = StasisPodClient.getTransitionProgress(0.0F);
+        float envelope = progress <= 0.5F
+                ? smoothstep(progress * 2.0F)
+                : smoothstep((1.0F - progress) * 2.0F);
+        int alpha = Math.max(0, Math.min(255, Math.round(envelope * 255.0F)));
+        if (alpha > 0) {
+            graphics.fill(0, 0, width, height, (alpha << 24) | 0x00FFFFFF);
         }
+    }
 
-        int edgeWidth = Math.max(0, Math.round(width * (1.0F - progress) * 0.14F));
-        if (edgeWidth > 0) {
-            graphics.fill(0, 0, edgeWidth, height, 0xAA02060B);
-            graphics.fill(width - edgeWidth, 0, width, height, 0xAA02060B);
-        }
+    private static float smoothstep(float value) {
+        float t = Math.max(0.0F, Math.min(1.0F, value));
+        return t * t * (3.0F - 2.0F * t);
     }
 
     @Override
