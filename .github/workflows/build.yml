@@ -223,7 +223,7 @@ jobs:
               "Vanilla inventory E must never be unbound or replaced with a second key mapping"
           )
           assert "consumeRemoteInventoryPriority" in client and "CameraType.FIRST_PERSON" in client
-          assert "keyInventory.consumeClick()" in input_mixin, (
+          assert "consumeRemoteInventoryPriority(client)" in input_mixin and "client.options.keyInventory.consumeClick()" in client, (
               "The robot must consume the vanilla E click before Minecraft opens player inventory"
           )
           assert "pendingInventoryOpen" in client and "boolean openInventory = pendingInventoryOpen" in client, (
