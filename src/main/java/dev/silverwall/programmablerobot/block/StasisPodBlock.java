@@ -66,7 +66,6 @@ public final class StasisPodBlock extends BaseEntityBlock {
     private static final Map<Direction, List<VoxelShape>> CLOSED_COLLISIONS =
             buildCollisionShapes(CLOSED_COLLISION_BOXES);
     private static final AABB MODEL_BOUNDS = calculateModelBounds();
-    private static final VoxelShape MODEL_SELECTION = Shapes.create(MODEL_BOUNDS);
 
     /** Full world-space bounds derived from every rendered model cube and facing. */
     public static AABB getModelBounds(BlockPos anchor) {
@@ -182,7 +181,9 @@ public final class StasisPodBlock extends BaseEntityBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return MODEL_SELECTION;
+        // The raycast mixin targets the actual generated collision boxes.
+        // An overall model AABB here would make empty gaps clickable.
+        return Shapes.empty();
     }
 
     @Override
