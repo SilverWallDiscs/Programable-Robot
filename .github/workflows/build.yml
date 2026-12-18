@@ -188,11 +188,15 @@ jobs:
           assert "tryAcquireRemoteControl" in sessions and "releaseRemoteControl" in sessions
           assert "player.getAbilities().invulnerable = true" in sessions and "player.onUpdateAbilities()" in sessions and "player.noPhysics = true" in sessions
           assert "player.setCamera(robot)" in sessions and "player.setCamera(player)" in sessions
-          assert "robot.getBatteryLevel() / 5" not in sessions, "Robot battery must not overwrite player hunger"
+          assert "robot.getBatteryLevel() / 5" in sessions and "restoreFood(player, session)" in sessions, "Robot battery must replace hunger while linked and restore it on exit"
           assert "Pose.STANDING" in sessions and "Pose.SLEEPING" not in sessions, "Player body must remain standing"
           assert "setRemoteControlInput" in sessions and "robot.beginWalkForce" not in sessions, "Remote movement must be continuous"
           assert "positionBody(player, session, session.robotEntityId < 0)" in sessions, "Pod anchoring must preserve remote camera yaw"
           assert "Pose.STANDING" in client and "Pose.SLEEPING" not in client, "Client pose must remain standing"
+          input_mixin = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodControlInputMixin.java").read_text(encoding="utf-8")
+          render_state = Path("src/client/java/dev/silverwall/programmablerobot/client/render/StasisPodRenderState.java").read_text(encoding="utf-8")
+          assert "StasisPodControlInputMixin" in mixins and 'method = "startAttack"' in input_mixin and 'method = "startUseItem"' in input_mixin, "Vanilla local attack/use must be routed through remote robot control"
+          assert "animationStartTime" in render_state and "state.openProgress" in renderer and "renderAnimatedGlass" in renderer, "Blockbench open/close animation must be interpolated"
           assert "client.player.getYRot(), client.player.getXRot()" in client, "Control packets must use local mouse look"
           assert "syncCameraToRobot" in client and "client.setCameraEntity(robot)" in client, "Camera must follow remote robot"
           hud = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodHud.java").read_text(encoding="utf-8")
