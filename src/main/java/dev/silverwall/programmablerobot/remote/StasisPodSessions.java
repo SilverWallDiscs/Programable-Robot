@@ -305,7 +305,8 @@ public final class StasisPodSessions {
 
             player.setNoGravity(true);
             player.noPhysics = true;
-            player.setInvulnerable(true);
+            player.getAbilities().invulnerable = true;
+            player.onUpdateAbilities();
             player.setPose(Pose.SLEEPING);
             player.setDeltaMovement(Vec3.ZERO);
             positionBody(player, session);
