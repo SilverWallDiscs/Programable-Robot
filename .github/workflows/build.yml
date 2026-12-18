@@ -256,7 +256,7 @@ jobs:
           assert "api.remoteUse()" in sessions and "new RobotApi(robot, session.level).use()" not in sessions, "Remote use must not call a nested server executor"
           assert "useWithoutItem(" in pod and "useItemOn(" in pod and "UseBlockCallback" not in networking, "Controller Station must enter on ordinary right-click"
           assert "restorePlayerInventory(client.options)" in client and "remoteInventoryKey.setKey(InputConstants.UNKNOWN)" in client, "Vanilla E binding must be restored when returning from robot control"
-          assert "client.screen.onClose()" in client and "isRemoteMenuOpen(client)" in client, "Remote E must close the robot inventory when pressed again"
+          assert "client.gui.screen().onClose()" in client and "isRemoteMenuOpen(client)" in client, "Remote E must close the robot inventory when pressed again"
           assert "hud/heart/container" in hud and "hud/heart/full" in hud and "hud/heart/half" in hud, "Robot health hearts missing"
           assert "getRobotHand()" in hud and "graphics.item(hand" in hud, "Robot one-item hotbar missing"
           assert "WASD" not in hud and "ESPACIO" not in hud and "inventario" not in hud, "Robot HUD must not show control hints"
