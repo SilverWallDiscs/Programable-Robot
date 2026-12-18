@@ -41,8 +41,9 @@ import java.util.Map;
  * Large Blockbench Controller Station.
  *
  * Collision dimensions are measured from stasis_pod2.bbmodel (1 pixel = 1/16 block),
- * with the model's X/Z origin moved to the anchor block center. The player locator,
- * cradle, headset and hose are intentionally not solid collision parts.
+ * with the same model-space origin and pivots used by the world renderer. Every
+ * exported cube (including cradle, headset, hose and glass while closed) gets a
+ * collision box; the live Steve_Position locator is not a physical model part.
  */
 public final class StasisPodBlock extends BaseEntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
