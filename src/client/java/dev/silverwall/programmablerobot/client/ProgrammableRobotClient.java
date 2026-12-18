@@ -17,7 +17,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.core.registries.BuiltInClientRegistries;
-import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.client.gui.screens.MenuScreens;
@@ -36,9 +35,8 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
     public void onInitializeClient() {
         ModelLayerRegistry.registerModelLayer(ROBOT_LAYER, RobotModel::createBodyLayer);
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.ROBOT, RobotRenderer::new);
-        BlockEntityRendererProvider<StasisPodBlockEntity, StasisPodRenderState> podRenderer = StasisPodRenderer::new;
         Registry.register(BuiltInClientRegistries.BLOCK_ENTITY_RENDERER,
-                BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlockEntities.STASIS_POD), podRenderer);
+                BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlockEntities.STASIS_POD), StasisPodRenderer::new);
         StasisPodClientState.register();
         MenuScreens.register(
                 (WritableRegistry<MenuScreens.ScreenConstructor<?, ?>>) BuiltInClientRegistries.MENU_SCREEN,
