@@ -1,6 +1,9 @@
 package dev.silverwall.programmablerobot.block;
 
 import dev.silverwall.programmablerobot.remote.StasisPodSessions;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -26,7 +29,12 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -40,40 +48,18 @@ public final class StasisPodBlock extends BaseEntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty OPEN = BooleanProperty.create("open");
 
-    // Full base deck: Blockbench group "Base", X/Z [-23, 23], Y [0, 11.3].
-    private static final double[][] BASE_COLLISION_BOXES = {
-            {-15.0D, 0.0D, -15.0D, 31.0D, 11.3D, 31.0D},
+    /**
+     * Collision boxes are generated from every cube in the original Blockbench
+     * model. The open state omits retracted glass; the closed state includes it.
+     */
+    private static final List<double[]> OPEN_COLLISION_BOXES =
+            loadCollisionBoxes("/assets/programmable_robot/blockbench_runtime/stasis_pod_collision_open.json");
+    private static final List<double[]> CLOSED_COLLISION_BOXES =
+            loadCollisionBoxes("/assets/programmable_robot/blockbench_runtime/stasis_pod_collision_closed.json");
 
-            // Structural side pillar: group "Pillar", not the flexible hose.
-            {-12.5D, 10.0D, 1.1D, -6.3D, 57.0D, 14.9D},
-
-            // Fixed roof and inner ceiling: groups "Top_Cap" and "Ceiling".
-            {-11.7D, 54.0D, -11.9D, 27.7D, 64.0D, 27.9D},
-            {-6.0D, 53.4D, -6.0D, 22.0D, 54.0D, 22.0D}
-    };
-
-    // The eight actual panes in Blockbench group "Glass".
-    // They are solid only while the Controller Station is closed.
-    private static final double[][] CLOSED_GLASS_COLLISION_BOXES = {
-            {1.538D, 10.0D, 22.8D, 14.462D, 54.0D, 23.6D},
-            {13.8959D, 10.0D, 13.8959D, 23.6002D, 54.0D, 23.6002D},
-            {22.8D, 10.0D, 1.538D, 23.6D, 54.0D, 14.462D},
-            {13.8959D, 10.0D, -7.6002D, 23.6002D, 54.0D, 2.1042D},
-            {1.538D, 10.0D, -7.6D, 14.462D, 54.0D, -6.8D},
-            {-7.6002D, 10.0D, -7.6002D, 2.1042D, 54.0D, 2.1042D},
-            {-7.6D, 10.0D, 1.538D, -6.8D, 54.0D, 14.462D},
-            {-7.6002D, 10.0D, 13.8959D, 2.1042D, 54.0D, 23.6002D}
-    };
-
-    // Selection remains larger than the collision parts so every side of the
-    // oversize model can be right-clicked, including its upper shell.
     private static final VoxelShape MODEL_SELECTION =
             Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D);
 
-    /**
-     * Full world-space selection volume of the placed Blockbench station.
-     * It is intentionally larger than the physical collision pieces.
-     */
     public static AABB getModelBounds(BlockPos anchor) {
         return new AABB(
                 anchor.getX() - 1.5D, anchor.getY(), anchor.getZ() - 1.5D,
@@ -81,9 +67,39 @@ public final class StasisPodBlock extends BaseEntityBlock {
         );
     }
 
-    private static final Map<Direction, VoxelShape> OPEN_COLLISIONS = buildCollisionShapes(false);
-    private static final Map<Direction, VoxelShape> CLOSED_COLLISIONS = buildCollisionShapes(true);
+    private static final Map<Direction, VoxelShape> OPEN_COLLISIONS =
+            buildCollisionShapes(OPEN_COLLISION_BOXES);
+    private static final Map<Direction, VoxelShape> CLOSED_COLLISIONS =
+            buildCollisionShapes(CLOSED_COLLISION_BOXES);
 
+    public static VoxelShape getWorldCollisionShape(BlockPos anchor, BlockState state) {
+        Map<Direction, VoxelShape> shapes = state.getValue(OPEN) ? OPEN_COLLISIONS : CLOSED_COLLISIONS;
+        VoxelShape local = shapes.getOrDefault(state.getValue(FACING), OPEN_COLLISIONS.get(Direction.NORTH));
+        return local.move(anchor.getX(), anchor.getY(), anchor.getZ());
+    }
+
+    private static List<double[]> loadCollisionBoxes(String resource) {
+        try (InputStream stream = StasisPodBlock.class.getResourceAsStream(resource)) {
+            if (stream == null) throw new IllegalStateException("Missing Stasis Pod collision data: " + resource);
+            JsonArray root = JsonParser.parseReader(
+                    new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonArray();
+            List<double[]> boxes = new ArrayList<>(root.size());
+            for (JsonElement element : root) {
+                JsonArray box = element.getAsJsonArray();
+                if (box.size() != 6) throw new IllegalStateException("Invalid Stasis Pod collision box");
+                double[] values = new double[6];
+                for (int i = 0; i < 6; i++) values[i] = box.get(i).getAsDouble();
+                if (values[0] >= values[3] || values[1] >= values[4] || values[2] >= values[5]) {
+                    throw new IllegalStateException("Degenerate Stasis Pod collision box");
+                }
+                boxes.add(values);
+            }
+            if (boxes.isEmpty()) throw new IllegalStateException("Empty Stasis Pod collision data: " + resource);
+            return List.copyOf(boxes);
+        } catch (Exception exception) {
+            throw new ExceptionInInitializerError(exception);
+        }
+    }
     public StasisPodBlock(Properties properties) {
         super(properties);
         registerDefaultState(defaultBlockState()
@@ -140,9 +156,8 @@ public final class StasisPodBlock extends BaseEntityBlock {
     @Override
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
                                            CollisionContext context) {
-        Map<Direction, VoxelShape> shapes = state.getValue(OPEN)
-                ? OPEN_COLLISIONS : CLOSED_COLLISIONS;
-        return shapes.getOrDefault(state.getValue(FACING), OPEN_COLLISIONS.get(Direction.NORTH));
+        // Full model collision is added in world space by StasisPodCollisionMixin.
+        return Shapes.empty();
     }
 
     @Override
@@ -150,24 +165,17 @@ public final class StasisPodBlock extends BaseEntityBlock {
         return Shapes.empty();
     }
 
-    private static Map<Direction, VoxelShape> buildCollisionShapes(boolean closed) {
+    private static Map<Direction, VoxelShape> buildCollisionShapes(List<double[]> boxes) {
         EnumMap<Direction, VoxelShape> result = new EnumMap<>(Direction.class);
         for (Direction facing : Direction.Plane.HORIZONTAL) {
             VoxelShape shape = Shapes.empty();
-            for (double[] box : BASE_COLLISION_BOXES) {
-                shape = Shapes.or(shape, rotatedBox(box, facing));
-            }
-            if (closed) {
-                for (double[] box : CLOSED_GLASS_COLLISION_BOXES) {
-                    shape = Shapes.or(shape, rotatedBox(box, facing));
-                }
-            }
+            for (double[] box : boxes) shape = Shapes.or(shape, rotatedBox(box, facing));
             result.put(facing, shape);
         }
         return Map.copyOf(result);
     }
 
-    /** Rotate the Blockbench-local AABB around the anchor center like the BER does. */
+    /** Rotate a Blockbench collision AABB around the block center like the BER. */
     private static VoxelShape rotatedBox(double[] box, Direction facing) {
         double minX = Double.POSITIVE_INFINITY;
         double minY = box[1];
@@ -175,7 +183,6 @@ public final class StasisPodBlock extends BaseEntityBlock {
         double maxX = Double.NEGATIVE_INFINITY;
         double maxY = box[4];
         double maxZ = Double.NEGATIVE_INFINITY;
-
         for (int x = 0; x < 2; x++) {
             for (int z = 0; z < 2; z++) {
                 double px = x == 0 ? box[0] : box[3];
@@ -185,22 +192,10 @@ public final class StasisPodBlock extends BaseEntityBlock {
                 double rx;
                 double rz;
                 switch (facing) {
-                    case EAST -> {
-                        rx = 8.0D + dz;
-                        rz = 8.0D - dx;
-                    }
-                    case SOUTH -> {
-                        rx = 8.0D - dx;
-                        rz = 8.0D - dz;
-                    }
-                    case WEST -> {
-                        rx = 8.0D - dz;
-                        rz = 8.0D + dx;
-                    }
-                    default -> {
-                        rx = px;
-                        rz = pz;
-                    }
+                    case EAST -> { rx = 8.0D + dz; rz = 8.0D - dx; }
+                    case SOUTH -> { rx = 8.0D - dx; rz = 8.0D - dz; }
+                    case WEST -> { rx = 8.0D - dz; rz = 8.0D + dx; }
+                    default -> { rx = px; rz = pz; }
                 }
                 minX = Math.min(minX, rx);
                 minZ = Math.min(minZ, rz);
