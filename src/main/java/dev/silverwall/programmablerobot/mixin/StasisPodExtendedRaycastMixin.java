@@ -61,12 +61,51 @@ public interface StasisPodExtendedRaycastMixin {
                     double distance = from.distanceToSqr(hit);
                     if (distance >= bestDistance) continue;
 
-                    Vec3 ray = to.subtract(from);
-                    Direction face = Direction.getNearest((int) Math.round(-ray.x), (int) Math.round(-ray.y), (int) Math.round(-ray.z), Direction.NORTH);
+                    Direction face = getHitFace(modelBounds, hit);
                     bestDistance = distance;
                     cir.setReturnValue(new BlockHitResult(hit, face, podPos, false));
                 }
             }
         }
+    }
+
+    /**
+     * Determine the exact side touched by the ray/AABB intersection.
+     * Using the largest ray component can misclassify shallow diagonal clicks
+     * near edges. The intersection point lies on one of these six planes.
+     */
+    private static Direction getHitFace(AABB bounds, Vec3 hit) {
+        Direction face = Direction.WEST;
+        double nearest = Math.abs(hit.x - bounds.minX);
+
+        double distance = Math.abs(hit.x - bounds.maxX);
+        if (distance < nearest) {
+            nearest = distance;
+            face = Direction.EAST;
+        }
+
+        distance = Math.abs(hit.y - bounds.minY);
+        if (distance < nearest) {
+            nearest = distance;
+            face = Direction.DOWN;
+        }
+
+        distance = Math.abs(hit.y - bounds.maxY);
+        if (distance < nearest) {
+            nearest = distance;
+            face = Direction.UP;
+        }
+
+        distance = Math.abs(hit.z - bounds.minZ);
+        if (distance < nearest) {
+            nearest = distance;
+            face = Direction.NORTH;
+        }
+
+        distance = Math.abs(hit.z - bounds.maxZ);
+        if (distance < nearest) {
+            face = Direction.SOUTH;
+        }
+        return face;
     }
 }
