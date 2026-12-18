@@ -150,8 +150,8 @@ jobs:
               assert ended and width == height == 256, f"Unexpected dimensions for texture {index}"
               zlib.decompress(b"".join(compressed))
 
-          open_model = json.loads((root / "models/block/stasis_pod_open.json").read_text())
-          closed_model = json.loads((root / "models/block/stasis_pod_closed.json").read_text())
+          open_model = json.loads((root / "blockbench_runtime/stasis_pod_open.json").read_text())
+          closed_model = json.loads((root / "blockbench_runtime/stasis_pod_closed.json").read_text())
           assert len(open_model["elements"]) == 120, "Unexpected open pod geometry"
           assert len(closed_model["elements"]) == 128, "Unexpected closed pod geometry"
           assert open_model["render_type"] == "translucent"
@@ -163,8 +163,26 @@ jobs:
               assert any(rotation.get("y") == 45.0 for rotation in rotations), f"{label} model lost 45-degree UV geometry"
               assert any(rotation.get("y") == 315.0 for rotation in rotations), f"{label} model lost 315-degree UV geometry"
               assert any(rotation.get("y") == -90.0 for rotation in rotations), f"{label} model lost group pivots"
-          item_model = json.loads((root / "models/item/stasis_pod.json").read_text())
-          assert len(item_model["elements"]) == 128, "Controller Station item model must contain the closed pod geometry"
+          # The vanilla item preview must fit the normal 0..16 cuboid bounds.
+          for element in item_model["elements"]:
+              for coordinate in element["from"] + element["to"]:
+                  assert 0.0 <= coordinate <= 16.0, (
+                      f"Controller Station item coordinate outside vanilla bounds: {coordinate}"
+                  )
+              if "rotation" in element:
+                  assert all(0.0 <= coordinate <= 16.0 for coordinate in element["rotation"]["origin"]), (
+                      "Controller Station item rotation pivot is outside vanilla bounds"
+                  )
+
+          # These vanilla block models are only safe anchors. The full multi-block
+          # geometry lives under blockbench_runtime and is loaded by our BER.
+          for state in ("open", "closed"):
+              vanilla_model = json.loads((root / f"models/block/stasis_pod_{state}.json").read_text())
+              assert vanilla_model["parent"] == "programmable_robot:block/stasis_pod_anchor"
+              assert vanilla_model.get("elements", []) == [], (
+                  f"{state} vanilla model must not contain oversized geometry"
+              )
+          assert len(item_model["elements"]) == 128, "Controller Station item model must contain the fitted closed pod geometry"
           assert item_model["textures"]["pod"] == "programmable_robot:block/stasis_pod"
           assert item_model["textures"]["glass"] == "programmable_robot:block/stasis_pod_glass"
           assert item_model["gui_light"] == "side", "Controller Station needs a true 3D item light setup"
@@ -176,7 +194,7 @@ jobs:
           )
           item_definition = json.loads((root / "items/stasis_pod.json").read_text())
           assert item_definition["model"]["model"] == "programmable_robot:item/stasis_pod"
-          print("CONTROLLER_STATION_TEXTURE_UV_OK rotations=preserved item=closed_geometry")
+          print("CONTROLLER_STATION_TEXTURE_UV_OK rotations=preserved runtime_geometry=oversized item=bounded_0_16")
           assert (root / "blockstates/stasis_pod.json").is_file()
           assert (root / "items/stasis_pod.json").is_file()
           print("STASIS_POD_OK cubes=133 groups=15 locator=Steve_Position headset=VR_Headset glass=Glass textures=2 open=120 closed=128 item=128")
