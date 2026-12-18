@@ -4,6 +4,7 @@
   "package": "dev.silverwall.programmablerobot.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "StasisPodClipContextAccessor",
     "StasisPodExtendedRaycastMixin",
     "StasisPodCollisionMixin",
     "StasisPodInteractionRangeMixin"
