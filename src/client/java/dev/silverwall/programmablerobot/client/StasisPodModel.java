@@ -157,7 +157,7 @@ public final class StasisPodModel {
                 poseStack.translate(0.0D, 5.0D * state.openProgress, 0.0D);
                 poseStack.scale(1.0F, Math.max(0.0F, 1.0F - state.openProgress), 1.0F);
             } else if ("VR_Headset".equals(group.name())) {
-                poseStack.translate(0.0D, -6.75D * state.openProgress, 0.0D);
+                poseStack.translate(0.0D, -6.75D * (1.0F - state.openProgress), 0.0D);
             }
 
             if (base != null && !base.isEmpty()) {
