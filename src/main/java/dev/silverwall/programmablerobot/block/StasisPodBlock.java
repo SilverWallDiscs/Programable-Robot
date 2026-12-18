@@ -1,11 +1,11 @@
 package dev.silverwall.programmablerobot.block;
 
 import dev.silverwall.programmablerobot.registry.ModBlockEntities;
-import dev.silverwall.programmablerobot.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -43,7 +43,7 @@ public final class StasisPodBlock extends BaseEntityBlock {
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         BlockPos pos = context.getClickedPos();
         Level level = context.getLevel();
-        for (int y = 1; y <= 4; y++) {
+        for (int y = 1; y <= 5; y++) {
             if (!level.getBlockState(pos.above(y)).canBeReplaced(context)) return null;
         }
         return defaultBlockState()
@@ -92,6 +92,15 @@ public final class StasisPodBlock extends BaseEntityBlock {
             Level level, BlockState state, BlockEntityType<T> type) {
         return createTickerHelper(ModBlockEntities.STASIS_POD, type,
                 dev.silverwall.programmablerobot.block.entity.StasisPodBlockEntity::tick);
+    }
+
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        if (!level.isClientSide() &&
+                level.getBlockEntity(pos) instanceof dev.silverwall.programmablerobot.block.entity.StasisPodBlockEntity pod) {
+            pod.ejectForBreak();
+        }
+        return super.playerWillDestroy(level, pos, state, player);
     }
 
     @Override
