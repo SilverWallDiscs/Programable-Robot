@@ -225,7 +225,7 @@ jobs:
           hud = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodHud.java").read_text(encoding="utf-8")
           assert "HudElementRegistry.addLast" in hud and "getBatteryLevel()" in hud, "Dedicated robot battery HUD missing"
           assert "submitCustomGeometry" in renderer and "stasis_pod_open.json" in renderer, "Custom oversized pod renderer missing"
-          assert "applyElementRotation(face, cube)" in renderer and "rotateVector" in renderer, (
+          assert "applyElementRotation(face,cube)" in renderer and "rotateVector" in renderer, (
               "World renderer must apply the preserved Blockbench element/group pivots to vertices and normals"
           )
           mod_blocks = (root / "registry/ModBlocks.java").read_text(encoding="utf-8")
