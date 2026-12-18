@@ -1,15 +1,4 @@
 {
-  "block.programmable_robot.computer": "Robot Computer",
-  "item.programmable_robot.computer": "Robot Computer",
-  "item.programmable_robot.robot": "Programmable Robot",
-  "block.programmable_robot.charging_station": "Robot Charging Station",
-  "item.programmable_robot.charging_station": "Robot Charging Station",
-  "item.programmable_robot.music_disc_winding_the_ram": "Music Disc - Winding the RAM",
-  "subtitles.programmable_robot.completed_task": "Robot completed its program",
-  "subtitles.programmable_robot.enter_computer": "Computer opened",
-  "subtitles.programmable_robot.charging": "Robot charging",
-  "subtitles.programmable_robot.task_error": "Robot program error",
-  "subtitles.programmable_robot.voice": "Robot speaks",
-  "subtitles.programmable_robot.hurt": "Robot hurt",
-  "subtitles.programmable_robot.winding_the_ram": "Winding the RAM"
+  "block.programmable_robot.stasis_pod": "Stasis Pod",
+  "item.programmable_robot.stasis_pod": "Stasis Pod"
 }
