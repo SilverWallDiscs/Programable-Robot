@@ -6,10 +6,14 @@ import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -26,6 +30,10 @@ public final class StasisPodBlockEntity extends BlockEntity {
     private int linkDelay;
     private int returnDelay;
     private float openProgress = 1.0F;
+    private UUID inventoryOwner;
+    private UUID inventoryRobot;
+    private boolean inventorySwapped;
+    private NonNullList<ItemStack> operatorInventoryBackup = NonNullList.withSize(41, ItemStack.EMPTY);
 
     public StasisPodBlockEntity(BlockPos pos, BlockState state) {
         super(dev.silverwall.programmablerobot.registry.ModBlockEntities.STASIS_POD, pos, state);
@@ -117,6 +125,11 @@ public final class StasisPodBlockEntity extends BlockEntity {
         }
 
         RobotPythonRuntime.stop(robot);
+        if (!swapInventoriesToRobot(player, robot)) {
+            robot.releaseRemoteControl(player.getUUID());
+            player.displayClientMessage(Component.literal("Could not initialize the robot inventory link."), true);
+            return;
+        }
         pendingRobot = robotId;
         linkDelay = 12;
         setOpen(false);
@@ -129,6 +142,7 @@ public final class StasisPodBlockEntity extends BlockEntity {
                 occupant == null || !occupant.equals(player.getUUID())) return;
 
         RobotEntity robot = activeRobot == null ? null : findRobot(serverLevel, activeRobot);
+        restoreInventories(player, robot);
         if (robot != null) robot.releaseRemoteControl(player.getUUID());
         if (pendingRobot != null) {
             RobotEntity pending = findRobot(serverLevel, pendingRobot);
@@ -193,6 +207,121 @@ public final class StasisPodBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    private boolean swapInventoriesToRobot(ServerPlayer player, RobotEntity robot) {
+        if (inventorySwapped || player == null || robot == null) return false;
+        NonNullList<ItemStack> snapshot = NonNullList.withSize(player.getInventory().getContainerSize(), ItemStack.EMPTY);
+        for (int slot = 0; slot < snapshot.size(); slot++) snapshot.set(slot, player.getInventory().getItem(slot).copy());
+        operatorInventoryBackup = snapshot;
+        inventoryOwner = player.getUUID();
+        inventoryRobot = robot.getUUID();
+        player.getInventory().clearContent();
+        for (int slot = 0; slot < 27; slot++) {
+            player.getInventory().setItem(slot + 9, robot.getRobotInventory().get(slot).copy());
+            robot.getRobotInventory().set(slot, ItemStack.EMPTY);
+        }
+        player.getInventory().setItem(player.getInventory().getSelectedSlot(), robot.getRobotHand().copy());
+        robot.setRobotHand(ItemStack.EMPTY);
+        inventorySwapped = true;
+        player.getInventory().setChanged();
+        setChanged();
+        return true;
+    }
+
+    private void restoreInventories(ServerPlayer player, RobotEntity robot) {
+        if (!inventorySwapped || player == null || inventoryOwner == null ||
+                !inventoryOwner.equals(player.getUUID())) return;
+        if (robot != null && robot.isAlive() && inventoryRobot != null && inventoryRobot.equals(robot.getUUID())) {
+            for (int slot = 0; slot < 27; slot++) {
+                robot.getRobotInventory().set(slot, player.getInventory().getItem(slot + 9).copy());
+                player.getInventory().setItem(slot + 9, ItemStack.EMPTY);
+            }
+            int selected = player.getInventory().getSelectedSlot();
+            robot.setRobotHand(player.getInventory().getItem(selected).copy());
+            player.getInventory().setItem(selected, ItemStack.EMPTY);
+            for (int slot = 0; slot < 9; slot++) {
+                if (slot == selected) continue;
+                ItemStack extra = player.getInventory().getItem(slot);
+                if (!extra.isEmpty()) {
+                    storeInRobotInventory(robot, extra.copy());
+                    player.getInventory().setItem(slot, ItemStack.EMPTY);
+                }
+            }
+        }
+        player.getInventory().clearContent();
+        for (int slot = 0; slot < operatorInventoryBackup.size() && slot < player.getInventory().getContainerSize(); slot++) {
+            player.getInventory().setItem(slot, operatorInventoryBackup.get(slot).copy());
+        }
+        player.getInventory().setChanged();
+        operatorInventoryBackup.clear();
+        inventoryOwner = null;
+        inventoryRobot = null;
+        inventorySwapped = false;
+        setChanged();
+    }
+
+    private void storeInRobotInventory(RobotEntity robot, ItemStack offered) {
+        if (offered.isEmpty()) return;
+        for (ItemStack stored : robot.getRobotInventory()) {
+            if (!stored.isEmpty() && ItemStack.isSameItemSameComponents(stored, offered) && stored.getCount() < stored.getMaxStackSize()) {
+                int amount = Math.min(offered.getCount(), stored.getMaxStackSize() - stored.getCount());
+                stored.grow(amount);
+                offered.shrink(amount);
+                if (offered.isEmpty()) return;
+            }
+        }
+        for (int slot = 0; slot < robot.getRobotInventory().size(); slot++) {
+            if (robot.getRobotInventory().get(slot).isEmpty()) {
+                int amount = Math.min(offered.getCount(), offered.getMaxStackSize());
+                robot.getRobotInventory().set(slot, offered.copyWithCount(amount));
+                offered.shrink(amount);
+                if (offered.isEmpty()) return;
+            }
+        }
+        if (!offered.isEmpty() && level instanceof ServerLevel serverLevel && robot.isAlive()) {
+            net.minecraft.world.entity.item.ItemEntity overflow = new net.minecraft.world.entity.item.ItemEntity(
+                    serverLevel, robot.getX(), robot.getY() + 0.35D, robot.getZ(), offered);
+            overflow.setDefaultPickUpDelay();
+            serverLevel.addFreshEntity(overflow);
+        }
+    }
+
+    @Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.putBoolean("pod_inventory_swapped", inventorySwapped);
+        output.putInt("pod_inventory_backup_size", operatorInventoryBackup.size());
+        if (occupant != null) output.putString("pod_occupant", occupant.toString());
+        if (activeRobot != null) output.putString("pod_active_robot", activeRobot.toString());
+        if (pendingRobot != null) output.putString("pod_pending_robot", pendingRobot.toString());
+        if (inventoryOwner != null) output.putString("pod_inventory_owner", inventoryOwner.toString());
+        if (inventoryRobot != null) output.putString("pod_inventory_robot", inventoryRobot.toString());
+        for (int slot = 0; slot < operatorInventoryBackup.size(); slot++) {
+            ItemStack stack = operatorInventoryBackup.get(slot);
+            if (!stack.isEmpty()) output.store("pod_operator_inventory_" + slot, ItemStack.CODEC, stack);
+        }
+    }
+
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        occupant = readUuid(input.getStringOr("pod_occupant", ""));
+        activeRobot = readUuid(input.getStringOr("pod_active_robot", ""));
+        pendingRobot = readUuid(input.getStringOr("pod_pending_robot", ""));
+        inventoryOwner = readUuid(input.getStringOr("pod_inventory_owner", ""));
+        inventoryRobot = readUuid(input.getStringOr("pod_inventory_robot", ""));
+        inventorySwapped = input.getBooleanOr("pod_inventory_swapped", false);
+        int size = Math.max(0, Math.min(64, input.getIntOr("pod_inventory_backup_size", 41)));
+        operatorInventoryBackup = NonNullList.withSize(size, ItemStack.EMPTY);
+        for (int slot = 0; slot < size; slot++) {
+            operatorInventoryBackup.set(slot, input.read("pod_operator_inventory_" + slot, ItemStack.CODEC).orElse(ItemStack.EMPTY));
+        }
+    }
+
+    private static UUID readUuid(String value) {
+        if (value == null || value.isBlank()) return null;
+        try { return UUID.fromString(value); }
+        catch (IllegalArgumentException ignored) { return null; }
+    }
     private Vec3 bodyAnchor() {
         Direction facing = getBlockState().getValue(dev.silverwall.programmablerobot.block.StasisPodBlock.FACING);
         double angle = Math.toRadians(-facing.toYRot());
