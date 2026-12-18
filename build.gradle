@@ -49,6 +49,7 @@ tasks.register("packStasisPodAssets", Exec) {
     )
 }
 tasks.named("processResources") { dependsOn tasks.named("packStasisPodAssets") }
+tasks.named("sourcesJar") { dependsOn tasks.named("packStasisPodAssets") }
 
 tasks.withType(JavaCompile).configureEach {
     options.release = 25
