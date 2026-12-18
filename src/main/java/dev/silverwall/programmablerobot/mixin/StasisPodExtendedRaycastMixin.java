@@ -10,6 +10,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,12 +22,13 @@ import java.util.Optional;
  * Extends the Controller Station's interaction target beyond its anchor block.
  * Vanilla only tests the shape of blocks traversed by the ray, so an oversized
  * VoxelShape on the anchor alone cannot make distant parts of a multiblock mesh
- * clickable. This adds the model's full bounds to the normal block raycast.
+ * clickable. This ray-tests each generated collision box and returns the
+ * nearest real surface, so empty gaps between separate model parts are not clickable.
  */
 @Mixin(BlockGetter.class)
 public interface StasisPodExtendedRaycastMixin {
     @Inject(method = "clip", at = @At("RETURN"), cancellable = true)
-    private void programmableRobot$includeControllerStationBounds(
+    private void programmableRobot$includeControllerStationCollisionBoxes(
             ClipContext context, CallbackInfoReturnable<BlockHitResult> cir) {
         BlockHitResult current = cir.getReturnValue();
         Vec3 from = context.getFrom();
@@ -54,17 +56,21 @@ public interface StasisPodExtendedRaycastMixin {
                     if (!state.is(ModBlocks.STASIS_POD)) continue;
 
                     BlockPos podPos = cursor.immutable();
-                    AABB modelBounds = StasisPodBlock.getModelBounds(podPos);
-                    Optional<Vec3> intersection = modelBounds.clip(from, to);
-                    if (intersection.isEmpty()) continue;
+                    // Ray-test each real collision box, not the large empty
+                    // bounding rectangle around the entire Controller Station.
+                    for (VoxelShape collisionShape : StasisPodBlock.getWorldCollisionShapes(podPos, state)) {
+                        AABB collisionBounds = collisionShape.bounds();
+                        Optional<Vec3> intersection = collisionBounds.clip(from, to);
+                        if (intersection.isEmpty()) continue;
 
-                    Vec3 hit = intersection.get();
-                    double distance = from.distanceToSqr(hit);
-                    if (distance >= bestDistance) continue;
+                        Vec3 hit = intersection.get();
+                        double distance = from.distanceToSqr(hit);
+                        if (distance >= bestDistance) continue;
 
-                    Direction face = getHitFace(modelBounds, hit);
-                    bestDistance = distance;
-                    cir.setReturnValue(new BlockHitResult(hit, face, podPos, false));
+                        Direction face = getHitFace(collisionBounds, hit);
+                        bestDistance = distance;
+                        cir.setReturnValue(new BlockHitResult(hit, face, podPos, false));
+                    }
                 }
             }
         }
