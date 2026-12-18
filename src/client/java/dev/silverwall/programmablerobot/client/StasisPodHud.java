@@ -5,9 +5,19 @@ import dev.silverwall.programmablerobot.entity.RobotEntity;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 
-/** Independent telemetry display for the robot being piloted remotely. */
+/** Vanilla-style robot telemetry, equipped-item hotbar and health display. */
 public final class StasisPodHud {
+    private static final Identifier HEART_CONTAINER =
+            Identifier.fromNamespaceAndPath("minecraft", "hud/heart/container");
+    private static final Identifier HEART_FULL =
+            Identifier.fromNamespaceAndPath("minecraft", "hud/heart/full");
+    private static final Identifier HEART_HALF =
+            Identifier.fromNamespaceAndPath("minecraft", "hud/heart/half");
+
     private StasisPodHud() { }
 
     public static void register() {
@@ -19,20 +29,52 @@ public final class StasisPodHud {
         if (!StasisPodClient.isRemoteControl() || client.level == null) return;
         if (!(client.level.getEntity(StasisPodClient.getRemoteRobotId()) instanceof RobotEntity robot)) return;
 
-        int x = 10, y = 10, width = 184, height = 58;
+        int screenWidth = graphics.guiWidth();
+        int screenHeight = graphics.guiHeight();
         int battery = Math.max(0, Math.min(100, robot.getBatteryLevel()));
-        int barWidth = 164;
-        int filled = Math.round(barWidth * battery / 100.0F);
-        int color = battery <= 20 ? 0xFFFF5B62 : 0xFF43D9E8;
 
-        graphics.fill(x, y, x + width, y + height, 0xB80A111A);
-        graphics.fill(x, y, x + width, y + 2, 0xFF39C9D9);
-        graphics.text(client.font, "CONTROL REMOTO", x + 8, y + 6, 0xFF83E8F2);
-        graphics.text(client.font, robot.getRobotName(), x + 8, y + 18, 0xFFFFFFFF);
-        graphics.text(client.font, "BATERIA " + battery + "%", x + 8, y + 31, color);
-        graphics.fill(x + 8, y + 43, x + 8 + barWidth, y + 48, 0xFF263746);
-        if (filled > 0) graphics.fill(x + 8, y + 43, x + 8 + filled, y + 48, color);
-        graphics.text(client.font, "WASD mover  ESPACIO saltar  E inventario",
-                x + 8, y + 50, 0xFF9EB4C2);
+        // Cover the normal player's food/health/hotbar strip; the robot HUD owns this area.
+        graphics.fill(0, screenHeight - 48, screenWidth, screenHeight, 0xFF09121A);
+        graphics.fill(0, screenHeight - 48, screenWidth, screenHeight - 47, 0xFF36C5D0);
+
+        // Battery telemetry replaces the player's food meter without showing key instructions.
+        int batteryX = screenWidth / 2 + 36;
+        int batteryY = screenHeight - 38;
+        graphics.text(client.font, "BAT " + battery + "%", batteryX, batteryY - 1, 0xFFE4F5F8);
+        graphics.fill(batteryX, batteryY + 11, batteryX + 58, batteryY + 16, 0xFF293B47);
+        int batteryWidth = 58 * battery / 100;
+        if (batteryWidth > 0) {
+            graphics.fill(batteryX, batteryY + 11, batteryX + batteryWidth, batteryY + 16,
+                    battery <= 20 ? 0xFFFF5B62 : 0xFF43D9E8);
+        }
+
+        // Draw the robot's health using the same nine-pixel heart sprites as the vanilla HUD.
+        float maximumHealth = Math.max(1.0F, robot.getMaxHealth());
+        float health = Math.max(0.0F, Math.min(maximumHealth, robot.getHealth()));
+        int heartCount = Math.min(20, (int) Math.ceil(maximumHealth / 2.0F));
+        int heartX = screenWidth / 2 - 91;
+        int heartY = screenHeight - 39;
+        for (int i = 0; i < heartCount; i++) {
+            int x = heartX + i * 8;
+            graphics.blitSprite(GuiPipeline.TEXTURED, HEART_CONTAINER, x, heartY, 9, 9);
+            float remaining = health - i * 2.0F;
+            if (remaining >= 2.0F) {
+                graphics.blitSprite(GuiPipeline.TEXTURED, HEART_FULL, x, heartY, 9, 9);
+            } else if (remaining >= 1.0F) {
+                graphics.blitSprite(GuiPipeline.TEXTURED, HEART_HALF, x, heartY, 9, 9);
+            }
+        }
+
+        // The robot has one equipped hand slot, represented as a one-slot hotbar.
+        int slotX = screenWidth / 2 - 12;
+        int slotY = screenHeight - 28;
+        graphics.fill(slotX - 3, slotY - 3, slotX + 21, slotY + 21, 0xFF05090D);
+        graphics.fill(slotX - 2, slotY - 2, slotX + 20, slotY + 20, 0xFF8FA4AE);
+        graphics.fill(slotX - 1, slotY - 1, slotX + 19, slotY + 19, 0xFF182832);
+        ItemStack hand = robot.getRobotHand();
+        if (!hand.isEmpty()) {
+            graphics.item(hand, slotX + 1, slotY + 1);
+            graphics.itemDecorations(client.font, hand, slotX + 1, slotY + 1);
+        }
     }
 }
