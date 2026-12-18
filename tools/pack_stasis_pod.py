@@ -101,6 +101,16 @@ def build_collision_boxes(model: dict) -> list[list[float]]:
         maximum[0] += 8.0
         minimum[2] += 8.0
         maximum[2] += 8.0
+
+        # Some Blockbench parts are rendered as zero-thickness planes. A
+        # VoxelShape cannot represent a zero-volume AABB, so give only those
+        # axes a tiny 0.25-pixel thickness without changing visible geometry.
+        for axis in range(3):
+            if maximum[axis] - minimum[axis] < 0.25:
+                center = (minimum[axis] + maximum[axis]) * 0.5
+                minimum[axis] = center - 0.125
+                maximum[axis] = center + 0.125
+
         boxes.append([
             round(minimum[0], 4), round(minimum[1], 4), round(minimum[2], 4),
             round(maximum[0], 4), round(maximum[1], 4), round(maximum[2], 4),
