@@ -95,7 +95,9 @@ public final class StasisPodModel {
             if (children == null) continue;
             for (JsonElement child : children) {
                 if (child.isJsonObject()) {
-                    collectGroupGeometry(new JsonArray() {{ add(child); }}, elements, groups, base, glass);
+                    JsonArray nestedNode = new JsonArray();
+                    nestedNode.add(child);
+                    collectGroupGeometry(nestedNode, elements, groups, base, glass);
                     continue;
                 }
                 if (!child.isJsonPrimitive()) continue;
