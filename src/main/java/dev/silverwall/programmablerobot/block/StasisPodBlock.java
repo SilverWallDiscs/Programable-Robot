@@ -3,6 +3,15 @@ package dev.silverwall.programmablerobot.block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import dev.silverwall.programmablerobot.remote.StasisPodSessions;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
@@ -43,6 +52,28 @@ public final class StasisPodBlock extends BaseEntityBlock {
     @Override
     public StasisPodBlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new StasisPodBlockEntity(pos, state);
+    }
+
+    private InteractionResult activate(Level level, BlockPos pos, Player player) {
+        if (level.isClientSide()) return InteractionResult.SUCCESS;
+        if (!(player instanceof ServerPlayer serverPlayer)) return InteractionResult.PASS;
+        if (StasisPodSessions.reopen(serverPlayer, pos) ||
+                StasisPodSessions.enter(serverPlayer, (ServerLevel) level, pos)) {
+            return InteractionResult.SUCCESS;
+        }
+        return InteractionResult.FAIL;
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
+                                                Player player, BlockHitResult hitResult) {
+        return activate(level, pos, player);
+    }
+
+    @Override
+    protected InteractionResult useItemOn(ItemStack itemStack, BlockState state, Level level, BlockPos pos,
+                                          Player player, InteractionHand hand, BlockHitResult hitResult) {
+        return activate(level, pos, player);
     }
 
     @Override
