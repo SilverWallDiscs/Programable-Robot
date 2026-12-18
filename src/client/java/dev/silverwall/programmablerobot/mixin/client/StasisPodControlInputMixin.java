@@ -9,13 +9,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Keeps vanilla click/key actions from affecting the pilot's body inside the pod. */
+/** Keeps vanilla local actions from affecting the pilot body and gives the robot E priority. */
 @Mixin(Minecraft.class)
 public abstract class StasisPodControlInputMixin {
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void programmableRobot$cancelLocalAttack(CallbackInfoReturnable<Boolean> cir) {
         if (StasisPodClient.isRemoteControl()) {
-            // StasisPodClient forwards the held mouse button to the server-controlled robot.
             cir.setReturnValue(false);
         }
     }
@@ -31,9 +30,13 @@ public abstract class StasisPodControlInputMixin {
     }
 
     @Inject(method = "handleKeybinds", at = @At("HEAD"))
-    private void programmableRobot$swallowLocalInventoryActions(CallbackInfo ci) {
+    private void programmableRobot$prioritizeRemoteInventory(CallbackInfo ci) {
         Minecraft client = (Minecraft) (Object) this;
         if (!StasisPodClient.isRemoteControl() || client.options == null) return;
+
+        // E remains bound to the ordinary inventory key. Consume that same click
+        // here, before Minecraft can open the player's inventory.
+        StasisPodClient.consumeRemoteInventoryPriority(client);
 
         while (client.options.keyDrop.consumeClick()) { }
         while (client.options.keySwapOffhand.consumeClick()) { }
