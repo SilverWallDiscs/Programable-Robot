@@ -29,9 +29,9 @@ import java.util.Map;
 /** Renders the full Blockbench geometry without vanilla block-model clipping. */
 public final class StasisPodRenderer implements BlockEntityRenderer<StasisPodBlockEntity, StasisPodRenderState> {
     private static final Identifier POD_TEXTURE =
-            Identifier.fromNamespaceAndPath("programmable_robot", "block/stasis_pod");
+            Identifier.fromNamespaceAndPath("programmable_robot", "textures/block/stasis_pod.png");
     private static final Identifier GLASS_TEXTURE =
-            Identifier.fromNamespaceAndPath("programmable_robot", "block/stasis_pod_glass");
+            Identifier.fromNamespaceAndPath("programmable_robot", "textures/block/stasis_pod_glass.png");
     private static final Geometry OPEN_GEOMETRY =
             loadGeometry("/assets/programmable_robot/blockbench_runtime/stasis_pod_open.json");
     private static final Geometry CLOSED_GEOMETRY =
