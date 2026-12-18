@@ -236,7 +236,7 @@ jobs:
               "Invulnerability ability updates must not be sent every server tick"
           )
           assert "client.setScreenAndShow(" in client and "client.gui.setScreen(null)" in client
-          assert "GLFW" not in client and "client.screen instanceof StasisPodScreen" in client
+          assert "GLFW" not in client and "client.gui.screen() instanceof StasisPodScreen" in client
           assert "SALIR DE LA CAPSULA" in selector
           container_menu = (root / "menu/StasisContainerMenu.java").read_text(encoding="utf-8")
           menu_registry = (root / "registry/ModMenus.java").read_text(encoding="utf-8")
