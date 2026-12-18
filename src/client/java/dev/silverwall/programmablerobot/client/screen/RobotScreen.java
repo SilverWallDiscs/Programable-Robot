@@ -33,17 +33,27 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
     private static final int RUN_HEIGHT = 18;
 
     public RobotScreen(RobotMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, SCREEN_WIDTH, SCREEN_HEIGHT);
+        super(menu, inventory, title, SCREEN_WIDTH, menu.isRemoteControl() ? 154 : SCREEN_HEIGHT);
         titleLabelX = 12;
         titleLabelY = 10;
         inventoryLabelX = 12;
-        inventoryLabelY = 180;
+        inventoryLabelY = menu.isRemoteControl() ? 126 : 180;
     }
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics) {
         int x = leftPos;
         int y = topPos;
+
+        if (menu.isRemoteControl()) {
+            graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xFF0A121A);
+            graphics.fill(x + 2, y + 2, x + imageWidth - 2, y + imageHeight - 2, 0xFF233C49);
+            drawPanel(graphics, x + 5, y + 5, 186, 36, 0xFF13242D, 0xFF0D1A22);
+            drawPanel(graphics, x + 8, y + 44, 180, 66, 0xFF4E8B96, 0xFF142B36);
+            drawSlotGrid(graphics, x + 17, y + 50, 9, 3, 0xFF5BABB4, 0xFF1B303A);
+            drawButton(graphics, x + 57, y + 116, 82, 20, 0xFFD8E7E9);
+            return;
+        }
 
         graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xFF11161C);
         graphics.fill(x + 2, y + 2, x + imageWidth - 2, y + imageHeight - 2, BACKGROUND);
@@ -105,6 +115,13 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics) {
+        if (menu.isRemoteControl()) {
+            graphics.text(font, "NEURAL LINK  /  REMOTE INVENTORY", 12, 10, 0xFFE8F2F5, false);
+            graphics.text(font, "ROBOT BATTERY " + menu.getRobotBatteryLevel() + "%",
+                    14, 31, 0xFF7DE2DE, false);
+            graphics.text(font, "DISCONNECT", 74, 123, 0xFF15191E, false);
+            return;
+        }
         graphics.text(font, "ROBOT CONTROL", 12, 10, 0xFFE8F2F5, false);
         graphics.text(font, "EQUIPPED", 78, 68, 0xFFCAD4DA, false);
         graphics.text(font, "UPGRADES", 127, 68, 0xFFCAD4DA, false);
@@ -130,6 +147,13 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
         if (event.buttonInfo().button() == InputConstants.MOUSE_BUTTON_LEFT) {
             double mouseX = event.x() - leftPos;
             double mouseY = event.y() - topPos;
+
+            if (menu.isRemoteControl() && inside(mouseX, mouseY, 57, 116, 82, 20)) {
+                Minecraft.getInstance().gameMode.handleInventoryButtonClick(
+                        menu.containerId, RobotMenu.REMOTE_DISCONNECT_BUTTON
+                );
+                return true;
+            }
 
             if (inside(mouseX, mouseY, PICK_UP_X, PICK_UP_Y, PICK_UP_WIDTH, PICK_UP_HEIGHT)) {
                 Minecraft.getInstance().gameMode.handleInventoryButtonClick(

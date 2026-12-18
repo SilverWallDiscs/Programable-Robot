@@ -338,6 +338,103 @@ jobs:
           print(f"MODEL_TEXTURES_OK models=2 faces={total_faces} pngs={len(checked) + 1}")
           PY
 
+      - name: Verify stasis pod model, animation, and remote-control safety
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import gzip
+          import json
+          import struct
+          import zlib
+          from pathlib import Path
+
+          root = Path("src/main/resources/assets/programmable_robot")
+          chunks = sorted(root.glob("stasis_pod_model_data_*.b64"),
+                          key=lambda p: int(p.stem.rsplit("_", 1)[1]))
+          assert chunks, "Stasis pod Blockbench data is missing"
+          indexes = [int(p.stem.rsplit("_", 1)[1]) for p in chunks]
+          assert indexes == list(range(len(indexes))), f"Stasis pod chunks are not contiguous: {indexes}"
+          source = json.loads(gzip.decompress(base64.b64decode(
+              "".join(p.read_text(encoding="ascii").strip() for p in chunks)
+          )))
+          assert len(source["elements"]) == 133, "Stasis pod cube count differs from source model"
+          assert len(source["groups"]) == 15, "Stasis pod group count differs from source model"
+          groups = {g["name"]: g for g in source["groups"]}
+          assert {"Base", "Glass", "Top_Cap", "Neural_Cradle", "VR_Headset", "Steve_Position"} <= groups.keys()
+          assert groups["Steve_Position"]["origin"] == [-3.5, 11, 0], "Body anchor moved from Blockbench marker"
+          animations = {a["name"]: a for a in source["animations"]}
+          assert {"Open", "Close"} <= animations.keys(), "Pod open/close animations are missing"
+          for name in ("Open", "Close"):
+              animators = animations[name]["animators"]
+              glass = next(a for a in animators.values() if a.get("name") == "Glass")
+              headset = next(a for a in animators.values() if a.get("name") == "VR_Headset")
+              assert any(k.get("channel") == "position" for k in glass.get("keyframes", []))
+              assert any(k.get("channel") == "scale" for k in glass.get("keyframes", []))
+              assert any(k.get("channel") == "position" for k in headset.get("keyframes", []))
+
+          def validate_png(path):
+              raw = path.read_bytes()
+              assert raw.startswith(bytes([137,80,78,71,13,10,26,10])), f"Invalid PNG: {path}"
+              offset = 8
+              compressed = []
+              width = height = None
+              ended = False
+              while offset < len(raw):
+                  size = struct.unpack(">I", raw[offset:offset+4])[0]
+                  kind = raw[offset+4:offset+8]
+                  payload = raw[offset+8:offset+8+size]
+                  crc = struct.unpack(">I", raw[offset+8+size:offset+12+size])[0]
+                  assert zlib.crc32(kind + payload) & 0xffffffff == crc, f"PNG CRC error: {path}"
+                  if kind == b"IHDR":
+                      width, height = struct.unpack(">II", payload[:8])
+                  elif kind == b"IDAT":
+                      compressed.append(payload)
+                  elif kind == b"IEND":
+                      ended = True
+                  offset += size + 12
+              assert ended and width == 256 and height == 256, f"Unexpected stasis pod texture dimensions: {path}"
+              zlib.decompress(b"".join(compressed))
+
+          validate_png(root / "textures/block/stasis_pod.png")
+          validate_png(root / "textures/block/stasis_pod_glass.png")
+
+          java = Path("src/main/java/dev/silverwall/programmablerobot")
+          block = (java / "block/StasisPodBlock.java").read_text(encoding="utf-8")
+          pod = (java / "block/entity/StasisPodBlockEntity.java").read_text(encoding="utf-8")
+          robot = (java / "entity/RobotEntity.java").read_text(encoding="utf-8")
+          menu = (java / "menu/RobotMenu.java").read_text(encoding="utf-8")
+          networking = (java / "network/StasisPodNetworking.java").read_text(encoding="utf-8")
+          init = (java / "ProgrammableRobot.java").read_text(encoding="utf-8")
+          client = Path("src/client/java/dev/silverwall/programmablerobot/client")
+          model = (client / "StasisPodModel.java").read_text(encoding="utf-8")
+          state = (client / "StasisPodClientState.java").read_text(encoding="utf-8")
+          screen = (client / "screen/StasisPodScreen.java").read_text(encoding="utf-8")
+          transition = (client / "screen/StasisPodTransitionScreen.java").read_text(encoding="utf-8")
+
+          assert "Shapes.empty()" in block and "RenderShape.INVISIBLE" in block, "Pod must not suffocate its occupant"
+          assert "for (int y = 1; y <= 5; y++)" in block, "Pod model clearance check is missing"
+          assert "safeExitPosition(player)" in pod and "player.setCamera(robot)" in pod
+          assert "40.0D * 40.0D" in pod and "tryBeginRemoteControl" in pod
+          assert pod.count("saveAdditional(ValueOutput") == 1
+          assert pod.count("loadAdditional(ValueInput") == 1
+          assert "pod_operator_inventory_" in pod and "operatorInventoryBackup" in pod
+          assert "player.getInventory().setItem(slot + 9" in pod and "restoreInventories" in pod
+          assert "canBeRemoteControlled()" in robot and "tickRemoteControl()" in robot
+          assert "DATA_BATTERY" in robot and "performRemoteAttack()" in robot
+          assert "RemotePlayerStorage" in menu and "REMOTE_DISCONNECT_BUTTON" in menu
+          assert "registerGlobalReceiver(RobotRemoteInputPayload.TYPE" in networking
+          assert "StasisPodNetworking.register();" in init
+          assert "Steve_Position" in model and "collectGroupGeometry" in model
+          assert "keyInventory.consumeClick()" in state and "VanillaHudElements.FOOD_BAR" in state
+          assert "ROBOT BATTERY" in state
+          assert "RANGE 40 BLOCKS" in screen and 'case "exit"' in networking
+          assert "LINK START" in transition and "SYSTEM SHUTDOWN" in transition
+          print("STASIS_POD_OK cubes=133 groups=15 textures=2 animations=Open,Close body_anchor=Steve_Position")
+          print("STASIS_LINK_OK range=40m inventory_backup=true robot_camera=true battery_hud=true")
+          PY
+
       - name: Build shaded mod JAR
         shell: bash
         run: |

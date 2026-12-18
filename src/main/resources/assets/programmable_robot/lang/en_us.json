@@ -11,5 +11,7 @@
   "subtitles.programmable_robot.task_error": "Robot program error",
   "subtitles.programmable_robot.voice": "Robot speaks",
   "subtitles.programmable_robot.hurt": "Robot hurt",
-  "subtitles.programmable_robot.winding_the_ram": "Winding the RAM"
+  "subtitles.programmable_robot.winding_the_ram": "Winding the RAM",
+  "block.programmable_robot.stasis_pod": "Stasis Pod",
+  "item.programmable_robot.stasis_pod": "Stasis Pod"
 }
