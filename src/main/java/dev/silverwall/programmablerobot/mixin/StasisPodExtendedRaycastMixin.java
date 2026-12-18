@@ -34,15 +34,16 @@ public interface StasisPodExtendedRaycastMixin {
         double bestDistance = current == null ? Double.POSITIVE_INFINITY
                 : from.distanceToSqr(current.getLocation());
 
-        // Candidate anchors are derived from the model AABB, not from a
-        // small cube around the ray. This includes the roof and all four sides.
+        // Derive candidate anchors from the real model bounds for every part
+        // and every facing, rather than relying on approximate hard-coded extents.
         final double epsilon = 1.0E-5D;
-        int minX = net.minecraft.util.Mth.floor(Math.min(from.x, to.x) - 2.5D - epsilon);
-        int minY = net.minecraft.util.Mth.floor(Math.min(from.y, to.y) - 4.25D - epsilon);
-        int minZ = net.minecraft.util.Mth.floor(Math.min(from.z, to.z) - 2.5D - epsilon);
-        int maxX = net.minecraft.util.Mth.floor(Math.max(from.x, to.x) + 1.5D + epsilon);
-        int maxY = net.minecraft.util.Mth.floor(Math.max(from.y, to.y) + epsilon);
-        int maxZ = net.minecraft.util.Mth.floor(Math.max(from.z, to.z) + 1.5D + epsilon);
+        AABB localBounds = StasisPodBlock.getModelBounds(BlockPos.ZERO);
+        int minX = net.minecraft.util.Mth.floor(Math.min(from.x, to.x) - localBounds.maxX - epsilon);
+        int minY = net.minecraft.util.Mth.floor(Math.min(from.y, to.y) - localBounds.maxY - epsilon);
+        int minZ = net.minecraft.util.Mth.floor(Math.min(from.z, to.z) - localBounds.maxZ - epsilon);
+        int maxX = net.minecraft.util.Mth.floor(Math.max(from.x, to.x) - localBounds.minX + epsilon);
+        int maxY = net.minecraft.util.Mth.floor(Math.max(from.y, to.y) - localBounds.minY + epsilon);
+        int maxZ = net.minecraft.util.Mth.floor(Math.max(from.z, to.z) - localBounds.minZ + epsilon);
 
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         for (int x = minX; x <= maxX; x++) {
