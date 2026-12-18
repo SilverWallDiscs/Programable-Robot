@@ -58,20 +58,41 @@ public final class StasisPodBlock extends BaseEntityBlock {
     private static final List<double[]> CLOSED_COLLISION_BOXES =
             loadCollisionBoxes("/assets/programmable_robot/blockbench_runtime/stasis_pod_collision_closed.json");
 
-    private static final VoxelShape MODEL_SELECTION =
-            Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D);
-
-    public static AABB getModelBounds(BlockPos anchor) {
-        return new AABB(
-                anchor.getX() - 1.5D, anchor.getY(), anchor.getZ() - 1.5D,
-                anchor.getX() + 2.5D, anchor.getY() + 4.25D, anchor.getZ() + 2.5D
-        );
-    }
-
     private static final Map<Direction, VoxelShape> OPEN_COLLISIONS =
             buildCollisionShapes(OPEN_COLLISION_BOXES);
     private static final Map<Direction, VoxelShape> CLOSED_COLLISIONS =
             buildCollisionShapes(CLOSED_COLLISION_BOXES);
+    private static final AABB MODEL_BOUNDS = calculateModelBounds();
+    private static final VoxelShape MODEL_SELECTION = Shapes.create(MODEL_BOUNDS);
+
+    /** Full world-space bounds derived from every rendered model cube and facing. */
+    public static AABB getModelBounds(BlockPos anchor) {
+        return MODEL_BOUNDS.move(anchor.getX(), anchor.getY(), anchor.getZ());
+    }
+
+    private static AABB calculateModelBounds() {
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double minZ = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        double maxZ = Double.NEGATIVE_INFINITY;
+        for (Map<Direction, VoxelShape> stateShapes : List.of(OPEN_COLLISIONS, CLOSED_COLLISIONS)) {
+            for (VoxelShape shape : stateShapes.values()) {
+                AABB bounds = shape.bounds();
+                minX = Math.min(minX, bounds.minX);
+                minY = Math.min(minY, bounds.minY);
+                minZ = Math.min(minZ, bounds.minZ);
+                maxX = Math.max(maxX, bounds.maxX);
+                maxY = Math.max(maxY, bounds.maxY);
+                maxZ = Math.max(maxZ, bounds.maxZ);
+            }
+        }
+        if (!Double.isFinite(minX) || !Double.isFinite(maxX)) {
+            throw new ExceptionInInitializerError("Stasis Pod collision model has no bounds");
+        }
+        return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
+    }
 
     public static VoxelShape getWorldCollisionShape(BlockPos anchor, BlockState state) {
         Map<Direction, VoxelShape> shapes = state.getValue(OPEN) ? OPEN_COLLISIONS : CLOSED_COLLISIONS;
