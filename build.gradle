@@ -44,6 +44,8 @@ tasks.register("packStasisPodAssets", Exec) {
     outputs.files(
             file("src/main/resources/assets/programmable_robot/models/block/stasis_pod_open.json"),
             file("src/main/resources/assets/programmable_robot/models/block/stasis_pod_closed.json"),
+            file("src/main/resources/assets/programmable_robot/blockbench_runtime/stasis_pod_open.json"),
+            file("src/main/resources/assets/programmable_robot/blockbench_runtime/stasis_pod_closed.json"),
             file("src/main/resources/assets/programmable_robot/textures/block/stasis_pod.png"),
             file("src/main/resources/assets/programmable_robot/textures/block/stasis_pod_glass.png")
     )
