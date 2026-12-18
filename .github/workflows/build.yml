@@ -280,6 +280,7 @@ jobs:
           )
           mod_blocks = (root / "registry/ModBlocks.java").read_text(encoding="utf-8")
           assert ".noCollision()" not in mod_blocks, "Controller Station must allow its custom collision shape"
+          range_mixin = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodInteractionRangeMixin.java").read_text(encoding="utf-8")
           assert "OPEN_COLLISIONS" in pod and "CLOSED_COLLISIONS" in pod and "loadCollisionBoxes" in pod, (
               "Controller Station collisions must be generated from the complete open/closed Blockbench models"
           )
@@ -313,7 +314,6 @@ jobs:
           assert "AABB localBounds = StasisPodBlock.getModelBounds(BlockPos.ZERO)" in collision_mixin, (
               "World collisions must search anchors from full model bounds, not only the anchor cell"
           )
-          range_mixin = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodInteractionRangeMixin.java").read_text(encoding="utf-8")
           assert "StasisPodInteractionRangeMixin" in mixins and "isWithinBlockInteractionRange" in range_mixin, (
               "The full Controller Station must participate in vanilla block reach validation"
           )
