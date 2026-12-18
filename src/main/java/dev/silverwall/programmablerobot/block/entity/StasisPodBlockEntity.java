@@ -3,12 +3,10 @@ package dev.silverwall.programmablerobot.block.entity;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.network.StasisPodUiPayload;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
-import dev.silverwall.programmablerobot.registry.ModBlocks;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -50,12 +48,10 @@ public final class StasisPodBlockEntity extends BlockEntity {
             // Keep the physical player body secured in the pod while the camera
             // is elsewhere. No collision shape is present inside the cradle.
             Vec3 anchor = pod.bodyAnchor();
-            if (player.getCamera() == player || pod.activeRobot == null) {
-                player.setNoGravity(true);
-                player.setDeltaMovement(Vec3.ZERO);
-                if (player.position().distanceToSqr(anchor) > 0.0025D) {
-                    player.teleportTo(anchor.x, anchor.y, anchor.z);
-                }
+            player.setNoGravity(true);
+            player.setDeltaMovement(Vec3.ZERO);
+            if (player.position().distanceToSqr(anchor) > 0.0025D) {
+                player.teleportTo(anchor.x, anchor.y, anchor.z);
             }
         }
 
