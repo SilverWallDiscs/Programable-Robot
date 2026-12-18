@@ -78,8 +78,9 @@ def build_collision_boxes(model: dict) -> list[list[float]]:
     """
     Build one solid AABB per actual Blockbench cube. Rotated cubes are enclosed
     by their transformed eight-corner bounds because VoxelShape cannot represent
-    arbitrary-angle boxes. X/Z receive +8 pixels to match the BER's initial
-    translate(0.5, 0, 0.5); facing rotation is applied later around (8, 8).
+    arbitrary-angle boxes. The runtime model's from/to coordinates and rotation
+    pivots already include the BER's +8-pixel X/Z translation, so do not add it
+    again. Facing rotation is applied later around (8, 8).
     """
     boxes = []
     for element in model["elements"]:
@@ -97,11 +98,6 @@ def build_collision_boxes(model: dict) -> list[list[float]]:
 
         minimum = [min(point[axis] for point in corners) for axis in range(3)]
         maximum = [max(point[axis] for point in corners) for axis in range(3)]
-        minimum[0] += 8.0
-        maximum[0] += 8.0
-        minimum[2] += 8.0
-        maximum[2] += 8.0
-
         # Some Blockbench parts are rendered as zero-thickness planes. A
         # VoxelShape cannot represent a zero-volume AABB, so give only those
         # axes a tiny 0.25-pixel thickness without changing visible geometry.
