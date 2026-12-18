@@ -199,6 +199,7 @@ jobs:
           renderer = Path("src/client/java/dev/silverwall/programmablerobot/client/render/StasisPodRenderer.java").read_text(encoding="utf-8")
           assert "StasisPodControlInputMixin" in mixins and 'method = "startAttack"' in input_mixin and 'method = "startUseItem"' in input_mixin, "Vanilla local attack/use must be routed through remote robot control"
           assert "animationStartTime" in render_state and "state.openProgress" in renderer and "renderAnimatedGlass" in renderer, "Blockbench open/close animation must be interpolated"
+          assert "CLOSED_GEOMETRY.podFaces, OPEN_GEOMETRY.podFaces" in renderer and "1.0F - openProgress" in renderer, "Stasis Pod glass and headset animation endpoints must match Blockbench Open/Close direction"
           assert "client.player.getYRot(), client.player.getXRot()" in client, "Control packets must use local mouse look"
           assert "syncCameraToRobot" in client and "client.setCameraEntity(robot)" in client, "Camera must follow remote robot"
           hud = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodHud.java").read_text(encoding="utf-8")
