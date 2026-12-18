@@ -282,7 +282,7 @@ jobs:
           assert "animationStartTime" in render_state and "state.openProgress" in renderer and "renderAnimatedGlass" in renderer, "Blockbench open/close animation must be interpolated"
           assert "CLOSED_GEOMETRY.podFaces, OPEN_GEOMETRY.podFaces" in renderer and "1.0F - openProgress" in renderer, "Stasis Pod glass and headset animation endpoints must match Blockbench Open/Close direction"
           mouse = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodMouseMixin.java").read_text(encoding="utf-8")
-          assert "@Mixin(Mouse.class)" in mouse and "@WrapOperation(" in mouse
+          assert "@Mixin(MouseHandler.class)" in mouse and "@WrapOperation(" in mouse
           assert 'method = "turnPlayer(D)V"' in mouse, "Mouse look must be wrapped at the actual Mouse.turnPlayer input path"
           assert 'target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"' in mouse, (
               "Mouse look wrapper must intercept the LocalPlayer.turn call inside Mouse.turnPlayer"

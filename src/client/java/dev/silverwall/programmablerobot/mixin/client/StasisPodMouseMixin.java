@@ -5,18 +5,18 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.silverwall.programmablerobot.client.StasisPodClient;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Mouse;
+import net.minecraft.client.MouseHandler;
 import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Redirects the one vanilla mouse-look call made by Mouse.turnPlayer.
+ * Redirects the one vanilla mouse-look call made by MouseHandler.turnPlayer.
  *
  * Wrapping this call keeps Minecraft's own sensitivity, smoothing and input
  * scaling, but prevents those deltas from rotating the player inside the pod.
  */
-@Mixin(Mouse.class)
+@Mixin(MouseHandler.class)
 public abstract class StasisPodMouseMixin {
     @WrapOperation(
             method = "turnPlayer(D)V",
