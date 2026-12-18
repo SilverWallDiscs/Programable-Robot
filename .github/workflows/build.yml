@@ -157,15 +157,26 @@ jobs:
           assert open_model["render_type"] == "translucent"
           assert closed_model["render_type"] == "translucent"
           assert "glass" in closed_model["textures"]
+          for label, model in (("open", open_model), ("closed", closed_model)):
+              rotations = [element["rotation"] for element in model["elements"] if "rotation" in element]
+              assert len(rotations) >= 30, f"{label} model flattened Blockbench's rotated geometry"
+              assert any(rotation.get("y") == 45.0 for rotation in rotations), f"{label} model lost 45-degree UV geometry"
+              assert any(rotation.get("y") == 315.0 for rotation in rotations), f"{label} model lost 315-degree UV geometry"
+              assert any(rotation.get("y") == -90.0 for rotation in rotations), f"{label} model lost group pivots"
           item_model = json.loads((root / "models/item/stasis_pod.json").read_text())
           assert len(item_model["elements"]) == 128, "Controller Station item model must contain the closed pod geometry"
           assert item_model["textures"]["pod"] == "programmable_robot:block/stasis_pod"
           assert item_model["textures"]["glass"] == "programmable_robot:block/stasis_pod_glass"
+          assert item_model["gui_light"] == "side", "Controller Station needs a true 3D item light setup"
           item_faces = [face for element in item_model["elements"] for face in element["faces"].values()]
           assert any(face["texture"] == "#pod" for face in item_faces), "Controller Station has no pod texture faces"
           assert any(face["texture"] == "#glass" for face in item_faces), "Controller Station has no glass texture faces"
+          assert sum("rotation" in element for element in item_model["elements"]) >= 30, (
+              "Controller Station item must preserve the Blockbench pivot rotations instead of flattening its cubes"
+          )
           item_definition = json.loads((root / "items/stasis_pod.json").read_text())
           assert item_definition["model"]["model"] == "programmable_robot:item/stasis_pod"
+          print("CONTROLLER_STATION_TEXTURE_UV_OK rotations=preserved item=closed_geometry")
           assert (root / "blockstates/stasis_pod.json").is_file()
           assert (root / "items/stasis_pod.json").is_file()
           print("STASIS_POD_OK cubes=133 groups=15 locator=Steve_Position headset=VR_Headset glass=Glass textures=2 open=120 closed=128 item=128")
@@ -214,6 +225,17 @@ jobs:
           hud = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodHud.java").read_text(encoding="utf-8")
           assert "HudElementRegistry.addLast" in hud and "getBatteryLevel()" in hud, "Dedicated robot battery HUD missing"
           assert "submitCustomGeometry" in renderer and "stasis_pod_open.json" in renderer, "Custom oversized pod renderer missing"
+          assert "applyElementRotation(face, cube)" in renderer and "rotateVector" in renderer, (
+              "World renderer must apply the preserved Blockbench element/group pivots to vertices and normals"
+          )
+          mod_blocks = (root / "registry/ModBlocks.java").read_text(encoding="utf-8")
+          assert ".noCollision()" not in mod_blocks, "Controller Station must allow its custom collision shape"
+          assert "OPEN_COLLISIONS" in pod and "CLOSED_COLLISIONS" in pod and "CLOSED_GLASS_COLLISION_BOXES" in pod, (
+              "Controller Station needs separate open and closed collision states"
+          )
+          assert "state.getValue(OPEN)" in pod and "state.getValue(FACING)" in pod, (
+              "Collision must update with the capsule state and all four model facings"
+          )
           assert "RenderShape.INVISIBLE" in pod and "Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D)" in pod, "Pod needs symmetric interaction and custom rendering"
           assert "StasisPodCameraMixin" in mixins and "StasisPodKeyboardInputMixin" in mixins and "StasisPodHandMixin" in mixins and "StasisPodFovMixin" in mixins and "StasisPodPlayerRenderMixin" in mixins, "Control and pod rendering mixins not registered"
           assert "StasisPodSessions.handleControl" in networking
