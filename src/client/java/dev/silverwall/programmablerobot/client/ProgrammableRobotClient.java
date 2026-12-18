@@ -5,6 +5,7 @@ import dev.silverwall.programmablerobot.client.screen.ComputerScreen;
 import dev.silverwall.programmablerobot.client.screen.RobotScreen;
 import dev.silverwall.programmablerobot.client.screen.StasisContainerScreen;
 import dev.silverwall.programmablerobot.client.render.StasisPodRenderer;
+import dev.silverwall.programmablerobot.client.render.StasisPodRenderState;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
 import dev.silverwall.programmablerobot.network.ComputerLogUpdatePayload;
 import dev.silverwall.programmablerobot.network.ComputerExplorerPayload;

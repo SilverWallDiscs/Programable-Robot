@@ -318,7 +318,7 @@ public final class StasisPodSessions {
                 player.getAbilities().invulnerable = true;
                 player.onUpdateAbilities();
             }
-            player.setPose(Pose.SLEEPING);
+            player.setPose(Pose.STANDING);
             player.setDeltaMovement(Vec3.ZERO);
             positionBody(player, session, session.robotEntityId < 0);
 

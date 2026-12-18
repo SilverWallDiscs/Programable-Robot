@@ -72,7 +72,6 @@ public final class StasisPodClient {
                         cameraAlignedForRobot = false;
                         transitionActive = true;
                         remoteRobotId = payload.robotEntityId();
-                        tickCounter = 0;
                         pendingInventoryOpen = false;
                         saveAndDisablePlayerInventory(client.options);
                         client.options.setCameraType(CameraType.FIRST_PERSON);
