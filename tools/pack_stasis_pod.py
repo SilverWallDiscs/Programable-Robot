@@ -178,6 +178,46 @@ def verify_rotations(source: dict, model: dict, suffix: str):
     return rotation_count
 
 
+
+def fit_item_model(model: dict) -> dict:
+    """Uniformly fit the full pod into vanilla's 0..16 item-model bounds."""
+    coordinates = []
+    for element in model["elements"]:
+        coordinates.extend(element["from"])
+        coordinates.extend(element["to"])
+        if "rotation" in element:
+            coordinates.extend(element["rotation"]["origin"])
+
+    minimum = [min(coordinates[axis::3]) for axis in range(3)]
+    maximum = [max(coordinates[axis::3]) for axis in range(3)]
+    span = max(maximum[i] - minimum[i] for i in range(3))
+    if span <= 0:
+        raise SystemExit("Controller Station item model has no usable geometry")
+
+    scale = 14.0 / span
+    offset = [
+        8.0 - (minimum[i] + maximum[i]) * 0.5 * scale
+        for i in range(3)
+    ]
+
+    def transform(point):
+        return [round(float(point[i]) * scale + offset[i], 4) for i in range(3)]
+
+    for element in model["elements"]:
+        element["from"] = transform(element["from"])
+        element["to"] = transform(element["to"])
+        if "rotation" in element:
+            element["rotation"]["origin"] = transform(element["rotation"]["origin"])
+
+    for element in model["elements"]:
+        for label in ("from", "to"):
+            if any(value < 0.0 or value > 16.0 for value in element[label]):
+                raise SystemExit(f"Controller Station item {label} remains outside 0..16: {element[label]}")
+    model["item_fit_scale"] = round(scale, 6)
+    return model
+
+
+
 def main():
     packed = base64.b64decode(read_chunks("stasis_pod_data"))
     source = json.loads(gzip.decompress(packed))
@@ -193,47 +233,60 @@ def main():
     if groups["Steve_Position"]["origin"] != [-3.5, 11, 0]:
         raise SystemExit("The Steve_Position locator moved; collision and player placement need review")
 
-    output = ROOT / "models/block"
-    output.mkdir(parents=True, exist_ok=True)
+    # Full multi-block geometry is consumed by StasisPodRenderer directly.
+    # Keep it outside assets/<namespace>/models so vanilla's model loader does
+    # not reject the intentionally oversized coordinates.
+    runtime_dir = ROOT / "blockbench_runtime"
+    runtime_dir.mkdir(parents=True, exist_ok=True)
+    block_models = ROOT / "models/block"
+    block_models.mkdir(parents=True, exist_ok=True)
+    safe_block_model = {
+        "parent": "programmable_robot:block/stasis_pod_anchor",
+    }
+
     for suffix, closed in (("open", False), ("closed", True)):
         model = build_model(source, closed)
         rotation_count = verify_rotations(source, model, suffix)
-        path = output / f"stasis_pod_{suffix}.json"
+        path = runtime_dir / f"stasis_pod_{suffix}.json"
         path.write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")
+        (block_models / f"stasis_pod_{suffix}.json").write_text(
+            json.dumps(safe_block_model, separators=(",", ":")), encoding="utf-8"
+        )
         print(
-            f"STASIS_POD_MODEL_OK state={suffix} cubes={len(model['elements'])} "
-            f"rotated_elements={rotation_count}"
+            f"STASIS_POD_RUNTIME_GEOMETRY_OK state={suffix} cubes={len(model['elements'])} "
+            f"rotated_elements={rotation_count} vanilla_model=bounded_anchor"
         )
 
-    # The Controller Station is a real 3D item model, not an untextured anchor
-    # or a flattened approximation. Keep all Blockbench face UVs and pivots.
+    # Inventory/hand rendering still uses vanilla's model loader, so its
+    # closed 3D preview is uniformly fitted into the legal 0..16 cube.
     item_model = build_model(source, closed=True)
     item_model["gui_light"] = "side"
+    item_model = fit_item_model(item_model)
     item_model["display"] = {
         "gui": {
             "rotation": [25, 225, 0],
             "translation": [0, 0, 0],
-            "scale": [0.22, 0.22, 0.22],
+            "scale": [0.9, 0.9, 0.9],
         },
         "ground": {
             "rotation": [0, 0, 0],
             "translation": [0, 2, 0],
-            "scale": [0.14, 0.14, 0.14],
+            "scale": [0.65, 0.65, 0.65],
         },
         "fixed": {
             "rotation": [0, 0, 0],
             "translation": [0, 0, 0],
-            "scale": [0.18, 0.18, 0.18],
+            "scale": [0.8, 0.8, 0.8],
         },
         "thirdperson_righthand": {
             "rotation": [75, 45, 0],
             "translation": [0, 2.5, 0],
-            "scale": [0.16, 0.16, 0.16],
+            "scale": [0.65, 0.65, 0.65],
         },
         "firstperson_righthand": {
             "rotation": [0, 45, 0],
             "translation": [0, 0, 0],
-            "scale": [0.16, 0.16, 0.16],
+            "scale": [0.65, 0.65, 0.65],
         },
     }
     item_rotation_count = verify_rotations(source, item_model, "item")
@@ -253,14 +306,15 @@ def main():
     )
     print(
         f"CONTROLLER_STATION_ITEM_OK cubes={len(item_model['elements'])} "
-        f"rotated_elements={item_rotation_count} textures=pod+glass"
+        f"rotated_elements={item_rotation_count} textures=pod+glass "
+        "bounds=0..16"
     )
 
     texture_dir = ROOT / "textures/block"
     texture_dir.mkdir(parents=True, exist_ok=True)
     for index, name in ((0, "stasis_pod.png"), (1, "stasis_pod_glass.png")):
         raw = base64.b64decode(read_chunks(f"stasis_pod_texture_{index}"))
-        if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        if not raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
             raise SystemExit(f"Invalid Stasis Pod texture {index}")
         (texture_dir / name).write_bytes(raw)
         print(f"STASIS_POD_TEXTURE_OK file={name} bytes={len(raw)}")
