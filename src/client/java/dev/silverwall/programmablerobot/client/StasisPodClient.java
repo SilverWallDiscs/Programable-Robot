@@ -34,8 +34,8 @@ public final class StasisPodClient {
     private static int remoteRobotId = -1;
     private static InputConstants.Key previousInventoryKey;
     private static boolean inventoryKeySaved;
-    private static int tickCounter;
     private static boolean pendingInventoryOpen;
+    private static boolean cameraAlignedForRobot;
     private static StasisPodScreen pendingPodScreen;
     private static CameraType previousCameraType;
     private static boolean previousNoPhysics;
@@ -69,6 +69,7 @@ public final class StasisPodClient {
                     if (payload.linked()) {
                         beginLocalPodSession(client);
                         remoteControl = true;
+                        cameraAlignedForRobot = false;
                         transitionActive = true;
                         remoteRobotId = payload.robotEntityId();
                         tickCounter = 0;
@@ -80,6 +81,8 @@ public final class StasisPodClient {
                         remoteControl = false;
                         remoteRobotId = -1;
                         pendingInventoryOpen = false;
+                        cameraAlignedForRobot = false;
+                        if (client.player != null) client.setCameraEntity(client.player);
                         transitionActive = true;
                         if (!payload.showPodMenu()) {
                             endLocalPodSession(client);
@@ -109,6 +112,8 @@ public final class StasisPodClient {
         podSession = false;
         remoteControl = false;
         remoteRobotId = -1;
+        cameraAlignedForRobot = false;
+        if (client.player != null) client.setCameraEntity(client.player);
         pendingInventoryOpen = false;
         if (client.player != null && localBodyStateSaved) {
             client.player.noPhysics = previousNoPhysics;
@@ -128,8 +133,10 @@ public final class StasisPodClient {
         // Freeze the real player locally even while the selector or inventory is open.
         client.player.noPhysics = true;
         client.player.setNoGravity(true);
-        client.player.setPose(Pose.SLEEPING);
+        client.player.setPose(Pose.STANDING);
         client.player.setDeltaMovement(0.0D, 0.0D, 0.0D);
+
+        if (remoteControl) syncCameraToRobot();
 
         boolean canSendControl = remoteControl && !transitionActive
                 && !isRemoteMenuOpen(client) && client.getCameraEntity() != null;
@@ -145,8 +152,6 @@ public final class StasisPodClient {
         if (remoteInventoryKey != null && remoteInventoryKey.consumeClick()) {
             pendingInventoryOpen = true;
         }
-        if (++tickCounter % 2 != 0) return;
-
         int buttons = 0;
         if (client.options.keyUp.isDown()) buttons |= FORWARD;
         if (client.options.keyDown.isDown()) buttons |= BACK;
@@ -156,11 +161,10 @@ public final class StasisPodClient {
         if (client.options.keyAttack.isDown()) buttons |= ATTACK;
         if (client.options.keyUse.isDown()) buttons |= USE;
 
-        var camera = client.getCameraEntity();
         boolean openInventory = pendingInventoryOpen;
         pendingInventoryOpen = false;
         ClientPlayNetworking.send(new StasisControlPayload(remoteRobotId, buttons,
-                camera.getYRot(), camera.getXRot(), openInventory));
+                client.player.getYRot(), client.player.getXRot(), openInventory));
     }
 
     private static boolean isRemoteMenuOpen(Minecraft client) {
@@ -182,6 +186,33 @@ public final class StasisPodClient {
         inventoryKeySaved = false;
         previousInventoryKey = null;
     }
+
+    /** Mirrors the pilot's mouse look to the remote robot before the camera transform is built. */
+    public static void syncCameraToRobot() {
+        Minecraft client = Minecraft.getInstance();
+        if (!remoteControl || client.player == null || client.level == null) return;
+        if (!(client.level.getEntity(remoteRobotId) instanceof dev.silverwall.programmablerobot.entity.RobotEntity robot)) return;
+
+        if (!cameraAlignedForRobot) {
+            client.player.setYRot(robot.getYRot());
+            client.player.setXRot(robot.getXRot());
+            client.player.setYHeadRot(robot.getYHeadRot());
+            cameraAlignedForRobot = true;
+        }
+        float yaw = client.player.getYRot();
+        float pitch = client.player.getXRot();
+        robot.setYRot(yaw);
+        robot.setYHeadRot(yaw);
+        robot.setYBodyRot(yaw);
+        robot.setXRot(pitch);
+        robot.yRotO = yaw;
+        robot.xRotO = pitch;
+        if (client.getCameraEntity() != robot) client.setCameraEntity(robot);
+    }
+
+    public static boolean isPodSession() { return podSession; }
+    public static boolean isRemoteControl() { return remoteControl; }
+    public static int getRemoteRobotId() { return remoteRobotId; }
 
     public static void finishTransition(boolean showPodMenu) {
         Minecraft client = Minecraft.getInstance();

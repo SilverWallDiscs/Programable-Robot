@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.silverwall.programmablerobot.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "client.StasisPodCameraMixin",
+    "client.StasisPodKeyboardInputMixin",
+    "client.StasisPodHandMixin"
+  ],
+  "injectors": {"defaultRequire": 1}
+}

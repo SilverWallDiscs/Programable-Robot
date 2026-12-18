@@ -21,9 +21,10 @@ public final class StasisPodBlock extends BaseEntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty OPEN = BooleanProperty.create("open");
 
-    // Model extents are approximately 48.5 x 67.7 x 46 pixels around the block anchor.
+    // The rendered pod extends above and around its anchor. Keep the hit volume
+    // symmetric so the capsule remains selectable from all four horizontal sides.
     private static final VoxelShape MODEL_SELECTION =
-            Block.box(-17.5D, 0.0D, -23.0D, 31.0D, 67.7D, 23.0D);
+            Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D);
 
     public StasisPodBlock(Properties properties) {
         super(properties);
@@ -46,9 +47,9 @@ public final class StasisPodBlock extends BaseEntityBlock {
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        // The model is a normal baked block model with geometry extending beyond
-        // the anchor block. INVISIBLE would suppress the entire Blockbench model.
-        return RenderShape.MODEL;
+        // The oversized Blockbench mesh is rendered by StasisPodRenderer.
+        // Vanilla baking clips the mesh and can display a missing-model cube instead.
+        return RenderShape.INVISIBLE;
     }
 
     @Override

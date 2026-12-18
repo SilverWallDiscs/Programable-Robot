@@ -111,7 +111,7 @@ public final class StasisPodSessions {
             player.getAbilities().invulnerable = true;
             player.onUpdateAbilities();
         }
-        player.setPose(Pose.SLEEPING);
+        player.setPose(Pose.STANDING);
         positionBody(player, session);
         showPodMenu(player, session);
         return true;
@@ -207,14 +207,11 @@ public final class StasisPodSessions {
             }
         }
 
-        Direction direction = movementDirection(yaw, buttons);
-        if (!robot.isPerformingAction()) {
-            if (jumpPressed && (session.previousButtons & JUMP) == 0) {
-                robot.beginJump(direction);
-            } else if (direction != null) {
-                robot.beginWalkForce(direction);
-            }
-        }
+        float forward = ((buttons & FORWARD) != 0 ? 1.0F : 0.0F)
+                - ((buttons & BACK) != 0 ? 1.0F : 0.0F);
+        float strafe = ((buttons & LEFT) != 0 ? 1.0F : 0.0F)
+                - ((buttons & RIGHT) != 0 ? 1.0F : 0.0F);
+        robot.setRemoteControlInput(forward, strafe, jumpPressed);
         session.previousButtons = buttons;
     }
 
@@ -250,6 +247,8 @@ public final class StasisPodSessions {
         }
 
         RobotPythonRuntime.stop(robot);
+        robot.cancelRobotAction();
+        robot.setRemoteControlInput(0.0F, 0.0F, false);
         session.robotEntityId = robot.getId();
         session.previousButtons = 0;
         var state = session.level.getBlockState(session.podPos);
@@ -321,22 +320,22 @@ public final class StasisPodSessions {
             }
             player.setPose(Pose.SLEEPING);
             player.setDeltaMovement(Vec3.ZERO);
-            positionBody(player, session);
+            positionBody(player, session, session.robotEntityId < 0);
 
             RobotEntity robot = getControlledRobot(session);
             if (session.robotEntityId >= 0 &&
                     (robot == null || !robot.isAlive() || robot.getBatteryLevel() <= 1
                             || robot.position().distanceToSqr(Vec3.atCenterOf(session.podPos)) > RANGE * RANGE)) {
                 returnToPod(player, true);
-            } else if (robot != null) {
-                // Map the robot's 0-100 battery to the vanilla 0-20 food HUD.
-                player.getFoodData().setFoodLevel(Math.max(0, Math.min(20, robot.getBatteryLevel() / 5)));
-                player.getFoodData().setSaturation(0.0F);
             }
         }
     }
 
     private static void positionBody(ServerPlayer player, Session session) {
+        positionBody(player, session, true);
+    }
+
+    private static void positionBody(ServerPlayer player, Session session, boolean updateRotation) {
         var state = session.level.getBlockState(session.podPos);
         Direction facing = state.hasProperty(StasisPodBlock.FACING)
                 ? state.getValue(StasisPodBlock.FACING) : Direction.NORTH;
@@ -368,13 +367,15 @@ public final class StasisPodSessions {
         player.setPos(session.podPos.getX() + 0.5D + rotatedX,
                 session.podPos.getY() + 11.0D / 16.0D,
                 session.podPos.getZ() + 0.5D + rotatedZ);
-        // Blockbench's +90 degree Y locator rotation is clockwise in model space;
-        // Minecraft entity yaw uses the opposite sign for the same world-facing direction.
-        float yaw = facing.toYRot() - 90.0F;
-        player.setYRot(yaw);
-        player.setYHeadRot(yaw);
-        player.setYBodyRot(yaw);
-        player.setXRot(0.0F);
+        if (updateRotation) {
+            // Blockbench's +90 degree Y locator rotation is clockwise in model space;
+            // Minecraft entity yaw uses the opposite sign for the same world-facing direction.
+            float yaw = facing.toYRot() - 90.0F;
+            player.setYRot(yaw);
+            player.setYHeadRot(yaw);
+            player.setYBodyRot(yaw);
+            player.setXRot(0.0F);
+        }
     }
 
     private static Direction movementDirection(float yaw, int buttons) {

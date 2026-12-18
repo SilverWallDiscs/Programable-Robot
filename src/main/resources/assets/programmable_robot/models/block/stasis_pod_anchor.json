@@ -1,0 +1,5 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {"particle": "programmable_robot:block/stasis_pod"},
+  "elements": []
+}

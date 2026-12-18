@@ -4,7 +4,9 @@
   "version": "${version}",
   "name": "Programmable Robot",
   "description": "A Python-programmable robot with an in-game computer and persistent code.",
-  "authors": ["SilverWallDiscs"],
+  "authors": [
+    "SilverWallDiscs"
+  ],
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
@@ -20,5 +22,8 @@
     "minecraft": "~26.4",
     "java": ">=25",
     "fabric-api": "*"
-  }
+  },
+  "mixins": [
+    "programmable_robot.mixins.json"
+  ]
 }

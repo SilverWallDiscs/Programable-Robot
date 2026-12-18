@@ -188,7 +188,20 @@ jobs:
           assert "tryAcquireRemoteControl" in sessions and "releaseRemoteControl" in sessions
           assert "player.getAbilities().invulnerable = true" in sessions and "player.onUpdateAbilities()" in sessions and "player.noPhysics = true" in sessions
           assert "player.setCamera(robot)" in sessions and "player.setCamera(player)" in sessions
-          assert "robot.getBatteryLevel() / 5" in sessions, "Remote food HUD must reflect robot battery"
+          assert "robot.getBatteryLevel() / 5" not in sessions, "Robot battery must not overwrite player hunger"
+          assert "Pose.STANDING" in sessions and "Pose.SLEEPING" not in sessions, "Player body must remain standing"
+          assert "setRemoteControlInput" in sessions and "robot.beginWalkForce" not in sessions, "Remote movement must be continuous"
+          assert "positionBody(player, session, session.robotEntityId < 0)" in sessions, "Pod anchoring must preserve remote camera yaw"
+          assert "Pose.STANDING" in client and "Pose.SLEEPING" not in client, "Client pose must remain standing"
+          assert "client.player.getYRot(), client.player.getXRot()" in client, "Control packets must use local mouse look"
+          assert "syncCameraToRobot" in client and "client.setCameraEntity(robot)" in client, "Camera must follow remote robot"
+          hud = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodHud.java").read_text(encoding="utf-8")
+          renderer = Path("src/client/java/dev/silverwall/programmablerobot/client/render/StasisPodRenderer.java").read_text(encoding="utf-8")
+          mixins = Path("src/main/resources/programmable_robot.mixins.json").read_text(encoding="utf-8")
+          assert "HudElementRegistry.addLast" in hud and "getBatteryLevel()" in hud, "Dedicated robot battery HUD missing"
+          assert "submitCustomGeometry" in renderer and "stasis_pod_open.json" in renderer, "Custom oversized pod renderer missing"
+          assert "RenderShape.INVISIBLE" in pod and "Block.box(-24.0D, 0.0D, -24.0D, 40.0D, 68.0D, 40.0D)" in pod, "Pod needs symmetric interaction and custom rendering"
+          assert "StasisPodCameraMixin" in mixins and "StasisPodKeyboardInputMixin" in mixins and "StasisPodHandMixin" in mixins, "Control mixins not registered"
           assert "StasisPodSessions.handleControl" in networking
           assert "EXIT_CONTROL_BUTTON" in menu and "StasisPodSessions.returnToPod" in menu
           assert "openRemoteRobotMenu" in menus and "isRemoteMode()" in menu
@@ -196,7 +209,7 @@ jobs:
           assert "InputConstants.KEY_E" in client and "KeyMappingHelper.registerKeyMapping" in client
           assert "remoteInventoryKey.consumeClick()" in client and "CameraType.FIRST_PERSON" in client
           assert "pendingInventoryOpen" in client and "boolean openInventory = pendingInventoryOpen" in client, (
-              "Inventory key presses must survive the client's alternating packet ticks"
+              "Inventory key presses must survive client packet handling"
           )
           assert '"refresh" -> showPodMenu(player, session)' in sessions and '"refresh"' in selector, (
               "The pod selector must allow rescanning without exiting the pod"

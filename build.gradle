@@ -35,6 +35,21 @@ processResources {
     filesMatching("fabric.mod.json") { expand "version": project.version }
 }
 
+// Generate the Blockbench geometry and textures before resource processing.
+def stasisPodRoot = file("src/main/resources/assets/programmable_robot")
+def pythonCommand = System.getProperty("os.name").toLowerCase().contains("windows") ? "python" : "python3"
+tasks.register("packStasisPodAssets", Exec) {
+    commandLine pythonCommand, "tools/pack_stasis_pod.py"
+    inputs.files(fileTree(stasisPodRoot) { include "stasis_pod_*.b64" })
+    outputs.files(
+            file("src/main/resources/assets/programmable_robot/models/block/stasis_pod_open.json"),
+            file("src/main/resources/assets/programmable_robot/models/block/stasis_pod_closed.json"),
+            file("src/main/resources/assets/programmable_robot/textures/block/stasis_pod.png"),
+            file("src/main/resources/assets/programmable_robot/textures/block/stasis_pod_glass.png")
+    )
+}
+tasks.named("processResources") { dependsOn tasks.named("packStasisPodAssets") }
+
 tasks.withType(JavaCompile).configureEach {
     options.release = 25
     options.encoding = "UTF-8"
