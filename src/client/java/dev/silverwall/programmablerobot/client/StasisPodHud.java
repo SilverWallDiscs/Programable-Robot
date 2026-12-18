@@ -16,7 +16,7 @@ public final class StasisPodHud {
 
     private static void render(GuiGraphicsExtractor graphics) {
         Minecraft client = Minecraft.getInstance();
-        if (!StasisPodClient.isRemoteControl() || client.gui.hud.isHidden() || client.level == null) return;
+        if (!StasisPodClient.isRemoteControl() || client.level == null) return;
         if (!(client.level.getEntity(StasisPodClient.getRemoteRobotId()) instanceof RobotEntity robot)) return;
 
         int x = 10, y = 10, width = 184, height = 58;
