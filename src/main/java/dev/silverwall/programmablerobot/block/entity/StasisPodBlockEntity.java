@@ -71,6 +71,9 @@ public final class StasisPodBlockEntity extends BlockEntity {
                     pod.sendUi(player, "selector", pod.robotList(serverLevel), ZERO_UUID);
                     pod.setChanged();
                     return;
+                } else if (player.getCamera() != linked) {
+                    player.setCamera(linked);
+                    pod.sendUi(player, "linked", "", linked.getUUID());
                 }
             }
 
@@ -90,6 +93,7 @@ public final class StasisPodBlockEntity extends BlockEntity {
                     serverLevel.getServer().getPlayerList().getPlayer(pod.occupant);
             if (robot == null || player == null || !robot.isRemoteControlledBy(player.getUUID())) {
                 if (robot != null && player != null) robot.releaseRemoteControl(player.getUUID());
+                if (player != null) pod.restoreInventories(player, robot);
                 pod.pendingRobot = null;
                 pod.setOpen(true);
                 if (player != null) pod.sendUi(player, "selector", pod.robotList(serverLevel), ZERO_UUID);
@@ -335,43 +339,6 @@ public final class StasisPodBlockEntity extends BlockEntity {
         }
     }
 
-    @Override
-    protected void saveAdditional(ValueOutput output) {
-        super.saveAdditional(output);
-        output.putBoolean("pod_inventory_swapped", inventorySwapped);
-        output.putInt("pod_inventory_backup_size", operatorInventoryBackup.size());
-        if (occupant != null) output.putString("pod_occupant", occupant.toString());
-        if (activeRobot != null) output.putString("pod_active_robot", activeRobot.toString());
-        if (pendingRobot != null) output.putString("pod_pending_robot", pendingRobot.toString());
-        if (inventoryOwner != null) output.putString("pod_inventory_owner", inventoryOwner.toString());
-        if (inventoryRobot != null) output.putString("pod_inventory_robot", inventoryRobot.toString());
-        for (int slot = 0; slot < operatorInventoryBackup.size(); slot++) {
-            ItemStack stack = operatorInventoryBackup.get(slot);
-            if (!stack.isEmpty()) output.store("pod_operator_inventory_" + slot, ItemStack.CODEC, stack);
-        }
-    }
-
-    @Override
-    protected void loadAdditional(ValueInput input) {
-        super.loadAdditional(input);
-        occupant = readUuid(input.getStringOr("pod_occupant", ""));
-        activeRobot = readUuid(input.getStringOr("pod_active_robot", ""));
-        pendingRobot = readUuid(input.getStringOr("pod_pending_robot", ""));
-        inventoryOwner = readUuid(input.getStringOr("pod_inventory_owner", ""));
-        inventoryRobot = readUuid(input.getStringOr("pod_inventory_robot", ""));
-        inventorySwapped = input.getBooleanOr("pod_inventory_swapped", false);
-        int size = Math.max(0, Math.min(64, input.getIntOr("pod_inventory_backup_size", 41)));
-        operatorInventoryBackup = NonNullList.withSize(size, ItemStack.EMPTY);
-        for (int slot = 0; slot < size; slot++) {
-            operatorInventoryBackup.set(slot, input.read("pod_operator_inventory_" + slot, ItemStack.CODEC).orElse(ItemStack.EMPTY));
-        }
-    }
-
-    private static UUID readUuid(String value) {
-        if (value == null || value.isBlank()) return null;
-        try { return UUID.fromString(value); }
-        catch (IllegalArgumentException ignored) { return null; }
-    }
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
