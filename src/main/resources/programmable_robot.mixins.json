@@ -14,7 +14,7 @@
     "client.StasisPodKeyboardInputMixin",
     "client.StasisPodHandMixin",
     "client.StasisPodControlInputMixin",
-    "client.StasisPodMouseLookMixin",
+    "client.StasisPodMouseMixin",
     "client.StasisPodFovMixin",
     "client.StasisPodPlayerRenderMixin"
   ],

@@ -281,9 +281,17 @@ jobs:
           assert "StasisPodControlInputMixin" in mixins and 'method = "startAttack"' in input_mixin and 'method = "startUseItem"' in input_mixin, "Vanilla local attack/use must be routed through remote robot control"
           assert "animationStartTime" in render_state and "state.openProgress" in renderer and "renderAnimatedGlass" in renderer, "Blockbench open/close animation must be interpolated"
           assert "CLOSED_GEOMETRY.podFaces, OPEN_GEOMETRY.podFaces" in renderer and "1.0F - openProgress" in renderer, "Stasis Pod glass and headset animation endpoints must match Blockbench Open/Close direction"
-          mouse = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodMouseLookMixin.java").read_text(encoding="utf-8")
-          assert '@Inject(method = "turn(DD)V"' in mouse and "robot.turn(cursorDeltaX, cursorDeltaY)" in mouse and "ci.cancel()" in mouse, (
-              "Mouse look must be intercepted before the pod occupant rotates and applied directly to the remote robot"
+          mouse = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodMouseMixin.java").read_text(encoding="utf-8")
+          assert "@Mixin(Mouse.class)" in mouse and "@WrapOperation(" in mouse
+          assert 'method = "turnPlayer(D)V"' in mouse, "Mouse look must be wrapped at the actual Mouse.turnPlayer input path"
+          assert 'target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"' in mouse, (
+              "Mouse look wrapper must intercept the LocalPlayer.turn call inside Mouse.turnPlayer"
+          )
+          assert "robot.turn(deltaYaw, deltaPitch)" in mouse and "original.call(player, deltaYaw, deltaPitch)" in mouse, (
+              "Remote mouse deltas must rotate the robot, while ordinary mouse look remains vanilla outside remote control"
+          )
+          assert "client.player != player" in mouse and "StasisPodMouseMixin" in mixins and "StasisPodMouseLookMixin" not in mixins, (
+              "Only the local pod occupant's mouse rotation must be redirected by the registered Mouse mixin"
           )
           assert "lockLocalPodBody" not in client and "podBodyYaw" not in client and "podBodyPitch" not in client, (
               "The client must not fight vanilla mouse rotation by restoring the pod occupant's body every tick"
