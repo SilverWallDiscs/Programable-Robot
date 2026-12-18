@@ -42,8 +42,7 @@ public final class ModBlocks {
             new StasisPodBlock(BlockBehaviour.Properties.of()
                     .setId(ResourceKey.create(Registries.BLOCK, STASIS_POD_ID))
                     .strength(4.0F)
-                    .noOcclusion()
-                    .noCollision())
+                    .noOcclusion())
     );
 
     private ModBlocks() {}
