@@ -1,4 +1,17 @@
 {
+  "block.programmable_robot.computer": "Ordenador del robot",
+  "item.programmable_robot.computer": "Ordenador del robot",
+  "item.programmable_robot.robot": "Robot programable",
+  "block.programmable_robot.charging_station": "Estación de carga del robot",
+  "item.programmable_robot.charging_station": "Estación de carga del robot",
+  "item.programmable_robot.music_disc_winding_the_ram": "Disco de música - Winding the RAM",
+  "subtitles.programmable_robot.completed_task": "El robot terminó su programa",
+  "subtitles.programmable_robot.enter_computer": "Computador abierto",
+  "subtitles.programmable_robot.charging": "Robot cargándose",
+  "subtitles.programmable_robot.task_error": "Error en el programa del robot",
+  "subtitles.programmable_robot.voice": "El robot habla",
+  "subtitles.programmable_robot.hurt": "Robot herido",
+  "subtitles.programmable_robot.winding_the_ram": "Winding the RAM",
   "block.programmable_robot.stasis_pod": "Cápsula de estasis",
   "item.programmable_robot.stasis_pod": "Cápsula de estasis"
 }
