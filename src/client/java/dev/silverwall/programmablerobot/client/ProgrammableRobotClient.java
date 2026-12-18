@@ -3,6 +3,7 @@ package dev.silverwall.programmablerobot.client;
 import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.client.screen.ComputerScreen;
 import dev.silverwall.programmablerobot.client.screen.RobotScreen;
+import dev.silverwall.programmablerobot.client.screen.StasisContainerScreen;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
 import dev.silverwall.programmablerobot.network.ComputerLogUpdatePayload;
 import dev.silverwall.programmablerobot.network.ComputerExplorerPayload;
@@ -29,12 +30,19 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        StasisPodClient.initialize();
         ModelLayerRegistry.registerModelLayer(ROBOT_LAYER, RobotModel::createBodyLayer);
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.ROBOT, RobotRenderer::new);
         MenuScreens.register(
                 (WritableRegistry<MenuScreens.ScreenConstructor<?, ?>>) BuiltInClientRegistries.MENU_SCREEN,
                 ModMenus.ROBOT_MENU,
                 RobotScreen::new
+        );
+
+        MenuScreens.register(
+                (WritableRegistry<MenuScreens.ScreenConstructor<?, ?>>) BuiltInClientRegistries.MENU_SCREEN,
+                ModMenus.STASIS_CONTAINER_MENU,
+                StasisContainerScreen::new
         );
 
         ClientPlayNetworking.registerGlobalReceiver(ComputerExplorerPayload.TYPE, (payload, context) -> {

@@ -5,7 +5,6 @@ import dev.silverwall.programmablerobot.item.RobotItem;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -34,6 +33,14 @@ public final class ModItems {
             ProgrammableRobot.id("charging_station"),
             new BlockItem(ModBlocks.CHARGING_STATION,
                     new Item.Properties().setId(ResourceKey.create(Registries.ITEM, ProgrammableRobot.id("charging_station"))))
+    );
+
+    public static final Item STASIS_POD = Registry.register(
+            BuiltInRegistries.ITEM,
+            ProgrammableRobot.id("stasis_pod"),
+            new BlockItem(ModBlocks.STASIS_POD,
+                    new Item.Properties().setId(ResourceKey.create(Registries.ITEM,
+                            ProgrammableRobot.id("stasis_pod"))))
     );
 
     public static final ResourceKey<JukeboxSong> WINDING_THE_RAM_KEY =

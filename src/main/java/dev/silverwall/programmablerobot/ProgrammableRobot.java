@@ -2,6 +2,7 @@ package dev.silverwall.programmablerobot;
 
 import dev.silverwall.programmablerobot.interaction.RobotInteractions;
 import dev.silverwall.programmablerobot.network.RobotNetworking;
+import dev.silverwall.programmablerobot.network.StasisPodNetworking;
 import dev.silverwall.programmablerobot.registry.ModBlockEntities;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModEntities;
@@ -33,12 +34,14 @@ public final class ProgrammableRobot implements ModInitializer {
         ModMenus.register();
         RobotNetworking.register();
         RobotInteractions.register();
+        StasisPodNetworking.register();
 
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS)
                 .register(entries -> {
                     entries.accept(ModItems.COMPUTER);
                     entries.accept(ModItems.ROBOT);
                     entries.accept(ModItems.CHARGING_STATION);
+                    entries.accept(ModItems.STASIS_POD);
                     entries.accept(ModItems.WINDING_THE_RAM_DISC);
                 });
     }

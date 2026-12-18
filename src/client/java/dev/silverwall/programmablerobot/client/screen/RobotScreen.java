@@ -33,7 +33,7 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
     private static final int RUN_HEIGHT = 18;
 
     public RobotScreen(RobotMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, SCREEN_WIDTH, SCREEN_HEIGHT);
+        super(menu, inventory, title, SCREEN_WIDTH, menu.isRemoteMode() ? 184 : SCREEN_HEIGHT);
         titleLabelX = 12;
         titleLabelY = 10;
         inventoryLabelX = 12;
@@ -53,12 +53,16 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
         drawPanel(graphics, x + 73, y + 27, 115, 88, 0xFF82919A, HEADER);
 
         drawPanel(graphics, x + 8, y + 122, 180, 62, 0xFF71909A, ROBOT_PANEL);
-        drawPanel(graphics, x + 8, y + 188, 180, 84, 0xFF8F9BA3, PLAYER_PANEL);
+        if (!menu.isRemoteMode()) {
+            drawPanel(graphics, x + 8, y + 188, 180, 84, 0xFF8F9BA3, PLAYER_PANEL);
+        }
 
         // Leave a one-pixel frame around every slot so both inventories read as grids.
         drawSlotGrid(graphics, x + 17, y + 126, 9, 3, 0xFF5BABB4, 0xFF1B303A);
-        drawSlotGrid(graphics, x + 17, y + 194, 9, 3, 0xFF27323B, 0xFF35414B);
-        drawSlotGrid(graphics, x + 17, y + 252, 9, 1, 0xFF27323B, 0xFF35414B);
+        if (!menu.isRemoteMode()) {
+            drawSlotGrid(graphics, x + 17, y + 194, 9, 3, 0xFF27323B, 0xFF35414B);
+            drawSlotGrid(graphics, x + 17, y + 252, 9, 1, 0xFF27323B, 0xFF35414B);
+        }
         drawSlotGrid(graphics, x + 78, y + 78, 1, 1, 0xFF5BABB4, 0xFF1B303A);
         drawSlotGrid(graphics, x + 127, y + 78, 3, 2, 0xFF5BABB4, 0xFF1B303A);
 
@@ -119,7 +123,8 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
             graphics.fill(78, 58, 78 + batteryWidth, 63, ACCENT);
         }
 
-        graphics.text(font, "PICK UP", PICK_UP_X + 4, PICK_UP_Y + 6, 0xFF15191E, false);
+        String pickupLabel = menu.isRemoteMode() ? "EXIT LINK" : "PICK UP";
+        graphics.text(font, pickupLabel, PICK_UP_X + 3, PICK_UP_Y + 6, 0xFF15191E, false);
         String runLabel = menu.isRobotRunning() ? "STOP" : "RUN";
         int runLabelX = menu.isRobotRunning() ? 149 : 152;
         graphics.text(font, runLabel, runLabelX, RUN_Y + 6, 0xFF15191E, false);
@@ -133,7 +138,8 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
 
             if (inside(mouseX, mouseY, PICK_UP_X, PICK_UP_Y, PICK_UP_WIDTH, PICK_UP_HEIGHT)) {
                 Minecraft.getInstance().gameMode.handleInventoryButtonClick(
-                        menu.containerId, RobotMenu.PICK_UP_BUTTON
+                        menu.containerId, menu.isRemoteMode()
+                                ? RobotMenu.EXIT_CONTROL_BUTTON : RobotMenu.PICK_UP_BUTTON
                 );
                 return true;
             }

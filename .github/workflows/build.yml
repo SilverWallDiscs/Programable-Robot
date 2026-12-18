@@ -35,6 +35,13 @@ jobs:
           set -euo pipefail
           python3 tools/pack_robot_model.py src/main/resources/assets/programmable_robot/blockbench/industrial_service_robot_vivos_fixed.bbmodel
 
+      # Static open/closed states are baked from the Blockbench locator model.
+      - name: Pack Stasis Pod Blockbench model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/pack_stasis_pod.py
+
       - name: Verify Blockbench model and animation data
         shell: bash
         run: |
@@ -77,6 +84,131 @@ jobs:
           assert len(source["groups"]) == 20, "Unexpected robot bone count"
           assert keyframes == 7607, f"Unexpected keyframe count: {keyframes}"
           print(f"BLOCKBENCH_MODEL_OK cubes=51 bones=20 clips=8 keyframes={keyframes}")
+          PY
+
+      - name: Verify Stasis Pod geometry, textures and body locator
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import gzip
+          import json
+          import struct
+          import zlib
+          from pathlib import Path
+
+          root = Path("src/main/resources/assets/programmable_robot")
+          data_parts = sorted(root.glob("stasis_pod_data_*.b64"),
+                              key=lambda p: int(p.stem.rsplit("_", 1)[1]))
+          assert [int(p.stem.rsplit("_", 1)[1]) for p in data_parts] == [0, 1], (
+              "Stasis Pod model chunks must be contiguous and complete"
+          )
+          source = json.loads(gzip.decompress(base64.b64decode(
+              "".join(p.read_text(encoding="ascii").strip() for p in data_parts)
+          )))
+          assert len(source["elements"]) == 133, "Unexpected Stasis Pod cube count"
+          assert len(source["groups"]) == 15, "Unexpected Stasis Pod group count"
+          groups = {group["name"]: group for group in source["groups"]}
+          locator = groups.get("Steve_Position")
+          assert locator is not None, "Missing Steve_Position body anchor"
+          assert locator["origin"] == [-3.5, 11, 0], "Steve_Position anchor moved"
+          assert locator["rotation"] == [0, 90, 0], "Steve_Position orientation changed"
+          assert {"Steve_Position", "VR_Headset", "Glass"} <= groups.keys(), (
+              "Stasis Pod must retain its player locator, headset and glass groups"
+          )
+
+          for index, filename in ((0, "stasis_pod.png"), (1, "stasis_pod_glass.png")):
+              parts = sorted(root.glob(f"stasis_pod_texture_{index}_*.b64"))
+              assert len(parts) == 1, f"Texture {index} must have exactly one source chunk"
+              raw = base64.b64decode(parts[0].read_text(encoding="ascii").strip(), validate=True)
+              assert raw.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])), (
+                  f"Invalid PNG signature for texture {index}"
+              )
+              texture = root / "textures/block" / filename
+              assert texture.is_file(), f"Missing packed texture {texture}"
+              assert texture.read_bytes() == raw, f"Packed texture differs from embedded texture {index}"
+              offset = 8
+              compressed = []
+              width = height = None
+              ended = False
+              while offset < len(raw):
+                  size = struct.unpack(">I", raw[offset:offset + 4])[0]
+                  kind = raw[offset + 4:offset + 8]
+                  payload = raw[offset + 8:offset + 8 + size]
+                  crc = struct.unpack(">I", raw[offset + 8 + size:offset + 12 + size])[0]
+                  assert zlib.crc32(kind + payload) & 0xffffffff == crc, (
+                      f"PNG CRC mismatch for texture {index} chunk {kind!r}"
+                  )
+                  if kind == b"IHDR":
+                      width, height = struct.unpack(">II", payload[:8])
+                  elif kind == b"IDAT":
+                      compressed.append(payload)
+                  elif kind == b"IEND":
+                      ended = True
+                  offset += size + 12
+              assert ended and width == height == 256, f"Unexpected dimensions for texture {index}"
+              zlib.decompress(b"".join(compressed))
+
+          open_model = json.loads((root / "models/block/stasis_pod_open.json").read_text())
+          closed_model = json.loads((root / "models/block/stasis_pod_closed.json").read_text())
+          assert len(open_model["elements"]) == 120, "Unexpected open pod geometry"
+          assert len(closed_model["elements"]) == 128, "Unexpected closed pod geometry"
+          assert open_model["render_type"] == "translucent"
+          assert closed_model["render_type"] == "translucent"
+          assert "glass" in closed_model["textures"]
+          assert (root / "blockstates/stasis_pod.json").is_file()
+          assert (root / "items/stasis_pod.json").is_file()
+          print("STASIS_POD_OK cubes=133 groups=15 locator=Steve_Position headset=VR_Headset glass=Glass textures=2 open=120 closed=128")
+          PY
+
+      - name: Verify Stasis Pod remote session safeguards
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          pod = (root / "block/StasisPodBlock.java").read_text(encoding="utf-8")
+          sessions = (root / "remote/StasisPodSessions.java").read_text(encoding="utf-8")
+          networking = (root / "network/StasisPodNetworking.java").read_text(encoding="utf-8")
+          robot = (root / "entity/RobotEntity.java").read_text(encoding="utf-8")
+          menu = (root / "menu/RobotMenu.java").read_text(encoding="utf-8")
+          menus = (root / "registry/ModMenus.java").read_text(encoding="utf-8")
+          client = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodClient.java").read_text(encoding="utf-8")
+          selector = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/StasisPodScreen.java").read_text(encoding="utf-8")
+          assert "return Shapes.empty();" in pod, "Stasis Pod must never suffocate or trap the player"
+          assert "RANGE = 40" in sessions, "Robot selection radius must stay at 40 blocks"
+          assert 'Steve_Position' in sessions and "11.0D / 16.0D" in sessions, (
+              "The original player body must be positioned from the Blockbench anchor"
+          )
+          assert "OCCUPANTS.putIfAbsent" in sessions, "Only one player may occupy a pod"
+          assert "tryAcquireRemoteControl" in sessions and "releaseRemoteControl" in sessions
+          assert "player.getAbilities().invulnerable = true" in sessions and "player.onUpdateAbilities()" in sessions and "player.noPhysics = true" in sessions
+          assert "player.setCamera(robot)" in sessions and "player.setCamera(player)" in sessions
+          assert "robot.getBatteryLevel() / 5" in sessions, "Remote food HUD must reflect robot battery"
+          assert "StasisPodSessions.handleControl" in networking
+          assert "EXIT_CONTROL_BUTTON" in menu and "StasisPodSessions.returnToPod" in menu
+          assert "openRemoteRobotMenu" in menus and "isRemoteMode()" in menu
+          assert "options.keyInventory.setKey(InputConstants.UNKNOWN)" in client
+          assert "InputConstants.KEY_E" in client and "KeyMappingHelper.registerKeyMapping" in client
+          assert "remoteInventoryKey.consumeClick()" in client and "CameraType.FIRST_PERSON" in client
+          assert "client.setScreenAndShow(" in client and "client.gui.setScreen(null)" in client
+          assert "GLFW" not in client and "client.screen instanceof" not in client
+          assert "SALIR DE LA CAPSULA" in selector
+          container_menu = (root / "menu/StasisContainerMenu.java").read_text(encoding="utf-8")
+          menu_registry = (root / "registry/ModMenus.java").read_text(encoding="utf-8")
+          client_init = Path("src/client/java/dev/silverwall/programmablerobot/client/ProgrammableRobotClient.java").read_text(encoding="utf-8")
+          container_screen = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/StasisContainerScreen.java").read_text(encoding="utf-8")
+          assert "openRemoteContainer(player, robot)" in sessions, "Use input must open targeted remote containers"
+          assert "STASIS_CONTAINER_MENU" in menu_registry and "openRemoteContainerMenu" in menu_registry
+          assert "moveItemStackTo(stack, containerSize, containerSize + ROBOT_SIZE, false)" in container_menu
+          assert "moveItemStackTo(stack, 0, containerSize, true)" in container_menu
+          assert "addStandardInventorySlots" not in container_menu, "Remote container must not expose player inventory"
+          assert "STASIS_CONTAINER_MENU" in client_init and "StasisContainerScreen" in container_screen
+          print("STASIS_REMOTE_CONTAINER_OK container_slots=block+robot_storage=27 player_slots=hidden shift_transfer=true")
+          print("STASIS_POD_SESSION_OK range=40 one-controller-per-robot body-protected remote-inventory battery-hud exit-link")
           PY
 
       - name: Verify registered sound events and playable OGG assets

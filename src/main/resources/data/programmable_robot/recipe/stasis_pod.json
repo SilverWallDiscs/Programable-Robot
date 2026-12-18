@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IGI",
+    "PNP",
+    "ICI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:glass_pane",
+    "P": "minecraft:polished_deepslate",
+    "N": "minecraft:netherite_scrap",
+    "C": "minecraft:crying_obsidian"
+  },
+  "result": {
+    "id": "programmable_robot:stasis_pod",
+    "count": 1
+  }
+}
