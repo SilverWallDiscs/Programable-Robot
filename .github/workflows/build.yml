@@ -270,7 +270,7 @@ jobs:
           assert "StasisPodInteractionRangeMixin" in mixins and "isWithinBlockInteractionRange" in range_mixin, (
               "The full Controller Station must participate in vanilla block reach validation"
           )
-          assert "getModelBounds(pos).distanceToSqr(player.getEyePosition())" in range_mixin, (
+          assert "StasisPodBlock.getModelBounds(pos)" in range_mixin and "distanceToSqr(player.getEyePosition())" in range_mixin, (
               "Controller Station reach must be measured to its visible model bounds, not its base anchor"
           )
           assert "StasisPodBlock.getModelBounds(podPos)" in raycast, (
