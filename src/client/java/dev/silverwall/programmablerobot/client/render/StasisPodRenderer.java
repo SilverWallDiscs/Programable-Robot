@@ -180,11 +180,86 @@ public final class StasisPodRenderer implements BlockEntityRenderer<StasisPodBlo
                     float u1=uv.get(2).getAsFloat()/16.0F, v1=uv.get(3).getAsFloat()/16.0F;
                     Face face=createFace(entry.getKey(),x0,y0,z0,x1,y1,z1,u0,v0,u1,v1,
                             def.has("rotation")?def.get("rotation").getAsInt():0);
+                    face=applyElementRotation(face,cube);
                     if ("#glass".equals(def.get("texture").getAsString())) glass.add(face); else pod.add(face);
                 }
             }
             return new Geometry(List.copyOf(pod),List.copyOf(glass));
         } catch(Exception e) { throw new ExceptionInInitializerError(e); }
+    }
+
+    /**
+     * The generated model keeps Blockbench element/group pivot rotations.
+     * Apply those rotations to the custom renderer's vertices and normals too;
+     * otherwise the world model and the inventory model would disagree.
+     */
+    private static Face applyElementRotation(Face face, JsonObject cube) {
+        if (!cube.has("rotation")) return face;
+        JsonObject rotation = cube.getAsJsonObject("rotation");
+        JsonArray originJson = rotation.getAsJsonArray("origin");
+        float[] origin = {
+                originJson.get(0).getAsFloat(),
+                originJson.get(1).getAsFloat(),
+                originJson.get(2).getAsFloat()
+        };
+        float rx = rotation.has("x") ? rotation.get("x").getAsFloat() : 0.0F;
+        float ry = rotation.has("y") ? rotation.get("y").getAsFloat() : 0.0F;
+        float rz = rotation.has("z") ? rotation.get("z").getAsFloat() : 0.0F;
+
+        float[][] vertices = new float[face.vertices.length][3];
+        for (int i = 0; i < face.vertices.length; i++) {
+            vertices[i] = rotatePoint(face.vertices[i], origin, rx, ry, rz);
+        }
+        float[] normal = rotateVector(face.normal, rx, ry, rz);
+        return new Face(vertices, face.uv, normal);
+    }
+
+    private static float[] rotatePoint(float[] point, float[] origin,
+                                       float rx, float ry, float rz) {
+        float[] relative = {
+                point[0] - origin[0],
+                point[1] - origin[1],
+                point[2] - origin[2]
+        };
+        float[] rotated = rotateVector(relative, rx, ry, rz);
+        return new float[] {
+                rotated[0] + origin[0],
+                rotated[1] + origin[1],
+                rotated[2] + origin[2]
+        };
+    }
+
+    /** Blockbench's XYZ Euler rotation order, matching the packed pivot values. */
+    private static float[] rotateVector(float[] vector, float rx, float ry, float rz) {
+        float x = vector[0], y = vector[1], z = vector[2];
+        if (Math.abs(rx) > 1.0E-6F) {
+            float radians = (float) Math.toRadians(rx);
+            float cosine = (float) Math.cos(radians);
+            float sine = (float) Math.sin(radians);
+            float nextY = y * cosine - z * sine;
+            float nextZ = y * sine + z * cosine;
+            y = nextY;
+            z = nextZ;
+        }
+        if (Math.abs(ry) > 1.0E-6F) {
+            float radians = (float) Math.toRadians(ry);
+            float cosine = (float) Math.cos(radians);
+            float sine = (float) Math.sin(radians);
+            float nextX = x * cosine + z * sine;
+            float nextZ = -x * sine + z * cosine;
+            x = nextX;
+            z = nextZ;
+        }
+        if (Math.abs(rz) > 1.0E-6F) {
+            float radians = (float) Math.toRadians(rz);
+            float cosine = (float) Math.cos(radians);
+            float sine = (float) Math.sin(radians);
+            float nextX = x * cosine - y * sine;
+            float nextY = x * sine + y * cosine;
+            x = nextX;
+            y = nextY;
+        }
+        return new float[] {x, y, z};
     }
 
     private static Face createFace(String direction,float x0,float y0,float z0,float x1,float y1,float z1,
