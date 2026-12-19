@@ -1029,6 +1029,77 @@ public final class RobotEntity extends PathfinderMob {
         return true;
     }
 
+    /**
+     * Move a file or directory into an existing directory in this robot's own filesystem.
+     * The main program and runtime logs are reserved and cannot be moved.
+     */
+    public synchronized boolean moveProgramPath(String rawSource, String rawTargetDirectory) {
+        String source = normalizeDirectoryPath(rawSource);
+        String targetDirectory = rawTargetDirectory == null || rawTargetDirectory.isEmpty()
+                ? "" : normalizeDirectoryPath(rawTargetDirectory);
+        if (source == null || source.isBlank() || targetDirectory == null ||
+                source.equals("main.py") || source.equals("logs") ||
+                source.startsWith("logs/") || source.equals("info.txt") ||
+                (!targetDirectory.isEmpty() && !programDirectories.contains(targetDirectory)) ||
+                (!targetDirectory.isEmpty() && (targetDirectory.equals("logs") || targetDirectory.startsWith("logs/")))) {
+            return false;
+        }
+
+        boolean isFile = programFiles.containsKey(source);
+        boolean isDirectory = programDirectories.contains(source);
+        if (!isFile && !isDirectory) return false;
+        if (isDirectory && (targetDirectory.equals(source) || targetDirectory.startsWith(source + "/"))) return false;
+
+        String fileName = source.substring(source.lastIndexOf('/') + 1);
+        String destination = targetDirectory.isEmpty() ? fileName : targetDirectory + "/" + fileName;
+        if (destination.equals(source) || destination.length() > 128 ||
+                destination.equals("main.py") || destination.equals("logs") ||
+                destination.startsWith("logs/") || programFiles.containsKey(destination) ||
+                programDirectories.contains(destination)) return false;
+
+        String destinationParent = parentOf(destination);
+        if (!destinationParent.isEmpty() && !programDirectories.contains(destinationParent)) return false;
+
+        if (isFile) {
+            String contents = programFiles.remove(source);
+            if (contents == null) return false;
+            programFiles.put(destination, contents);
+            addParentDirectories(destination);
+            return true;
+        }
+
+        String sourcePrefix = source + "/";
+        List<String> movingDirectories = programDirectories.stream()
+                .filter(path -> path.equals(source) || path.startsWith(sourcePrefix)).toList();
+        Map<String, String> movingFiles = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : programFiles.entrySet()) {
+            if (entry.getKey().startsWith(sourcePrefix)) movingFiles.put(entry.getKey(), entry.getValue());
+        }
+
+        Map<String, String> relocatedFiles = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : movingFiles.entrySet()) {
+            String relocated = destination + entry.getKey().substring(source.length());
+            if (relocated.length() > 128 || programFiles.containsKey(relocated) ||
+                    programDirectories.contains(relocated)) return false;
+            relocatedFiles.put(relocated, entry.getValue());
+        }
+        List<String> relocatedDirectories = new ArrayList<>();
+        for (String directory : movingDirectories) {
+            String relocated = destination + directory.substring(source.length());
+            if (relocated.length() > 128 ||
+                    (programDirectories.contains(relocated) && !movingDirectories.contains(relocated)) ||
+                    programFiles.containsKey(relocated)) return false;
+            relocatedDirectories.add(relocated);
+        }
+
+        movingFiles.keySet().forEach(programFiles::remove);
+        movingDirectories.forEach(programDirectories::remove);
+        programFiles.putAll(relocatedFiles);
+        programDirectories.addAll(relocatedDirectories);
+        addParentDirectories(destination);
+        return true;
+    }
+
     public synchronized boolean deleteProgramPath(String rawPath) {
         String path = normalizeDirectoryPath(rawPath);
         if (path == null || path.isEmpty() || path.equals("main.py") ||

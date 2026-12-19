@@ -111,6 +111,19 @@ public final class RobotNetworking {
                 return;
             }
 
+            if (action.equals("move")) {
+                RobotRoute source = resolveRoute(level, pos, file);
+                if (source == null) return;
+                String rootPrefix = "@" + source.robot().getUUID() + "/";
+                if (payload.code() == null || !payload.code().startsWith(rootPrefix)) return;
+                String targetDirectory = payload.code().substring(rootPrefix.length());
+                if (!source.robot().moveProgramPath(source.path(), targetDirectory)) return;
+                String activeFile = virtualPath(source.robot(), "main.py");
+                send(player, level, computer, activeFile, source.robot().getMainPy(),
+                        "FILE MOVED");
+                return;
+            }
+
             if (action.equals("delete")) {
                 RobotRoute route = resolveRoute(level, pos, file);
                 if (route == null || !route.robot().deleteProgramPath(route.path())) return;

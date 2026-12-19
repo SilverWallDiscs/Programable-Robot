@@ -55,6 +55,9 @@ public final class RobOSScreen extends Screen {
     private int dragOffsetX, dragOffsetY;
     private String draggingWindowId;
     private String draggingIconId;
+    private String draggingFileWindowId;
+    private String draggingFilePath;
+    private double dragMouseX, dragMouseY;
     private boolean startMenuOpen;
     private boolean desktopContextMenu;
     private MultiLineEditBox editorWidget;
@@ -241,6 +244,15 @@ public final class RobOSScreen extends Screen {
                 .sorted(Comparator.comparingInt(w -> w.z))
                 .toList();
         for (RobOSWindow window : visible) drawWindow(graphics, window);
+        if (draggingFilePath != null) {
+            String label = draggingFilePath.substring(draggingFilePath.lastIndexOf('/') + 1);
+            graphics.fill((int) dragMouseX + 7, (int) dragMouseY + 7,
+                    (int) dragMouseX + 118, (int) dragMouseY + 25, 0xE815354B);
+            graphics.fill((int) dragMouseX + 7, (int) dragMouseY + 7,
+                    (int) dragMouseX + 118, (int) dragMouseY + 8, RobOSTheme.CYAN);
+            graphics.text(font, shorten(label, 100), (int) dragMouseX + 12,
+                    (int) dragMouseY + 12, RobOSTheme.TEXT, false);
+        }
         if (startMenuOpen) drawStartMenu(graphics);
         if (desktopContextMenu) drawDesktopContextMenu(graphics);
         super.extractRenderState(graphics);
@@ -418,9 +430,10 @@ public final class RobOSScreen extends Screen {
         }
         List<FileInfo> files = directChildren(window);
         int listY = y + (window.currentDirectory.isEmpty() ? 23 : 38);
-        int row = 0;
-        for (FileInfo file : files) {
-            int fy = listY + row * 17;
+        int firstRow = Math.min(window.scrollLine, Math.max(0, files.size() - 1));
+        for (int i = firstRow; i < files.size(); i++) {
+            FileInfo file = files.get(i);
+            int fy = listY + (i - firstRow) * 17;
             if (fy > window.y + window.height - 26) break;
             if (file.path().equals(window.selectedFile)) {
                 graphics.fill(x - 3, fy - 2, right, fy + 13, 0xFF17364D);
@@ -430,13 +443,12 @@ public final class RobOSScreen extends Screen {
             int color = file.directory() ? RobOSTheme.AMBER :
                     file.name().endsWith(".py") ? RobOSTheme.CYAN : RobOSTheme.TEXT;
             graphics.text(font, glyph + "   " + file.name(), x + 4, fy, color, false);
-            row++;
         }
         if (files.isEmpty()) {
             graphics.text(font, "THIS FOLDER IS EMPTY", x + 8, listY + 8, RobOSTheme.MUTED, false);
         }
-        graphics.text(font, files.size() + " ITEMS", x, window.y + window.height - 17,
-                RobOSTheme.MUTED, false);
+        graphics.text(font, files.size() + " ITEMS  ·  DRAG FILES INTO FOLDERS", x,
+                window.y + window.height - 17, RobOSTheme.MUTED, false);
     }
 
     private void drawEditorFrame(GuiGraphicsExtractor graphics, RobOSWindow window) {
@@ -806,6 +818,11 @@ public final class RobOSScreen extends Screen {
                     minimizeWindow(window);
                     return true;
                 }
+                if (doubleClick) {
+                    toggleMaximize(window);
+                    return true;
+                }
+                if (window.maximized) restoreWindow(window);
                 draggingWindowId = window.id;
                 dragOffsetX = (int) mx - window.x;
                 dragOffsetY = (int) my - window.y;
@@ -845,8 +862,9 @@ public final class RobOSScreen extends Screen {
                     return true;
                 }
                 List<FileInfo> files = directChildren(window);
-                for (int i = 0; i < files.size(); i++) {
-                    int fy = contentY + (window.currentDirectory.isEmpty() ? 0 : 15) + i * 17;
+                int firstRow = Math.min(window.scrollLine, Math.max(0, files.size() - 1));
+                for (int i = firstRow; i < files.size(); i++) {
+                    int fy = contentY + (window.currentDirectory.isEmpty() ? 0 : 15) + (i - firstRow) * 17;
                     if (inside(mx, my, window.x + 8, fy - 2, window.width - 16, 16)) {
                         FileInfo file = files.get(i);
                         window.selectedFile = file.path();
@@ -855,9 +873,16 @@ public final class RobOSScreen extends Screen {
                                 String prefix = window.robotRoot + "/";
                                 window.currentDirectory = file.path().startsWith(prefix)
                                         ? file.path().substring(prefix.length()) : "";
+                                window.scrollLine = 0;
                             } else {
                                 requestFile(window.robotRoot, file.path().substring((window.robotRoot + "/").length()));
                             }
+                        } else if (!file.path().equals(window.robotRoot + "/main.py")
+                                && !file.path().equals(window.robotRoot + "/logs/latest.log")) {
+                            draggingFileWindowId = window.id;
+                            draggingFilePath = file.path();
+                            dragMouseX = mx;
+                            dragMouseY = my;
                         }
                         return true;
                     }
@@ -867,7 +892,7 @@ public final class RobOSScreen extends Screen {
                 // Viewer windows are read-only; wheel scrolling is handled below.
                 return true;
             }
-            if (window.type != RobOSWindow.Type.EDITOR) return true;
+            return true;
         }
 
         if (right) {
@@ -917,14 +942,92 @@ public final class RobOSScreen extends Screen {
             }
             return true;
         }
+        if (draggingFilePath != null) {
+            dragMouseX = mouseX;
+            dragMouseY = mouseY;
+            return true;
+        }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (draggingFilePath != null) {
+            RobOSWindow sourceWindow = findWindow(draggingFileWindowId);
+            if (sourceWindow != null && sourceWindow.type == RobOSWindow.Type.WORKSPACE) {
+                for (RobOSWindow targetWindow : windows.stream()
+                        .filter(w -> !w.minimized && w.type == RobOSWindow.Type.WORKSPACE)
+                        .sorted(Comparator.comparingInt((RobOSWindow w) -> w.z).reversed()).toList()) {
+                    if (!inside(mouseX, mouseY, targetWindow.x, targetWindow.y,
+                            targetWindow.width, targetWindow.height)) continue;
+                    if (!sourceWindow.robotRoot.equals(targetWindow.robotRoot)) break;
+
+                    String targetDirectory = targetWindow.currentDirectory;
+                    if (!targetWindow.currentDirectory.isEmpty() &&
+                            inside(mouseX, mouseY, targetWindow.x + 8, targetWindow.y + 54, 54, 18)) {
+                        int slash = targetDirectory.lastIndexOf('/');
+                        targetDirectory = slash < 0 ? "" : targetDirectory.substring(0, slash);
+                    } else {
+                        FileInfo target = fileAt(targetWindow, mouseX, mouseY);
+                        if (target == null || !target.directory()) break;
+                        String prefix = targetWindow.robotRoot + "/";
+                        targetDirectory = target.path().startsWith(prefix)
+                                ? target.path().substring(prefix.length()) : "";
+                    }
+                    String rootPrefix = sourceWindow.robotRoot + "/";
+                    String sourceRelative = draggingFilePath.startsWith(rootPrefix)
+                            ? draggingFilePath.substring(rootPrefix.length()) : "";
+                    if (!sourceRelative.isBlank() && !targetDirectory.equals(sourceRelative)) {
+                        ClientPlayNetworking.send(new ComputerActionPayload(
+                                computerPos, "move", draggingFilePath,
+                                rootPrefix + targetDirectory
+                        ));
+                        status = "MOVING " + sourceRelative;
+                    }
+                    break;
+                }
+            }
+        }
         draggingWindowId = null;
         draggingIconId = null;
+        draggingFileWindowId = null;
+        draggingFilePath = null;
         return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    private FileInfo fileAt(RobOSWindow window, double mouseX, double mouseY) {
+        int listY = window.y + 60 + (window.currentDirectory.isEmpty() ? 0 : 15);
+        int row = (int) ((mouseY - listY) / 17.0D) + window.scrollLine;
+        if (row < 0) return null;
+        List<FileInfo> files = directChildren(window);
+        return row < files.size() ? files.get(row) : null;
+    }
+
+    private void toggleMaximize(RobOSWindow window) {
+        if (window.maximized) {
+            restoreWindow(window);
+            return;
+        }
+        window.restoreX = window.x;
+        window.restoreY = window.y;
+        window.restoreWidth = window.width;
+        window.restoreHeight = window.height;
+        window.maximized = true;
+        window.x = 6;
+        window.y = 29;
+        window.width = width - 12;
+        window.height = height - TASKBAR_HEIGHT - 35;
+        refreshEditorWidget();
+    }
+
+    private void restoreWindow(RobOSWindow window) {
+        if (!window.maximized) return;
+        window.maximized = false;
+        window.x = window.restoreX;
+        window.y = window.restoreY;
+        window.width = window.restoreWidth;
+        window.height = window.restoreHeight;
+        refreshEditorWidget();
     }
 
     @Override
@@ -932,7 +1035,13 @@ public final class RobOSScreen extends Screen {
         for (RobOSWindow window : windows) {
             if (window.minimized || !inside(mouseX, mouseY, window.x, window.y, window.width, window.height)) continue;
             if (window.type == RobOSWindow.Type.FILE_VIEWER || window.type == RobOSWindow.Type.WORKSPACE) {
-                window.scrollLine = Math.max(0, window.scrollLine - (int) Math.round(scrollY * 3));
+                int amount = (int) Math.round(scrollY * 3);
+                if (window.type == RobOSWindow.Type.WORKSPACE) {
+                    int max = Math.max(0, directChildren(window).size() - 1);
+                    window.scrollLine = Math.max(0, Math.min(max, window.scrollLine - amount));
+                } else {
+                    window.scrollLine = Math.max(0, window.scrollLine - amount);
+                }
                 return true;
             }
         }

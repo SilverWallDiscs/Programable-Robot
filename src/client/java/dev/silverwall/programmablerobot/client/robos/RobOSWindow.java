@@ -10,6 +10,8 @@ final class RobOSWindow {
     final String robotRoot;
     int x, y, width, height, z;
     boolean minimized;
+    boolean maximized;
+    int restoreX, restoreY, restoreWidth, restoreHeight;
     String robotName = "Robot";
     String currentDirectory = "";
     String selectedFile = "";
