@@ -414,7 +414,7 @@ public final class ComputerScreen extends Screen {
         if (value.isEmpty()) return false;
         return value.startsWith("#") || value.startsWith(">>>") ||
                 value.matches("(?s)^(def|class|if|elif|else|for|while|try|except|finally|with|import|from|return|print|pass|break|continue|raise|assert|async|await)\\b.*") ||
-                value.matches("(?s)^[A-Za-z_][A-Za-z0-9_.]*\\s*(=|\\+=|-=|\\*=|\\() .*") ||
+                value.matches("(?s)^[A-Za-z_][A-Za-z0-9_.]*\\s*(?:=|\\+=|-=|\\*=|\\().*") ||
                 (line.length() > value.length() && value.matches(".*[()=:].*"));
     }
 
@@ -725,7 +725,7 @@ public final class ComputerScreen extends Screen {
             if (maxScroll > 0) {
                 int trackX = panelX + panelWidth - 18;
                 int trackHeight = Math.max(18, viewBottom - viewY);
-                int thumbHeight = Math.max(18, trackHeight * visibleLines / Math.max(visibleLines, lines.length));
+                int thumbHeight = Math.max(18, trackHeight * visibleLines / Math.max(visibleLines, totalLines));
                 int thumbTravel = trackHeight - thumbHeight;
                 int thumbY = viewY + (maxScroll == 0 ? 0 : thumbTravel * readOnlyScrollLine / maxScroll);
                 graphics.fill(trackX, viewY, trackX + 3, viewBottom, 0xFF252B35);
