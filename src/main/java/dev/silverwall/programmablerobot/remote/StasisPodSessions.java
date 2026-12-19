@@ -26,10 +26,12 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -61,6 +63,8 @@ public final class StasisPodSessions {
         private final float originalSaturation;
         private int robotEntityId = -1;
         private int previousButtons;
+        private boolean cameraHandoffComplete;
+        private long lastControlGameTime = Long.MIN_VALUE;
 
         private Session(ServerPlayer player, ServerLevel level, BlockPos podPos) {
             this.level = level;
@@ -106,9 +110,11 @@ public final class StasisPodSessions {
         player.stopRiding();
         player.setNoGravity(true);
         player.noPhysics = true;
-        player.getAbilities().invulnerable = true;
-        player.onUpdateAbilities();
-        player.setPose(Pose.SLEEPING);
+        if (!player.getAbilities().invulnerable) {
+            player.getAbilities().invulnerable = true;
+            player.onUpdateAbilities();
+        }
+        player.setPose(Pose.STANDING);
         positionBody(player, session);
         showPodMenu(player, session);
         return true;
@@ -129,6 +135,11 @@ public final class StasisPodSessions {
                 session.level == robot.level() && robot.isRemoteControlledBy(player.getUUID());
     }
 
+    /** True while the player's body is reserved by a Stasis Pod session. */
+    public static boolean isPlayerInSession(Player player) {
+        return player != null && SESSIONS.containsKey(player.getUUID());
+    }
+
     public static void handleAction(ServerPlayer player, BlockPos pos, String action, int robotEntityId) {
         Session session = SESSIONS.get(player.getUUID());
         if (session == null || !session.podPos.equals(pos) || session.level != player.level() ||
@@ -136,6 +147,7 @@ public final class StasisPodSessions {
                 !session.level.getBlockState(pos).is(ModBlocks.STASIS_POD)) return;
 
         switch (action) {
+            case "refresh" -> showPodMenu(player, session);
             case "connect" -> connect(player, session, robotEntityId);
             case "exit_control" -> returnToPod(player, true);
             case "exit_pod" -> {
@@ -156,10 +168,23 @@ public final class StasisPodSessions {
         if (session == null || session.robotEntityId != payload.robotEntityId() ||
                 session.level != player.level()) return;
 
+        // The client sends at most one control packet every other tick. Ignore
+        // duplicate packets in the same server tick to bound remote input work.
+        long gameTime = session.level.getGameTime();
+        if (session.lastControlGameTime == gameTime) return;
+        session.lastControlGameTime = gameTime;
+
         RobotEntity robot = getControlledRobot(session);
         if (robot == null || !robot.isRemoteControlledBy(player.getUUID())) {
             returnToPod(player, true);
             return;
+        }
+
+        // The client only sends control packets after the white transition has
+        // been fully displayed and the local camera has switched to the robot.
+        if (!session.cameraHandoffComplete) {
+            player.setCamera(robot);
+            session.cameraHandoffComplete = true;
         }
 
         float rawYaw = Float.isFinite(payload.yaw()) ? payload.yaw() : robot.getYRot();
@@ -172,39 +197,48 @@ public final class StasisPodSessions {
         robot.setXRot(pitch);
 
         if (payload.openInventory()) {
+            // Menus pause remote movement and prevent a held mining action from continuing underneath.
+            robot.setRemoteControlInput(0.0F, 0.0F, false);
+            if (robot.isMining()) robot.cancelRobotAction();
+            session.previousButtons = 0;
             ModMenus.openRemoteRobotMenu(player, robot);
+            return;
         }
 
         int buttons = payload.buttons() & (FORWARD | BACK | LEFT | RIGHT | JUMP | ATTACK | USE);
         boolean attackPressed = (buttons & ATTACK) != 0;
+        boolean attackWasPressed = (session.previousButtons & ATTACK) != 0;
         boolean usePressed = (buttons & USE) != 0;
         boolean jumpPressed = (buttons & JUMP) != 0;
+        RobotApi api = new RobotApi(robot, session.level);
 
-        if (attackPressed && (session.previousButtons & ATTACK) == 0) {
-            try {
-                new RobotApi(robot, session.level).hit();
-            } catch (RuntimeException exception) {
-                robot.playTaskError();
-            }
-        }
-        if (usePressed && (session.previousButtons & USE) == 0) {
-            try {
-                if (!openRemoteContainer(player, robot)) {
-                    new RobotApi(robot, session.level).use();
+        try {
+            if (attackPressed) {
+                if (!attackWasPressed) {
+                    // A click first attacks an entity; if there is none, it begins block mining.
+                    if (!api.remoteAttackEntity()) api.remoteStartMining();
+                } else if (!robot.isMining()) {
+                    // Continue mining the next block while the mouse button remains held.
+                    api.remoteStartMining();
                 }
-            } catch (RuntimeException exception) {
-                robot.playTaskError();
+            } else if (attackWasPressed && robot.isMining()) {
+                api.remoteStopMining();
             }
+
+            if (usePressed && (session.previousButtons & USE) == 0) {
+                if (!openRemoteContainer(player, robot)) {
+                    api.remoteUse();
+                }
+            }
+        } catch (RuntimeException exception) {
+            robot.playTaskError();
         }
 
-        Direction direction = movementDirection(yaw, buttons);
-        if (!robot.isPerformingAction()) {
-            if (jumpPressed && (session.previousButtons & JUMP) == 0) {
-                robot.beginJump(direction);
-            } else if (direction != null) {
-                robot.beginWalkForce(direction);
-            }
-        }
+        float forward = ((buttons & FORWARD) != 0 ? 1.0F : 0.0F)
+                - ((buttons & BACK) != 0 ? 1.0F : 0.0F);
+        float strafe = ((buttons & LEFT) != 0 ? 1.0F : 0.0F)
+                - ((buttons & RIGHT) != 0 ? 1.0F : 0.0F);
+        robot.setRemoteControlInput(forward, strafe, jumpPressed);
         session.previousButtons = buttons;
     }
 
@@ -240,6 +274,8 @@ public final class StasisPodSessions {
         }
 
         RobotPythonRuntime.stop(robot);
+        robot.cancelRobotAction();
+        robot.setRemoteControlInput(0.0F, 0.0F, false);
         session.robotEntityId = robot.getId();
         session.previousButtons = 0;
         var state = session.level.getBlockState(session.podPos);
@@ -247,7 +283,7 @@ public final class StasisPodSessions {
             session.level.setBlock(session.podPos, state.setValue(StasisPodBlock.OPEN, false),
                     net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
         }
-        player.setCamera(robot);
+        session.cameraHandoffComplete = false;
         ServerPlayNetworking.send(player, new StasisPodLinkPayload(true, robot.getId(), false));
     }
 
@@ -305,25 +341,33 @@ public final class StasisPodSessions {
 
             player.setNoGravity(true);
             player.noPhysics = true;
-            player.getAbilities().invulnerable = true;
-            player.onUpdateAbilities();
-            player.setPose(Pose.SLEEPING);
+            if (!player.getAbilities().invulnerable) {
+                player.getAbilities().invulnerable = true;
+                player.onUpdateAbilities();
+            }
+            player.setPose(Pose.STANDING);
             player.setDeltaMovement(Vec3.ZERO);
-            positionBody(player, session);
+            positionBody(player, session, session.robotEntityId < 0);
 
             RobotEntity robot = getControlledRobot(session);
-            if (session.robotEntityId >= 0 &&
-                    (robot == null || !robot.isAlive() || robot.getBatteryLevel() <= 1)) {
-                returnToPod(player, true);
-            } else if (robot != null) {
-                // Map the robot's 0-100 battery to the vanilla 0-20 food HUD.
+            if (session.robotEntityId >= 0 && robot != null) {
+                // The vanilla hunger meter becomes the robot's battery meter while piloting.
                 player.getFoodData().setFoodLevel(Math.max(0, Math.min(20, robot.getBatteryLevel() / 5)));
                 player.getFoodData().setSaturation(0.0F);
+            }
+            if (session.robotEntityId >= 0 &&
+                    (robot == null || !robot.isAlive() || robot.getBatteryLevel() <= 1
+                            || robot.position().distanceToSqr(Vec3.atCenterOf(session.podPos)) > RANGE * RANGE)) {
+                returnToPod(player, true);
             }
         }
     }
 
     private static void positionBody(ServerPlayer player, Session session) {
+        positionBody(player, session, true);
+    }
+
+    private static void positionBody(ServerPlayer player, Session session, boolean updateRotation) {
         var state = session.level.getBlockState(session.podPos);
         Direction facing = state.hasProperty(StasisPodBlock.FACING)
                 ? state.getValue(StasisPodBlock.FACING) : Direction.NORTH;
@@ -352,16 +396,35 @@ public final class StasisPodSessions {
             }
         }
 
-        player.setPos(session.podPos.getX() + 0.5D + rotatedX,
-                session.podPos.getY() + 11.0D / 16.0D,
-                session.podPos.getZ() + 0.5D + rotatedZ);
-        // Blockbench's +90 degree Y locator rotation is clockwise in model space;
-        // Minecraft entity yaw uses the opposite sign for the same world-facing direction.
-        float yaw = facing.toYRot() - 90.0F;
-        player.setYRot(yaw);
-        player.setYHeadRot(yaw);
-        player.setYBodyRot(yaw);
-        player.setXRot(0.0F);
+        // Steve_Position is a feet locator. Sending a server teleport packet is
+        // required here: setPos alone moves the server entity but does not reliably
+        // synchronize the player's own client before the pod menu appears.
+        double targetX = session.podPos.getX() + 0.5D + rotatedX;
+        double targetY = session.podPos.getY() + 11.0D / 16.0D;
+        double targetZ = session.podPos.getZ() + 0.5D + rotatedZ;
+        float targetYaw = updateRotation ? StasisPodBlock.getOccupantYaw(facing) : player.getYRot();
+        float targetPitch = updateRotation ? 0.0F : player.getXRot();
+
+        Vec3 targetPosition = new Vec3(targetX, targetY, targetZ);
+        boolean needsTeleport = player.position().distanceToSqr(targetPosition) > 1.0E-6D;
+        if (updateRotation) {
+            needsTeleport |= Math.abs(Mth.wrapDegrees(player.getYRot() - targetYaw)) > 0.1F
+                    || Math.abs(player.getXRot() - targetPitch) > 0.1F;
+        }
+
+        if (needsTeleport && !player.teleportTo(
+                session.level, targetX, targetY, targetZ, Set.of(), targetYaw, targetPitch, false)) {
+            // Same-level fallback for unusual server implementations that reject
+            // a no-op/same-dimension teleport while the player is immobilized.
+            player.setPos(targetX, targetY, targetZ);
+        }
+        if (updateRotation) {
+            player.setYRot(targetYaw);
+            player.setYHeadRot(targetYaw);
+            player.setYBodyRot(targetYaw);
+            player.setXRot(targetPitch);
+        }
+        player.setDeltaMovement(Vec3.ZERO);
     }
 
     private static Direction movementDirection(float yaw, int buttons) {
@@ -392,6 +455,7 @@ public final class StasisPodSessions {
         }
         session.robotEntityId = -1;
         session.previousButtons = 0;
+        session.cameraHandoffComplete = false;
     }
 
     private static void restore(ServerPlayer player, Session session, boolean notifyClient) {
@@ -400,15 +464,22 @@ public final class StasisPodSessions {
         player.setCamera(player);
         player.noPhysics = session.originalNoPhysics;
         player.setNoGravity(session.originalNoGravity);
-        player.getAbilities().invulnerable = session.originalInvulnerable;
-        player.onUpdateAbilities();
+        if (player.getAbilities().invulnerable != session.originalInvulnerable) {
+            player.getAbilities().invulnerable = session.originalInvulnerable;
+            player.onUpdateAbilities();
+        }
         player.setPose(session.originalPose);
         player.setDeltaMovement(Vec3.ZERO);
-        player.setPos(session.originalPosition.x, session.originalPosition.y, session.originalPosition.z);
-        player.setYRot(session.originalYaw);
-        player.setXRot(session.originalPitch);
-        player.setYHeadRot(session.originalYaw);
-        player.setYBodyRot(session.originalYaw);
+        // A command or other mod may have moved the player to another dimension.
+        // Restore the saved position only in the original level; never teleport a
+        // player to stale coordinates in a different dimension.
+        if (player.level() == session.level) {
+            player.setPos(session.originalPosition.x, session.originalPosition.y, session.originalPosition.z);
+            player.setYRot(session.originalYaw);
+            player.setXRot(session.originalPitch);
+            player.setYHeadRot(session.originalYaw);
+            player.setYBodyRot(session.originalYaw);
+        }
         restoreFood(player, session);
 
         OCCUPANTS.remove(new PodKey(session.level.dimension(), session.podPos), player.getUUID());

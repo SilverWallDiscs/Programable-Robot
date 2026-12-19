@@ -101,7 +101,7 @@ jobs:
           root = Path("src/main/resources/assets/programmable_robot")
           data_parts = sorted(root.glob("stasis_pod_data_*.b64"),
                               key=lambda p: int(p.stem.rsplit("_", 1)[1]))
-          assert [int(p.stem.rsplit("_", 1)[1]) for p in data_parts] == [0, 1], (
+          assert [int(p.stem.rsplit("_", 1)[1]) for p in data_parts] == [0, 1, 2], (
               "Stasis Pod model chunks must be contiguous and complete"
           )
           source = json.loads(gzip.decompress(base64.b64decode(
@@ -150,16 +150,95 @@ jobs:
               assert ended and width == height == 256, f"Unexpected dimensions for texture {index}"
               zlib.decompress(b"".join(compressed))
 
-          open_model = json.loads((root / "models/block/stasis_pod_open.json").read_text())
-          closed_model = json.loads((root / "models/block/stasis_pod_closed.json").read_text())
+          open_model = json.loads((root / "blockbench_runtime/stasis_pod_open.json").read_text())
+          closed_model = json.loads((root / "blockbench_runtime/stasis_pod_closed.json").read_text())
           assert len(open_model["elements"]) == 120, "Unexpected open pod geometry"
           assert len(closed_model["elements"]) == 128, "Unexpected closed pod geometry"
           assert open_model["render_type"] == "translucent"
           assert closed_model["render_type"] == "translucent"
           assert "glass" in closed_model["textures"]
+          open_collision = json.loads((root / "blockbench_runtime/stasis_pod_collision_open.json").read_text())
+          closed_collision = json.loads((root / "blockbench_runtime/stasis_pod_collision_closed.json").read_text())
+          assert len(open_collision) == len(open_model["elements"]), (
+              "Open pod collision must include every physical Blockbench cube"
+          )
+          assert len(closed_collision) == len(closed_model["elements"]), (
+              "Closed pod collision must include every physical Blockbench cube, including glass"
+          )
+          for label, boxes in (("open", open_collision), ("closed", closed_collision)):
+              assert all(len(box) == 6 and all(isinstance(value, (int, float)) for value in box)
+                         for box in boxes), f"{label} pod collision data contains an invalid AABB"
+              assert all(box[0] < box[3] and box[1] < box[4] and box[2] < box[5]
+                         for box in boxes), f"{label} pod collision data contains an empty AABB"
+          assert len(closed_collision) > len(open_collision), (
+              "Closed pod collision must additionally include all retracted glass panels"
+          )
+          for label, model, boxes in (
+              ("open", open_model, open_collision),
+              ("closed", closed_model, closed_collision),
+          ):
+              axis_aligned_count = 0
+              for element, box in zip(model["elements"], boxes):
+                  if "rotation" in element:
+                      continue
+                  # The renderer consumes these runtime coordinates verbatim.
+                  # Axis-aligned collision boxes must therefore exactly match
+                  # the model from/to values (apart from the tiny plane thickness).
+                  expected = list(element["from"]) + list(element["to"])
+                  for axis in range(3):
+                      if expected[axis + 3] - expected[axis] < 0.25:
+                          center = (expected[axis] + expected[axis + 3]) * 0.5
+                          expected[axis] = center - 0.125
+                          expected[axis + 3] = center + 0.125
+                  assert all(abs(box[index] - expected[index]) < 1.0e-4
+                             for index in range(6)), (
+                      f"{label} collision box is offset from its runtime model cube: "
+                      f"{box} != {expected}"
+                  )
+                  axis_aligned_count += 1
+              assert axis_aligned_count > 0, f"{label} model has no axis-aligned alignment fixtures"
+          for label, model in (("open", open_model), ("closed", closed_model)):
+              rotations = [element["rotation"] for element in model["elements"] if "rotation" in element]
+              assert len(rotations) >= 30, f"{label} model flattened Blockbench's rotated geometry"
+              assert any(rotation.get("y") == 45.0 for rotation in rotations), f"{label} model lost 45-degree UV geometry"
+              assert any(rotation.get("y") == 315.0 for rotation in rotations), f"{label} model lost 315-degree UV geometry"
+              assert any(rotation.get("y") == -90.0 for rotation in rotations), f"{label} model lost group pivots"
+          item_model = json.loads((root / "models/item/stasis_pod.json").read_text())
+          # The vanilla item preview must fit the normal 0..16 cuboid bounds.
+          for element in item_model["elements"]:
+              for coordinate in element["from"] + element["to"]:
+                  assert 0.0 <= coordinate <= 16.0, (
+                      f"Controller Station item coordinate outside vanilla bounds: {coordinate}"
+                  )
+              if "rotation" in element:
+                  assert all(0.0 <= coordinate <= 16.0 for coordinate in element["rotation"]["origin"]), (
+                      "Controller Station item rotation pivot is outside vanilla bounds"
+                  )
+
+          # These vanilla block models are only safe anchors. The full multi-block
+          # geometry lives under blockbench_runtime and is loaded by our BER.
+          for state in ("open", "closed"):
+              vanilla_model = json.loads((root / f"models/block/stasis_pod_{state}.json").read_text())
+              assert vanilla_model["parent"] == "programmable_robot:block/stasis_pod_anchor"
+              assert vanilla_model.get("elements", []) == [], (
+                  f"{state} vanilla model must not contain oversized geometry"
+              )
+          assert len(item_model["elements"]) == 128, "Controller Station item model must contain the fitted closed pod geometry"
+          assert item_model["textures"]["pod"] == "programmable_robot:block/stasis_pod"
+          assert item_model["textures"]["glass"] == "programmable_robot:block/stasis_pod_glass"
+          assert item_model["gui_light"] == "side", "Controller Station needs a true 3D item light setup"
+          item_faces = [face for element in item_model["elements"] for face in element["faces"].values()]
+          assert any(face["texture"] == "#pod" for face in item_faces), "Controller Station has no pod texture faces"
+          assert any(face["texture"] == "#glass" for face in item_faces), "Controller Station has no glass texture faces"
+          assert sum("rotation" in element for element in item_model["elements"]) >= 30, (
+              "Controller Station item must preserve the Blockbench pivot rotations instead of flattening its cubes"
+          )
+          item_definition = json.loads((root / "items/stasis_pod.json").read_text())
+          assert item_definition["model"]["model"] == "programmable_robot:item/stasis_pod"
+          print("CONTROLLER_STATION_TEXTURE_UV_OK rotations=preserved runtime_geometry=oversized item=bounded_0_16")
           assert (root / "blockstates/stasis_pod.json").is_file()
           assert (root / "items/stasis_pod.json").is_file()
-          print("STASIS_POD_OK cubes=133 groups=15 locator=Steve_Position headset=VR_Headset glass=Glass textures=2 open=120 closed=128")
+          print("STASIS_POD_OK cubes=133 groups=15 locator=Steve_Position headset=VR_Headset glass=Glass textures=2 open=120 closed=128 item=128")
           PY
 
       - name: Verify Stasis Pod remote session safeguards
@@ -178,6 +257,7 @@ jobs:
           menus = (root / "registry/ModMenus.java").read_text(encoding="utf-8")
           client = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodClient.java").read_text(encoding="utf-8")
           selector = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/StasisPodScreen.java").read_text(encoding="utf-8")
+          transition = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/StasisTransitionScreen.java").read_text(encoding="utf-8")
           assert "return Shapes.empty();" in pod, "Stasis Pod must never suffocate or trap the player"
           assert "RANGE = 40" in sessions, "Robot selection radius must stay at 40 blocks"
           assert 'Steve_Position' in sessions and "11.0D / 16.0D" in sessions, (
@@ -186,16 +266,254 @@ jobs:
           assert "OCCUPANTS.putIfAbsent" in sessions, "Only one player may occupy a pod"
           assert "tryAcquireRemoteControl" in sessions and "releaseRemoteControl" in sessions
           assert "player.getAbilities().invulnerable = true" in sessions and "player.onUpdateAbilities()" in sessions and "player.noPhysics = true" in sessions
-          assert "player.setCamera(robot)" in sessions and "player.setCamera(player)" in sessions
-          assert "robot.getBatteryLevel() / 5" in sessions, "Remote food HUD must reflect robot battery"
+          assert "player.setCamera(player)" in sessions
+          assert "public static float getOccupantYaw(Direction facing)" in pod
+          assert "float yaw = facing.toYRot() - 90.0F;" in pod, "Occupant yaw must start from the pod-facing rotation"
+          assert "return facing.getAxis() == Direction.Axis.Z ? yaw + 180.0F : yaw;" in pod, "Only NORTH/SOUTH facings need the additional half-turn"
+          assert "StasisPodBlock.getOccupantYaw(facing)" in sessions and "StasisPodBlock.getOccupantYaw(facing)" in client
+          connect_flow = sessions.split("private static void connect(ServerPlayer player", 1)[1].split("private static boolean openRemoteContainer", 1)[0]
+          assert "player.setCamera(robot)" not in connect_flow, "Connecting must not switch the server camera before the white flash"
+          control_flow = sessions.split("public static void handleControl", 1)[1].split("public static void returnToPod", 1)[0]
+          assert "if (!session.cameraHandoffComplete)" in control_flow and "player.setCamera(robot)" in control_flow
+          assert "session.cameraHandoffComplete = false" in sessions and "private boolean cameraHandoffComplete" in sessions
+          assert "robot.getBatteryLevel() / 5" in sessions and "restoreFood(player, session)" in sessions, "Robot battery must replace hunger while linked and restore it on exit"
+          assert "Pose.STANDING" in sessions and "Pose.SLEEPING" not in sessions, "Player body must remain standing"
+          assert "setRemoteControlInput" in sessions and "robot.beginWalkForce" not in sessions, "Remote movement must be continuous"
+          assert "positionBody(player, session, session.robotEntityId < 0)" in sessions, "Pod anchoring must preserve remote camera yaw"
+          assert "Pose.STANDING" in client and "Pose.SLEEPING" not in client, "Client pose must remain standing"
+          input_mixin = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodControlInputMixin.java").read_text(encoding="utf-8")
+          render_state = Path("src/client/java/dev/silverwall/programmablerobot/client/render/StasisPodRenderState.java").read_text(encoding="utf-8")
+          mixins = Path("src/main/resources/programmable_robot.mixins.json").read_text(encoding="utf-8")
+          renderer = Path("src/client/java/dev/silverwall/programmablerobot/client/render/StasisPodRenderer.java").read_text(encoding="utf-8")
+          assert 'Identifier.fromNamespaceAndPath("programmable_robot", "textures/block/stasis_pod.png")' in renderer, "Placed Controller Station renderer must resolve the full POD texture resource path"
+          assert 'Identifier.fromNamespaceAndPath("programmable_robot", "textures/block/stasis_pod_glass.png")' in renderer, "Placed Controller Station renderer must resolve the full GLASS texture resource path"
+          assert "StasisPodControlInputMixin" in mixins and 'method = "startAttack"' in input_mixin and 'method = "startUseItem"' in input_mixin, "Vanilla local attack/use must be routed through remote robot control"
+          assert "animationStartTime" in render_state and "state.openProgress" in renderer and "renderAnimatedGlass" in renderer, "Blockbench open/close animation must be interpolated"
+          assert "CLOSED_GEOMETRY.podFaces, OPEN_GEOMETRY.podFaces" in renderer and "1.0F - openProgress" in renderer, "Stasis Pod glass and headset animation endpoints must match Blockbench Open/Close direction"
+          mouse = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodMouseMixin.java").read_text(encoding="utf-8")
+          camera_mixin = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodCameraMixin.java").read_text(encoding="utf-8")
+          player_turn = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodPlayerTurnMixin.java").read_text(encoding="utf-8")
+          assert "@Mixin(Entity.class)" in player_turn and 'method = "turn(DD)V"' in player_turn
+          assert "StasisPodClient.isPodSession()" in player_turn and "ci.cancel()" in player_turn, (
+              "Vanilla Entity.turn must never rotate the player while they occupy the Stasis Pod"
+          )
+          assert "@Mixin(MouseHandler.class)" in mouse and "@WrapOperation(" in mouse
+          assert 'method = "turnPlayer(D)V"' in mouse and 'target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"' in mouse
+          assert "StasisPodClient.applyRemoteMouseLook(deltaYaw, deltaPitch)" in mouse
+          assert "original.call(player, deltaYaw, deltaPitch)" in mouse, "Vanilla look must remain unchanged outside remote piloting"
+          assert "@ModifyArgs(" in camera_mixin and 'method = "alignWithEntity(F)V"' in camera_mixin and 'target = "Lnet/minecraft/client/Camera;setRotation(FF)V"' in camera_mixin
+          assert "StasisPodClient.getRemoteCameraYaw()" in camera_mixin and "StasisPodClient.getRemoteCameraPitch()" in camera_mixin, (
+              "Camera.alignWithEntity must consume independent camera angles where setRotation is invoked"
+          )
+          assert "remoteCameraYaw" in client and "remoteCameraPitch" in client
+          assert "podPos = payload.pos().immutable()" in client
+          assert "ClientTickEvents.START_CLIENT_TICK.register(StasisPodClient::pinPodPlayerRotation)" in client
+          assert "pinPodPlayerRotation(client)" in client
+          assert "Direction facing = state.getValue(StasisPodBlock.FACING)" in client
+          assert "player.setYBodyRot(podYaw)" in client and "player.setYHeadRot(podYaw)" in client
+          assert "player.yBodyRotO = podYaw" in client and "player.yHeadRotO = podYaw" in client, (
+              "The rendered pod occupant must keep both current and previous body/head yaw fixed to the pod"
+          )
+          assert "player.setXRot(0.0F)" in client and "player.xRotO = 0.0F" in client, (
+              "The rendered pod occupant must stay level while the robot camera pitches"
+          )
+          assert "player.setYRot(" not in client and "player.setXRot(podPlayer" not in client, (
+              "Pod body pinning must not overwrite the player's camera yaw or reuse a captured pitch"
+          )
+          assert "remoteCameraYaw, remoteCameraPitch, openInventory" in client, (
+              "Control packets must send the same independent camera angles used by Camera.setRotation"
+          )
+          assert "markRemoteCameraOverrideApplied" in camera_mixin and "Remote mouse input captured" in client
+          assert "StasisPodMouseMixin" in mixins and "StasisPodMouseLookMixin" not in mixins, (
+              "Only the MouseHandler wrapper must be registered for remote mouse input"
+          )
+          assert "lockLocalPodBody" not in client and "podBodyYaw" not in client and "podBodyPitch" not in client, (
+              "The client must not fight vanilla mouse rotation by restoring the pod occupant's body every tick"
+          )
+          assert "remoteCameraYaw, remoteCameraPitch, openInventory" in client, (
+              "Remote-control packets must send the independent camera yaw/pitch rather than entity-interpolated angles"
+          )
+          assert "ensureRobotCamera" in client and "client.setCameraEntity(robot)" in client, (
+              "Camera must follow the robot while using its independent yaw/pitch state"
+          )
+          assert "robot.setYRot(remoteCameraYaw)" in client and "robot.setXRot(remoteCameraPitch)" in client, (
+              "The robot's local/server pose must follow the independent camera angles"
+          )
+          assert "client.player.setYRot(" not in client and "client.player.setXRot(" not in client, (
+              "Remote camera control must never write the pod occupant's yaw or pitch"
+          )
+          hud = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodHud.java").read_text(encoding="utf-8")
+          assert "HudElementRegistry.addLast" in hud and "getBatteryLevel()" in hud, "Dedicated robot battery HUD missing"
+          assert "submitCustomGeometry" in renderer and "stasis_pod_open.json" in renderer, "Custom oversized pod renderer missing"
+          assert "applyElementRotation(face,cube)" in renderer and "rotateVector" in renderer, (
+              "World renderer must apply the preserved Blockbench element/group pivots to vertices and normals"
+          )
+          assert "FaceInfo.fromFacing(facing)" in renderer and "getVertexInfo(vertex).select" in renderer, (
+              "World renderer must use vanilla's face vertex order for every cube face"
+          )
+          assert "CuboidFace.getU(uvRect, uvRotation, vertex)" in renderer and "CuboidFace.getV(uvRect, uvRotation, vertex)" in renderer, (
+              "World renderer must use vanilla's normalized UV quadrant mapping"
+          )
+          assert "float u0=uv.get(0).getAsFloat(), v0=uv.get(1).getAsFloat();" in renderer, (
+              "Packed Blockbench UVs are already in vanilla 0..16 space and must not be divided twice"
+          )
+          packer = Path("tools/pack_stasis_pod.py").read_text(encoding="utf-8")
+          assert "minimum[0] += 8.0" not in packer and "minimum[2] += 8.0" not in packer, (
+              "Collision boxes must not apply the model's existing +8-pixel X/Z origin offset twice"
+          )
+          assert '"uv": [round(float(value) / 16.0, 4) for value in uv]' in packer, (
+              "Blockbench 256x256 texel coordinates must be converted to vanilla model UVs exactly once"
+          )
+          mod_blocks = (root / "registry/ModBlocks.java").read_text(encoding="utf-8")
+          assert ".noCollision()" not in mod_blocks, "Controller Station must allow its custom collision shape"
+          range_mixin = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodInteractionRangeMixin.java").read_text(encoding="utf-8")
+          assert "OPEN_COLLISIONS" in pod and "CLOSED_COLLISIONS" in pod and "loadCollisionBoxes" in pod, (
+              "Controller Station collisions must be generated from the complete open/closed Blockbench models"
+          )
+          collision_mixin = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodCollisionMixin.java").read_text(encoding="utf-8")
+          assert "StasisPodClipContextAccessor" in mixins, (
+              "ClipContext accessor must be registered for visual-vs-interaction ray filtering"
+          )
+          assert "StasisPodCollisionMixin" in mixins and 'method = "getBlockCollisions"' in collision_mixin, (
+              "Oversized pod collision must be injected into world-space entity collision queries"
+          )
+          assert "getWorldCollisionShapes(cursor.immutable(), state)" in collision_mixin, (
+              "Every adjacent block cell must discover the pod's complete set of collision boxes"
+          )
+          assert "Map<Direction, List<VoxelShape>>" in pod and "Shapes.or(" not in pod, (
+              "Pod collision cubes must remain independent; voxel-unioning 120+ high-resolution cubes stalls initialization"
+          )
+          assert "for (VoxelShape shape : localShapes)" in pod and "shape.move(anchor.getX()" in pod, (
+              "Each independent collision cube must be translated into world coordinates"
+          )
+          assert "cir.setReturnValue(true)" in range_mixin and "distanceSquared" not in range_mixin, (
+              "Stasis Pod interactions must not be rejected by a distance check"
+          )
+          renderer = Path("src/client/java/dev/silverwall/programmablerobot/client/render/StasisPodRenderer.java").read_text(encoding="utf-8")
+          assert "openProgress < 0.999F" in renderer and "closedProgress * 255.0F" in renderer, (
+              "Glass panels must render opaque while closed and fade out while opening"
+          )
+          assert "state.getValue(OPEN)" in pod and "state.getValue(FACING)" in pod, (
+              "Collision must update with the capsule state and all four model facings"
+          )
+          assert "RenderShape.MODEL" in pod and "getModelBounds" in pod, (
+              "Pod needs an empty anchor model and bounds derived from all actual Blockbench parts"
+          )
+          raycast = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodExtendedRaycastMixin.java").read_text(encoding="utf-8")
+          assert "AABB localBounds = StasisPodBlock.getModelBounds(BlockPos.ZERO)" in raycast, (
+              "Controller Station raycast must derive candidate anchors from every generated model part"
+          )
+          assert "getWorldCollisionShapes(podPos, state)" in raycast and "collisionBounds.clip(from, to)" in raycast, (
+              "Controller Station clicks must target the actual aligned collision boxes"
+          )
+          assert "StasisPodClipContextAccessor" in mixins and "ClipContext.Block.OUTLINE" in raycast, (
+              "Extended pod hitboxes must only apply to interaction outline rays, never visual camera rays"
+          )
+          assert "localBounds.maxY" in raycast and "localBounds.minY" in raycast, (
+              "Controller Station raycast must cover the complete generated model height"
+          )
+          assert "return Shapes.empty();" in pod, (
+              "The broad selection AABB must not make empty spaces between pod parts clickable"
+          )
+          assert "AABB localBounds = StasisPodBlock.getModelBounds(BlockPos.ZERO)" in collision_mixin, (
+              "World collisions must search anchors from full model bounds, not only the anchor cell"
+          )
+          assert "StasisPodInteractionRangeMixin" in mixins and "isWithinBlockInteractionRange" in range_mixin, (
+              "The full Controller Station must participate in vanilla block reach validation"
+          )
+          assert "player.level().getBlockState(pos).is(ModBlocks.STASIS_POD)" in range_mixin, (
+              "Controller Station range exemption must apply only to the pod anchor"
+          )
+          assert "getWorldCollisionShapes(podPos, state)" in raycast, (
+              "Ray selection must use the exact same per-part collision geometry as entity collision"
+          )
+          assert "getHitFace(collisionBounds, hit)" in raycast, (
+              "A ray hit on any side of an individual pod part must retain its actual hit face"
+          )
+          for boundary in (
+              "Math.abs(hit.x - bounds.minX)", "Math.abs(hit.x - bounds.maxX)",
+              "Math.abs(hit.y - bounds.minY)", "Math.abs(hit.y - bounds.maxY)",
+              "Math.abs(hit.z - bounds.minZ)", "Math.abs(hit.z - bounds.maxZ)",
+          ):
+              assert boundary in raycast, f"Controller Station hit-face resolver is missing {boundary}"
+          assert "Direction.getNearest" not in raycast, (
+              "Shallow diagonal rays must use the actual AABB entry face, not dominant ray direction"
+          )
+          assert "StasisPodCameraMixin" in mixins and "StasisPodKeyboardInputMixin" in mixins and "StasisPodHandMixin" in mixins and "StasisPodFovMixin" in mixins and "StasisPodPlayerRenderMixin" in mixins, "Control and pod rendering mixins not registered"
           assert "StasisPodSessions.handleControl" in networking
           assert "EXIT_CONTROL_BUTTON" in menu and "StasisPodSessions.returnToPod" in menu
           assert "openRemoteRobotMenu" in menus and "isRemoteMode()" in menu
-          assert "options.keyInventory.setKey(InputConstants.UNKNOWN)" in client
-          assert "InputConstants.KEY_E" in client and "KeyMappingHelper.registerKeyMapping" in client
-          assert "remoteInventoryKey.consumeClick()" in client and "CameraType.FIRST_PERSON" in client
+          pickup_guard = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodItemPickupMixin.java").read_text(encoding="utf-8")
+          drop_guard = Path("src/main/java/dev/silverwall/programmablerobot/mixin/StasisPodPlayerDropMixin.java").read_text(encoding="utf-8")
+          assert "StasisPodItemPickupMixin" in mixins and 'method = "playerTouch"' in pickup_guard
+          assert "StasisPodSessions.isPlayerInSession(player)" in pickup_guard, (
+              "A player occupying a Stasis Pod must not collect item entities into their own inventory"
+          )
+          assert "StasisPodPlayerDropMixin" in mixins and 'method = "drop(Z)V"' in drop_guard
+          assert "StasisPodSessions.isPlayerInSession(player)" in drop_guard, (
+              "The pod occupant must not drop their real inventory when pressing Q"
+          )
+          assert "public static boolean isPlayerInSession(Player player)" in sessions
+          assert "containerInput == ContainerInput.SWAP" in menu
+          assert "containerInput == ContainerInput.THROW" in menu and "dropFromRobot(droppedStack)" in menu, (
+              "Remote inventory hotkeys must throw items from the robot's camera direction, never from the pod occupant"
+          )
+          assert "slotIndex == -999 && containerInput == ContainerInput.PICKUP" in menu, (
+              "Dragging the cursor stack outside the remote inventory must be handled separately from player.drop"
+          )
+          outside_drop = menu.split("slotIndex == -999 && containerInput == ContainerInput.PICKUP", 1)[1].split("containerInput == ContainerInput.THROW", 1)[0]
+          assert "getCarried()" in outside_drop and "setCarried(" in outside_drop
+          assert "dropFromRobot(droppedStack)" in outside_drop
+          assert "private boolean dropFromRobot(ItemStack stack)" in menu
+          assert "robot.createItemStackToDrop(stack, false, true)" in menu, (
+              "Remote drops must use Minecraft's native thrown-item spawn and robot look direction"
+          )
+          removed = menu.split("public void removed(Player player)", 1)[1].split("private static final class RobotStorage", 1)[0]
+          assert "remoteMode && player instanceof ServerPlayer" in removed
+          assert "dropFromRobot(carried.copy())" in removed and "setCarried(ItemStack.EMPTY)" in removed
+          assert removed.index("setCarried(ItemStack.EMPTY)") < removed.index("super.removed(player)"), (
+              "Closing remote inventory must clear the cursor only after the robot item has spawned, preventing vanilla inventory return"
+          )
+          assert "player.drop(" not in outside_drop, (
+              "Outside drops from the remote inventory must spawn from the robot, not through the pod occupant"
+          )
+          assert "options.keyInventory.setKey" not in client and "remoteInventoryKey" not in client, (
+              "Vanilla inventory E must never be unbound or replaced with a second key mapping"
+          )
+          assert "consumeRemoteInventoryPriority" in client and "CameraType.FIRST_PERSON" in client
+          assert "consumeRemoteInventoryPriority(client)" in input_mixin and "client.options.keyInventory.consumeClick()" in client, (
+              "The robot must consume the vanilla E click before Minecraft opens player inventory"
+          )
+          assert "pendingInventoryOpen" in client and "boolean openInventory = pendingInventoryOpen" in client, (
+              "Inventory key presses must survive client packet handling"
+          )
+          assert '"refresh" -> showPodMenu(player, session)' in sessions and '"refresh"' in selector, (
+              "The pod selector must allow rescanning without exiting the pod"
+          )
+          assert "ACTUALIZAR" in selector, "The pod selector needs a visible refresh action"
+          assert "session.lastControlGameTime == gameTime" in sessions, (
+              "Remote controls must be rate-limited to one packet per server tick"
+          )
+          assert "robot.position().distanceToSqr(Vec3.atCenterOf(session.podPos)) > RANGE * RANGE" in sessions, (
+              "The 40-block pod tether must stay enforced after a robot is connected"
+          )
+          assert "if (event.isEscape()) return true;" in transition, (
+              "ESC must not dismiss the camera transition halfway through"
+          )
+          assert "if (player.level() == session.level)" in sessions, (
+              "Restoration must not use old dimension coordinates after external teleports"
+          )
+          assert "player.teleportTo(" in sessions and "Set.of()" in sessions, (
+              "Steve_Position must be synchronized to the player's client with an authoritative teleport"
+          )
+          assert "11.0D / 16.0D" in sessions and "-3.5D / 16.0D" in sessions, (
+              "Player placement must retain the original Blockbench Steve_Position locator"
+          )
+          assert sessions.count("if (!player.getAbilities().invulnerable)") >= 2, (
+              "Invulnerability ability updates must not be sent every server tick"
+          )
           assert "client.setScreenAndShow(" in client and "client.gui.setScreen(null)" in client
-          assert "GLFW" not in client and "client.screen instanceof" not in client
+          assert "GLFW" not in client and "client.gui.screen() instanceof StasisPodScreen" in client
           assert "SALIR DE LA CAPSULA" in selector
           container_menu = (root / "menu/StasisContainerMenu.java").read_text(encoding="utf-8")
           menu_registry = (root / "registry/ModMenus.java").read_text(encoding="utf-8")
@@ -208,7 +526,43 @@ jobs:
           assert "addStandardInventorySlots" not in container_menu, "Remote container must not expose player inventory"
           assert "STASIS_CONTAINER_MENU" in client_init and "StasisContainerScreen" in container_screen
           print("STASIS_REMOTE_CONTAINER_OK container_slots=block+robot_storage=27 player_slots=hidden shift_transfer=true")
-          print("STASIS_POD_SESSION_OK range=40 one-controller-per-robot body-protected remote-inventory battery-hud exit-link")
+          robot_api = Path("src/main/java/dev/silverwall/programmablerobot/python/RobotApi.java").read_text(encoding="utf-8")
+          assert "public boolean remoteAttackEntity()" in robot_api and "public boolean remoteStartMining()" in robot_api and "public void remoteStopMining()" in robot_api, "Remote left click must support entity hits and held block mining"
+          assert "public String remoteUse()" in robot_api and "interactWithTarget(robot.getRobotHand().copy())" in robot_api, "Remote right click must use the equipped block/item"
+          assert "api.remoteAttackEntity()" in sessions and "api.remoteStartMining()" in sessions and "api.remoteStopMining()" in sessions, "Stasis Pod must route held attack and release into robot mining"
+          assert "api.remoteUse()" in sessions and "new RobotApi(robot, session.level).use()" not in sessions, "Remote use must not call a nested server executor"
+          assert "useWithoutItem(" in pod and "useItemOn(" in pod and "UseBlockCallback" not in networking, "Controller Station must enter on ordinary right-click"
+          assert "consumeRemoteInventoryPriority" in client and "client.options.keyInventory.consumeClick()" in client, (
+              "Robot inventory must take priority using the same, still-bound Minecraft E key"
+          )
+          assert "client.gui.screen().onClose()" in client and "isRemoteMenuOpen(client)" in client, "Remote E must close the robot inventory when pressed again"
+          assert 'drawBar(graphics, client, "HULL"' in hud and "robot.getHealth()" in hud and "robot.getMaxHealth()" in hud, "Robot hull telemetry missing"
+          assert "getRobotHand()" in hud and "graphics.item(hand" in hud, "Robot one-item hotbar missing"
+          assert "replaceElement" in hud and "VanillaHudElements.HEALTH_BAR" in hud and "VanillaHudElements.FOOD_BAR" in hud and "VanillaHudElements.HOTBAR" in hud, (
+              "The custom robot HUD must replace the vanilla bottom bars without drawing an opaque full-width panel"
+          )
+          assert "WASD" not in hud and "ESPACIO" not in hud and "inventario" not in hud, "Robot HUD must not show control hints"
+          robot_screen = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/RobotScreen.java").read_text(encoding="utf-8")
+          assert "if (!menu.isRemoteMode())" in robot_screen and "EXIT_CONTROL_BUTTON" in robot_screen, "Remote inventory must hide Run and keep the exit control"
+          fov_mixin = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodFovMixin.java").read_text(encoding="utf-8")
+          assert "StasisPodFovMixin" in mixins and "@Mixin(Camera.class)" in fov_mixin
+          assert 'method = "calculateFov"' in fov_mixin
+          assert "getTransitionFovBoost" in fov_mixin and "178.0F" in fov_mixin
+          player_render_mixin = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodPlayerRenderMixin.java").read_text(encoding="utf-8")
+          assert "@Mixin(LevelExtractor.class)" in player_render_mixin and "net.minecraft.client.renderer.extract.LevelExtractor" in player_render_mixin
+          assert 'method = "extractVisibleEntities"' in player_render_mixin and "extractEntity(player, partialTick)" in player_render_mixin and "StasisPodClient.pinPodPlayerRotation(client)" in player_render_mixin
+          assert "advanceTransition" in transition and "0x00FFFFFF" in transition and "graphics.text" not in transition
+          assert "transitionCameraSwitched || clamped <= 0.5F" in client, "Camera handoff must wait until after a fully white frame has rendered"
+          assert "remoteControl && (!transitionActive || transitionCameraSwitched)" in client, "Remote input may begin only after the camera handoff"
+          assert "options.keyInventory.setKey" not in client, "Do not unbind the player's inventory key"
+          assert "graphics.fill(0, screenHeight - 48, screenWidth" not in hud, "Robot HUD must not draw a full-width bottom bar"
+          packer = Path("tools/pack_stasis_pod.py").read_text(encoding="utf-8")
+          assert "item_model = build_model(source, closed=True)" in packer
+          assert 'POD_TEXTURE = "programmable_robot:block/stasis_pod"' in packer
+          assert 'GLASS_TEXTURE = "programmable_robot:block/stasis_pod_glass"' in packer
+          item_definition = Path("src/main/resources/assets/programmable_robot/items/stasis_pod.json").read_text(encoding="utf-8")
+          assert '"programmable_robot:item/stasis_pod"' in item_definition, "Controller Station item definition must resolve its dedicated item model"
+          print("STASIS_POD_SESSION_OK range=40 one-controller-per-robot body-protected remote-E-priority compact-HUD FOV-white-transition dedicated-item-textures")
           PY
 
       - name: Verify registered sound events and playable OGG assets
@@ -468,6 +822,59 @@ jobs:
           assert robot_texture.is_file()
           validate_png(robot_texture)
           print(f"MODEL_TEXTURES_OK models=2 faces={total_faces} pngs={len(checked) + 1}")
+          PY
+
+      - name: Verify robot remote HUD textures and rendering rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+
+          root = Path("src/main/resources/assets/programmable_robot/hud")
+          atlas = root / "robot_hud_atlas.png"
+          grain = root / "static_grain.png"
+          generator = root / "generate_hud.py"
+          assert atlas.is_file() and grain.is_file() and generator.is_file(), "Missing supplied robot HUD assets"
+
+          def verify_png(path):
+              raw = path.read_bytes()
+              assert raw.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])), f"Invalid PNG: {path}"
+              width, height = struct.unpack(">II", raw[16:24])
+              bit_depth, color_type = raw[24], raw[25]
+              assert (width, height, bit_depth, color_type) == (256, 256, 8, 6), (
+                  f"HUD PNG must be 256x256 RGBA8: {path} ({width}x{height}, depth={bit_depth}, type={color_type})"
+              )
+              return raw
+
+          verify_png(atlas)
+          verify_png(grain)
+          script = generator.read_text(encoding="utf-8")
+          for name, coords in {
+              "corner_top_left": "0, 0, 32, 32",
+              "corner_top_right": "34, 0, 32, 32",
+              "corner_bottom_left": "68, 0, 32, 32",
+              "corner_bottom_right": "102, 0, 32, 32",
+              "reticle": "0, 36, w, h",
+              "status_bar_frame": "68, 36, 72, 12",
+              "status_bar_fill": "68, 50, 68, 8",
+              "deco_servo_bars": "68, 64, 56, 20",
+              "deco_side_ruler": "148, 36, 16, 64",
+          }.items():
+              assert name in script, f"HUD generator is missing atlas piece {name}"
+          client_root = Path("src/client/java/dev/silverwall/programmablerobot/client")
+          hud = (client_root / "StasisPodHud.java").read_text(encoding="utf-8")
+          pod = (client_root / "StasisPodClient.java").read_text(encoding="utf-8")
+          assert 'hud/robot_hud_atlas.png' in hud and 'hud/static_grain.png' in hud
+          assert 'VanillaHudElements.CROSSHAIR' not in hud and 'hideVanillaWhenPiloting(VanillaHudElements.CROSSHAIR)' not in hud
+          assert 'blitAtlas(graphics, 0, 36, 64, 64' not in hud, "The HUD atlas reticle must not replace the vanilla crosshair"
+          assert 'getDistanceToPod(RobotEntity robot)' in pod
+          assert 'distance < 30.0D' in hud and 'distance - 30.0D' in hud
+          assert '0.20F + progress * 0.79F' in hud, "Static grain opacity must increase from 20% at 30 blocks to 99% at 40 blocks"
+          assert 'y += ATLAS_SIZE' in hud and 'x += ATLAS_SIZE' in hud, "Static grain must be tiled, not stretched"
+          assert all(token in hud for token in ('68, 36, 72, 12', '68.0F, 50.0F', '68, 64, 56, 20', '148, 36, 16, 64'))
+          print("ROBOT_REMOTE_HUD_OK atlas=256x256 grain=256x256 tiled=true static=30-40_blocks opacity=99-20 hud=always_while_piloting")
           PY
 
       - name: Build shaded mod JAR

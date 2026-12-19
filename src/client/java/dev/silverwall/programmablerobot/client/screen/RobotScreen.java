@@ -68,8 +68,10 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
 
         drawButton(graphics, x + PICK_UP_X, y + PICK_UP_Y,
                 PICK_UP_WIDTH, PICK_UP_HEIGHT, 0xFFE1E5E8);
-        drawButton(graphics, x + RUN_X, y + RUN_Y,
-                RUN_WIDTH, RUN_HEIGHT, 0xFFD3DADE);
+        if (!menu.isRemoteMode()) {
+            drawButton(graphics, x + RUN_X, y + RUN_Y,
+                    RUN_WIDTH, RUN_HEIGHT, 0xFFD3DADE);
+        }
 
         Entity entity = Minecraft.getInstance().level == null
                 ? null : Minecraft.getInstance().level.getEntity(menu.getRobotEntityId());
@@ -125,9 +127,11 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
 
         String pickupLabel = menu.isRemoteMode() ? "EXIT LINK" : "PICK UP";
         graphics.text(font, pickupLabel, PICK_UP_X + 3, PICK_UP_Y + 6, 0xFF15191E, false);
-        String runLabel = menu.isRobotRunning() ? "STOP" : "RUN";
-        int runLabelX = menu.isRobotRunning() ? 149 : 152;
-        graphics.text(font, runLabel, runLabelX, RUN_Y + 6, 0xFF15191E, false);
+        if (!menu.isRemoteMode()) {
+            String runLabel = menu.isRobotRunning() ? "STOP" : "RUN";
+            int runLabelX = menu.isRobotRunning() ? 149 : 152;
+            graphics.text(font, runLabel, runLabelX, RUN_Y + 6, 0xFF15191E, false);
+        }
     }
 
     @Override
@@ -143,7 +147,7 @@ public final class RobotScreen extends AbstractContainerScreen<RobotMenu> {
                 );
                 return true;
             }
-            if (inside(mouseX, mouseY, RUN_X, RUN_Y, RUN_WIDTH, RUN_HEIGHT)) {
+            if (!menu.isRemoteMode() && inside(mouseX, mouseY, RUN_X, RUN_Y, RUN_WIDTH, RUN_HEIGHT)) {
                 Minecraft.getInstance().gameMode.handleInventoryButtonClick(
                         menu.containerId, RobotMenu.TOGGLE_RUN_BUTTON
                 );

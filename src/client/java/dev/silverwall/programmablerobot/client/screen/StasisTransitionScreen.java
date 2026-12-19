@@ -5,34 +5,49 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** Full-screen black fade used while the neural camera switches bodies. */
+/** White-flash neural transition with the camera handoff hidden at the FOV peak. */
 public final class StasisTransitionScreen extends Screen {
-    private final boolean linking;
+    private static final int DURATION_TICKS = 24;
     private final boolean showPodMenu;
     private int age;
 
     public StasisTransitionScreen(boolean linking, boolean showPodMenu) {
-        super(Component.literal(linking ? "LINK START" : "LINK TERMINATED"));
-        this.linking = linking;
+        super(Component.empty());
         this.showPodMenu = showPodMenu;
     }
 
     @Override
     public void tick() {
         super.tick();
-        if (++age >= 20) StasisPodClient.finishTransition(showPodMenu);
+        age = Math.min(DURATION_TICKS, age + 1);
+        float progress = age / (float) DURATION_TICKS;
+        StasisPodClient.advanceTransition(progress);
+        if (age >= DURATION_TICKS) {
+            StasisPodClient.finishTransition(showPodMenu);
+        }
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
-        int alpha = Math.max(0, 255 - age * 14);
-        graphics.fill(0, 0, width, height, alpha << 24);
-        String title = linking ? "LINK START" : "SYSTEM DISCONNECTED";
-        int color = linking ? 0xFF7DECF0 : 0xFFD2E2E8;
-        graphics.text(font, title, (width - font.width(title)) / 2, height / 2 - 5, color, false);
-        String subtitle = linking ? "NEURAL SYNCHRONIZATION" : "RETURNING TO STASIS POD";
-        graphics.text(font, subtitle, (width - font.width(subtitle)) / 2,
-                height / 2 + 12, 0xFF8799A7, false);
+        float progress = StasisPodClient.getTransitionProgress(0.0F);
+        float envelope = progress <= 0.5F
+                ? smoothstep(progress * 2.0F)
+                : smoothstep((1.0F - progress) * 2.0F);
+        int alpha = Math.max(0, Math.min(255, Math.round(envelope * 255.0F)));
+        if (alpha > 0) {
+            graphics.fill(0, 0, width, height, (alpha << 24) | 0x00FFFFFF);
+        }
+    }
+
+    private static float smoothstep(float value) {
+        float t = Math.max(0.0F, Math.min(1.0F, value));
+        return t * t * (3.0F - 2.0F * t);
+    }
+
+    @Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        if (event.isEscape()) return true;
+        return super.keyPressed(event);
     }
 
     @Override

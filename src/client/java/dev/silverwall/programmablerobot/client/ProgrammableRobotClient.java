@@ -4,6 +4,8 @@ import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.client.screen.ComputerScreen;
 import dev.silverwall.programmablerobot.client.screen.RobotScreen;
 import dev.silverwall.programmablerobot.client.screen.StasisContainerScreen;
+import dev.silverwall.programmablerobot.client.render.StasisPodRenderer;
+import dev.silverwall.programmablerobot.client.render.StasisPodRenderState;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
 import dev.silverwall.programmablerobot.network.ComputerLogUpdatePayload;
 import dev.silverwall.programmablerobot.network.ComputerExplorerPayload;
@@ -18,6 +20,7 @@ import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.core.WritableRegistry;
+import net.minecraft.core.Registry;
 
 public final class ProgrammableRobotClient implements ClientModInitializer {
     private static ComputerScreen activeComputerScreen;
@@ -31,6 +34,10 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         StasisPodClient.initialize();
+        StasisPodHud.register();
+        Registry.register(BuiltInClientRegistries.BLOCK_ENTITY_RENDERER,
+                ProgrammableRobot.id("stasis_pod"),
+                (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<dev.silverwall.programmablerobot.block.StasisPodBlockEntity, StasisPodRenderState>) StasisPodRenderer::new);
         ModelLayerRegistry.registerModelLayer(ROBOT_LAYER, RobotModel::createBodyLayer);
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.ROBOT, RobotRenderer::new);
         MenuScreens.register(

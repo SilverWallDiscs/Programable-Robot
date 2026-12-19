@@ -1,0 +1,25 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.silverwall.programmablerobot.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "StasisPodClipContextAccessor",
+    "StasisPodExtendedRaycastMixin",
+    "StasisPodCollisionMixin",
+    "StasisPodInteractionRangeMixin",
+    "StasisPodItemPickupMixin",
+    "StasisPodPlayerDropMixin"
+  ],
+  "client": [
+    "client.StasisPodCameraMixin",
+    "client.StasisPodPlayerTurnMixin",
+    "client.StasisPodKeyboardInputMixin",
+    "client.StasisPodHandMixin",
+    "client.StasisPodControlInputMixin",
+    "client.StasisPodMouseMixin",
+    "client.StasisPodFovMixin",
+    "client.StasisPodPlayerRenderMixin"
+  ],
+  "injectors": {"defaultRequire": 1}
+}
