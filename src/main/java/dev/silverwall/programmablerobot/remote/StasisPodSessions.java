@@ -192,8 +192,8 @@ public final class StasisPodSessions {
             return;
         }
 
-        // The camera is client-owned. Calling ServerPlayer.setCamera(robot) here
-        // would also move/synchronize the server player to the robot's position.
+        // The camera is client-owned. A server-side camera handoff would also
+        // synchronize the player's body position with the robot's position.
         // The local client follows the robot without changing the player's entity.
         boolean jetpackTogglePressed = payload.toggleJetpack();
         if (jetpackTogglePressed && !session.previousJetpackToggle) {
