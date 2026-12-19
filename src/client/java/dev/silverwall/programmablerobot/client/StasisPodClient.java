@@ -238,6 +238,7 @@ public final class StasisPodClient {
         if (jetpackToggleKey != null) {
             while (jetpackToggleKey.consumeClick()) { }
         }
+        KeyMapping.releaseAll();
 
         podSession = false;
         remoteControl = false;
