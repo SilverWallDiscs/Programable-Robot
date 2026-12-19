@@ -20,13 +20,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /** Client camera, keyboard routing and the FOV/white-flash neural transition. */
 public final class StasisPodClient {
@@ -55,7 +55,7 @@ public final class StasisPodClient {
     private static boolean previousNoGravity;
     private static boolean localBodyStateSaved;
     private static BlockPos podPos;
-    private static final Map<LivingEntity, Boolean> THERMAL_GLOW_RESTORE = new HashMap<>();
+    private static final Set<UUID> THERMAL_HIGHLIGHTED = new HashSet<>();
 
     // Camera yaw/pitch are client-owned while piloting. The camera renderer reads
     // these values independently from the synchronized RobotEntity rotation.
@@ -134,26 +134,24 @@ public final class StasisPodClient {
     }
 
     private static void tickThermalVisor(Minecraft client) {
-        Set<LivingEntity> highlighted = new HashSet<>();
-        if (remoteControl && client.level != null
-                && client.level.getEntity(remoteRobotId) instanceof RobotEntity robot
-                && (robot.getRobotUpgradeMask() & RobotUpgrade.THERMAL_VISOR.maskBit()) != 0) {
-            for (LivingEntity entity : client.level.getEntitiesOfClass(
-                    LivingEntity.class, robot.getBoundingBox().inflate(32.0D),
-                    candidate -> candidate.isAlive() && candidate != client.player)) {
-                if (highlighted.size() >= 128) break;
-                THERMAL_GLOW_RESTORE.putIfAbsent(entity, entity.isCurrentlyGlowing());
-                entity.setGlowingTag(true);
-                highlighted.add(entity);
-            }
+        THERMAL_HIGHLIGHTED.clear();
+        if (!remoteControl || client.level == null
+                || !(client.level.getEntity(remoteRobotId) instanceof RobotEntity robot)
+                || (robot.getRobotUpgradeMask() & RobotUpgrade.THERMAL_VISOR.maskBit()) == 0) return;
+
+        double radiusSquared = 32.0D * 32.0D;
+        for (LivingEntity entity : client.level.getEntitiesOfClass(
+                LivingEntity.class, robot.getBoundingBox().inflate(32.0D),
+                candidate -> candidate.isAlive() && candidate != client.player
+                        && robot.distanceToSqr(candidate) <= radiusSquared)) {
+            if (THERMAL_HIGHLIGHTED.size() >= 128) break;
+            THERMAL_HIGHLIGHTED.add(entity.getUUID());
         }
-        for (var entry : new HashMap<>(THERMAL_GLOW_RESTORE).entrySet()) {
-            LivingEntity entity = entry.getKey();
-            if (!highlighted.contains(entity)) {
-                if (!entity.isRemoved()) entity.setGlowingTag(entry.getValue());
-                THERMAL_GLOW_RESTORE.remove(entity);
-            }
-        }
+    }
+
+    /** Client-side render predicate used by the entity outline pass. */
+    public static boolean shouldThermalHighlight(Entity entity) {
+        return entity != null && THERMAL_HIGHLIGHTED.contains(entity.getUUID());
     }
 
     private static void startTransition(boolean toRobot, boolean endSessionAfter) {

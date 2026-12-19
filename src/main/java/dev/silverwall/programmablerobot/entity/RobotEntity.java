@@ -306,7 +306,8 @@ public final class RobotEntity extends PathfinderMob {
             remoteActionTicks = 0;
             getEntityData().set(DATA_ACTION_TICKS, 0);
         }
-        moveWithGravity(dx * 0.13D, dz * 0.13D);
+        double movementMultiplier = hasUpgrade(RobotUpgrade.TURBO_SERVOS) ? 1.5D : 1.0D;
+        moveWithGravity(dx * 0.13D * movementMultiplier, dz * 0.13D * movementMultiplier);
     }
 
     private void moveWithGravity(double dx, double dz) {

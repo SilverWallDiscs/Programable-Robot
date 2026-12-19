@@ -19,7 +19,8 @@
     "client.StasisPodControlInputMixin",
     "client.StasisPodMouseMixin",
     "client.StasisPodFovMixin",
-    "client.StasisPodPlayerRenderMixin"
+    "client.StasisPodPlayerRenderMixin",
+    "client.ThermalVisorGlowMixin"
   ],
   "injectors": {"defaultRequire": 1}
 }

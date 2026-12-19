@@ -2,6 +2,7 @@ package dev.silverwall.programmablerobot.client;
 
 import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
+import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.Minecraft;
@@ -50,20 +51,23 @@ public final class StasisPodHud {
         double podDistance = StasisPodClient.getDistanceToPod(robot);
 
         // The signal noise is drawn first, so the HUD stays crisp above it.
-        renderStaticGrain(graphics, screenWidth, screenHeight, podDistance);
+        double noiseStart = robot.hasUpgrade(RobotUpgrade.ANTENNA) ? 110.0D : 30.0D;
+        double noiseFull = robot.hasUpgrade(RobotUpgrade.ANTENNA) ? 120.0D : 40.0D;
+        renderStaticGrain(graphics, screenWidth, screenHeight, podDistance, noiseStart, noiseFull);
         renderFrame(graphics, screenWidth, screenHeight);
         renderTelemetry(graphics, client, robot, screenWidth, screenHeight, podDistance);
     }
 
     /**
-     * No static inside 30 blocks. It increases from 20% texture opacity at 30 blocks
-     * to 99% at 40 blocks; the pod tether still enforces the 40-block limit.
+     * The signal noise fades in during the final 10 blocks of the available pod link:
+     * 30-40 blocks normally, or 110-120 blocks while the robot has an antenna.
      */
     private static void renderStaticGrain(GuiGraphicsExtractor graphics, int width, int height,
-                                          double distance) {
-        if (!Double.isFinite(distance) || distance < 30.0D) return;
+                                          double distance, double noiseStart, double noiseFull) {
+        if (!Double.isFinite(distance) || distance < noiseStart) return;
 
-        float progress = Math.max(0.0F, Math.min(1.0F, (float) ((distance - 30.0D) / 10.0D)));
+        float progress = Math.max(0.0F, Math.min(1.0F,
+                (float) ((distance - noiseStart) / Math.max(1.0D, noiseFull - noiseStart))));
         float opacity = 0.20F + progress * 0.79F;
         int alpha = Math.max(0, Math.min(255, Math.round(opacity * 255.0F)));
         int color = (alpha << 24) | 0x00FFFFFF;

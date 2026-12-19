@@ -1147,13 +1147,20 @@ jobs:
           assert "public boolean harvest()" in api and "CropBlock" in api
           assert "public boolean plant(String itemName)" in api and "tryPlantSeed" in api
           assert "harvest = robot.harvest" in runtime and "plant = robot.plant" in runtime and "home = robot.home" in runtime
-          assert "THERMAL_VISOR" in client and "setGlowingTag(true)" in client and "THERMAL_GLOW_RESTORE" in client
+          thermal_mixin = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/ThermalVisorGlowMixin.java").read_text(encoding="utf-8")
+          assert "THERMAL_VISOR" in client and "THERMAL_HIGHLIGHTED" in client and "shouldThermalHighlight" in client
+          assert 'method = "isCurrentlyGlowing"' in thermal_mixin and "callback.setReturnValue(true)" in thermal_mixin
+          assert "movementMultiplier = hasUpgrade(RobotUpgrade.TURBO_SERVOS) ? 1.5D : 1.0D" in entity
+          assert "robot.hasUpgrade(RobotUpgrade.ANTENNA) ? 110.0D : 30.0D" in hud
+          assert "robot.hasUpgrade(RobotUpgrade.ANTENNA) ? 120.0D : 40.0D" in hud
           assert "robot.getBatteryCapacity()" in hud and "battery / (float) Math.max(1, capacity)" in hud
           print("ROBOT_CHUNK_ANCHOR_OK radius=3x3 shared_refs=persistent_ownership=true admin_forceload_preserved=true")
           print("ROBOT_LONG_ARM_OK hit=10 mine=12 sight=64")
           print("ROBOT_HOME_BEACON_OK nearest_station=loaded_only=true walk_path=true")
           print("ROBOT_FARMING_OK mature_crop_harvest=true seed_replant=true explicit_plant=true")
-          print("ROBOT_THERMAL_VISOR_OK client_only_glow=true restore_previous_glow=true limit=128")
+          print("ROBOT_THERMAL_VISOR_OK render_predicate=true client_only=true limit=128")
+          print("ROBOT_REMOTE_TURBO_OK multiplier=1.5")
+          print("ROBOT_ANTENNA_SIGNAL_OK normal=30-40 antenna=110-120")
           PY
 
       - name: Build shaded mod JAR
