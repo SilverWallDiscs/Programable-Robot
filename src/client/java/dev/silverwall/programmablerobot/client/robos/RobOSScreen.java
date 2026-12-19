@@ -173,6 +173,70 @@ public final class RobOSScreen extends Screen {
         }
     }
 
+    /** Applies a server trace event to the exact visual workflow that produced it. */
+    public void acceptFlowTrace(String file, String activeNodeId, String previousNodeId,
+                                String state, int line, String message, String suggestion) {
+        if (file == null || state == null) return;
+        for (RobOSWindow window : windows) {
+            if (window.type != RobOSWindow.Type.FLOW || !file.equals(window.filePath)) continue;
+
+            String normalizedState = state.toUpperCase(java.util.Locale.ROOT);
+            window.flowTraceState = normalizedState;
+            window.flowTraceLine = Math.max(0, line);
+            window.flowTraceMessage = message == null ? "" : message;
+            window.flowTraceSuggestion = suggestion == null ? "" : suggestion;
+            window.previousFlowNodeId = previousNodeId == null ? "" : previousNodeId;
+
+            switch (normalizedState) {
+                case "RUNNING" -> {
+                    if (activeNodeId == null || activeNodeId.isBlank()) {
+                        window.activeFlowNodeId = "";
+                        window.previousFlowNodeId = "";
+                        window.failedFlowNodeId = "";
+                        window.flowTraceMessage = "";
+                        window.flowTraceSuggestion = "";
+                        window.flowTraceLine = 0;
+                    } else {
+                        window.activeFlowNodeId = activeNodeId;
+                        window.failedFlowNodeId = "";
+                        window.status = "RUNNING · " + activeNodeId;
+                    }
+                }
+                case "FAILED" -> {
+                    window.activeFlowNodeId = "";
+                    window.failedFlowNodeId = activeNodeId == null ? "" : activeNodeId;
+                    window.status = "FLOW FAILED · NODE " + window.failedFlowNodeId;
+                    if (!window.failedFlowNodeId.isBlank() &&
+                            window.flowGraph != null &&
+                            window.flowGraph.find(window.failedFlowNodeId) != null) {
+                        window.selectedFlowNodeId = window.failedFlowNodeId;
+                        window.selectedFlowNodeIds.clear();
+                        window.selectedFlowNodeIds.add(window.failedFlowNodeId);
+                        // Center the failed node so its red border and inspector diagnostic are visible.
+                        int[] bounds = flowCanvasBounds(window);
+                        double zoom = Math.max(0.25D, window.flowZoom);
+                        RobOSFlowGraph.Node node = window.flowGraph.find(window.failedFlowNodeId);
+                        window.flowPanX = (bounds[2] / 2.0D) / zoom
+                                - (node.x + RobOSFlowGraph.NODE_WIDTH / 2.0D);
+                        window.flowPanY = (bounds[3] / 2.0D) / zoom
+                                - (node.y + RobOSFlowGraph.NODE_HEIGHT / 2.0D);
+                    }
+                }
+                case "FINISHED" -> {
+                    window.activeFlowNodeId = "";
+                    window.failedFlowNodeId = "";
+                    window.status = "FLOW FINISHED";
+                }
+                case "STOPPED" -> {
+                    window.activeFlowNodeId = "";
+                    window.failedFlowNodeId = "";
+                    window.status = "FLOW STOPPED";
+                }
+                default -> window.status = normalizedState;
+            }
+        }
+    }
+
     /**
      * Receives responses to open/save/run/stop requests without leaving the OS.
      */
@@ -722,6 +786,14 @@ public final class RobOSScreen extends Screen {
         }
     }
 
+    private boolean canDeleteWorkspacePath(FileInfo target) {
+        if (target == null || contextMenuRobotRoot == null) return false;
+        String relative = relativeToRobot(contextMenuRobotRoot, target.path());
+        if (target.directory()) return !relative.isBlank() && !relative.equals("logs");
+        return !relative.isBlank() && !relative.equals("main.py") &&
+                !relative.equals("logs/latest.log") && !relative.equals("logs");
+    }
+
     private void showWorkspaceContextMenu(RobOSWindow window, double mouseX, double mouseY) {
         if (window == null || window.robotRoot == null) return;
         FileInfo target = visibleFileAt(window, mouseX, mouseY);
@@ -742,28 +814,34 @@ public final class RobOSScreen extends Screen {
         contextMenuDirectory = target.directory() ? relative : parentDirectory(relative);
         if (target.directory()) {
             showContextMenu(target.name(), List.of(
-                    "Open folder", "New file here…", "New folder here…"
-            ), List.of("open-folder", "new-file", "new-folder"),
+                    "Open folder", "New file here…", "New folder here…", "Delete folder"
+            ), List.of("open-folder", "new-file", "new-folder", "delete-path"),
                     mouseX, mouseY);
             return;
         }
 
         String lower = target.name().toLowerCase(java.util.Locale.ROOT);
+        boolean deletable = canDeleteWorkspacePath(target);
         if (lower.endsWith(".py")) {
-            showContextMenu(target.name(), List.of(
-                    "Open with Python", "Edit with RobOS Flow", "Import to RobOS Flow", "New file here…", "New folder here…"
-            ), List.of("open-python", "edit-flow", "import-flow-python", "new-file", "new-folder"),
-                    mouseX, mouseY);
+            List<String> labels = new ArrayList<>(List.of(
+                    "Open with Python", "Edit with RobOS Flow", "Import to RobOS Flow",
+                    "New file here…", "New folder here…"));
+            List<String> actions = new ArrayList<>(List.of(
+                    "open-python", "edit-flow", "import-flow-python", "new-file", "new-folder"));
+            if (deletable) { labels.add("Delete file"); actions.add("delete-path"); }
+            showContextMenu(target.name(), labels, actions, mouseX, mouseY);
         } else if (lower.endsWith(".rflow")) {
-            showContextMenu(target.name(), List.of(
-                    "Edit with RobOS Flow", "New file here…", "New folder here…"
-            ), List.of("open-flow", "new-file", "new-folder"),
-                    mouseX, mouseY);
+            List<String> labels = new ArrayList<>(List.of(
+                    "Edit with RobOS Flow", "New file here…", "New folder here…"));
+            List<String> actions = new ArrayList<>(List.of("open-flow", "new-file", "new-folder"));
+            if (deletable) { labels.add("Delete file"); actions.add("delete-path"); }
+            showContextMenu(target.name(), labels, actions, mouseX, mouseY);
         } else {
-            showContextMenu(target.name(), List.of(
-                    "Open file", "New file here…", "New folder here…"
-            ), List.of("open-selected", "new-file", "new-folder"),
-                    mouseX, mouseY);
+            List<String> labels = new ArrayList<>(List.of(
+                    "Open file", "New file here…", "New folder here…"));
+            List<String> actions = new ArrayList<>(List.of("open-selected", "new-file", "new-folder"));
+            if (deletable) { labels.add("Delete file"); actions.add("delete-path"); }
+            showContextMenu(target.name(), labels, actions, mouseX, mouseY);
         }
     }
 
@@ -821,6 +899,19 @@ public final class RobOSScreen extends Screen {
         switch (action) {
             case "new-file" -> openNameDialog("file", contextMenuRobotRoot, contextMenuDirectory);
             case "new-folder" -> openNameDialog("folder", contextMenuRobotRoot, contextMenuDirectory);
+            case "delete-path" -> {
+                RobOSWindow workspace = findWindow(contextMenuWindowId);
+                if (workspace != null && contextMenuPath != null && canDeleteWorkspacePath(
+                        new FileInfo(contextMenuPath,
+                                contextMenuPath.substring(contextMenuPath.lastIndexOf('/') + 1),
+                                contextMenuTargetDirectory))) {
+                    String activeFile = workspace.robotRoot + "/main.py";
+                    ClientPlayNetworking.send(new ComputerActionPayload(
+                            computerPos, "delete", contextMenuPath, activeFile));
+                    workspace.status = "DELETING " + contextMenuPath.substring(contextMenuPath.lastIndexOf('/') + 1);
+                    workspace.selectedFile = "";
+                }
+            }
             case "refresh" -> {
                 ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "refresh", "", ""));
                 status = "REFRESHING FILE SYSTEM";
@@ -2830,6 +2921,11 @@ public final class RobOSScreen extends Screen {
             result = result.substring(0, result.length() - 2) + "…";
         }
         return result;
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
     }
 
     @Override

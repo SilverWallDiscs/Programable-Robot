@@ -5,6 +5,7 @@ import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.flow.compiler.FlowCompilationException;
 import dev.silverwall.programmablerobot.flow.validation.FlowDiagnostic;
 import dev.silverwall.programmablerobot.flow.runtime.FlowExecutionService;
+import dev.silverwall.programmablerobot.flow.runtime.FlowDiagnosticAdvisor;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.python.RobotExecutionConfig;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
@@ -26,6 +27,7 @@ public final class RobotNetworking {
         PayloadTypeRegistry.clientboundPlay().register(ComputerLogUpdatePayload.TYPE, ComputerLogUpdatePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ComputerDiagnosticPayload.TYPE, ComputerDiagnosticPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ComputerExplorerPayload.TYPE, ComputerExplorerPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ComputerFlowTracePayload.TYPE, ComputerFlowTracePayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ComputerActionPayload.TYPE, ComputerActionPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(ComputerActionPayload.TYPE, (payload, context) -> {
@@ -111,12 +113,13 @@ public final class RobotNetworking {
                             RobotExecutionConfig.flowLimits(), RobotExecutionConfig.flowCompilerOptions());
                 } catch (RuntimeException exception) {
                     String error;
+                    FlowDiagnostic failedDiagnostic = null;
                     if (exception instanceof FlowCompilationException flowException) {
-                        error = flowException.diagnostics().stream()
+                        failedDiagnostic = flowException.diagnostics().stream()
                                 .filter(diagnostic -> diagnostic.severity() == FlowDiagnostic.Severity.ERROR)
-                                .findFirst()
-                                .map(diagnostic -> diagnostic.code() + ": " + diagnostic.message())
-                                .orElse(flowException.getMessage());
+                                .findFirst().orElse(null);
+                        error = failedDiagnostic == null ? flowException.getMessage()
+                                : failedDiagnostic.code() + ": " + failedDiagnostic.message();
                     } else {
                         error = exception.getMessage();
                     }
@@ -124,6 +127,10 @@ public final class RobotNetworking {
                     error = error.replace('\r', ' ').replace('\n', ' ');
                     error = error.substring(0, Math.min(error.length(), 180));
                     robot.appendLog("[FLOW] Rejected: " + error);
+                    if (failedDiagnostic != null && failedDiagnostic.nodeId() != null) {
+                        broadcastFlowTrace(level, robot, route.path(), failedDiagnostic.nodeId(), "",
+                                "FAILED", 0, error, FlowDiagnosticAdvisor.suggestion(error));
+                    }
                     send(player, level, computer, file, robot.getProgramFile(route.path()),
                             "FLOW REJECTED: " + error);
                     return;
@@ -142,7 +149,8 @@ public final class RobotNetworking {
                 robot.setLinkedComputerPos(pos);
                 robot.setLogs("");
                 robot.appendLog("[RUN] Server-validated visual workflow started: " + route.path());
-                RobotPythonRuntime.start(robot, prepared.compilation().source());
+                RobotPythonRuntime.start(robot, prepared.compilation().source(),
+                        prepared.compilation().lineToNodeId(), route.path());
                 send(player, level, computer, file, storedDocument, robot.getRuntimeMessage());
                 return;
             }
@@ -309,6 +317,26 @@ public final class RobotNetworking {
         for (ServerPlayer player : level.players()) {
             if (player.distanceToSqr(Vec3.atCenterOf(pos)) <= 8.0D * 8.0D) {
                 sendDiagnostic(player, pos, file, line, message, revision);
+            }
+        }
+    }
+
+    /** Broadcasts Flow execution state only to players allowed to inspect this robot. */
+    public static void broadcastFlowTrace(ServerLevel level, RobotEntity robot, String flowFile,
+                                          String activeNodeId, String previousNodeId, String state,
+                                          int line, String message, String suggestion) {
+        if (level == null || robot == null || robot.isRemoved()) return;
+        BlockPos pos = robot.getLinkedComputerPos();
+        if (pos == null || !level.hasChunkAt(pos) ||
+                !(level.getBlockEntity(pos) instanceof ComputerBlockEntity)) return;
+
+        String file = virtualPath(robot, flowFile);
+        ComputerFlowTracePayload payload = new ComputerFlowTracePayload(
+                pos, file, activeNodeId, previousNodeId, state, line, message, suggestion);
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(Vec3.atCenterOf(pos)) <= 8.0D * 8.0D &&
+                    robot.canBeAccessedBy(player.getUUID())) {
+                ServerPlayNetworking.send(player, payload);
             }
         }
     }

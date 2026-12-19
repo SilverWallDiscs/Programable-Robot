@@ -20,8 +20,16 @@ final class FlowNodeInspector {
         FlowNodeType type = selectedType(window);
         if (type == null) return null;
         int inspectorHeight = window.height - 88;
-        int visibleRows = Math.max(1, Math.min(7, (inspectorHeight - 172) / 28));
-        int row = (int) ((mouseY - inspectorY - 78) / 28.0D);
+        RobOSFlowGraph.Node selected = window.flowGraph.find(window.selectedFlowNodeId);
+        boolean showingFailure = selected != null && selected.id.equals(window.failedFlowNodeId)
+                && "FAILED".equals(window.flowTraceState);
+        boolean showingRunning = selected != null && selected.id.equals(window.activeFlowNodeId)
+                && "RUNNING".equals(window.flowTraceState);
+        int listOffset = showingFailure ? 190 : (showingRunning ? 106 : 78);
+        int reservedHeight = showingFailure ? 278 : (showingRunning ? 200 : 172);
+        int visibleRows = Math.max(1, Math.min(showingFailure ? 4 : 7,
+                (inspectorHeight - reservedHeight) / 28));
+        int row = (int) ((mouseY - inspectorY - listOffset) / 28.0D);
         if (mouseX < inspectorX + 6 || mouseX > inspectorX + 182
                 || row < 0 || row >= visibleRows || row + window.flowInspectorScroll >= type.parameters().size()) {
             return null;
@@ -61,8 +69,37 @@ final class FlowNodeInspector {
                     inspectorX + 9, inspectorY + 66, RobOSTheme.AMBER, false);
         }
 
-        int listY = inspectorY + 78;
-        int visibleRows = Math.max(1, Math.min(7, (inspectorH - 172) / 28));
+        boolean showingFailure = selected.id.equals(window.failedFlowNodeId)
+                && "FAILED".equals(window.flowTraceState);
+        boolean showingRunning = selected.id.equals(window.activeFlowNodeId)
+                && "RUNNING".equals(window.flowTraceState);
+        int listY;
+        int visibleRows;
+        if (showingFailure) {
+            graphics.fill(inspectorX + 6, inspectorY + 76, inspectorX + 182, inspectorY + 181, 0xFF321C28);
+            graphics.fill(inspectorX + 6, inspectorY + 76, inspectorX + 182, inspectorY + 78, RobOSTheme.RED);
+            graphics.text(font, window.flowTraceLine > 0
+                            ? "FAILED · LINE " + window.flowTraceLine : "VALIDATION FAILED",
+                    inspectorX + 11, inspectorY + 84, RobOSTheme.RED, false);
+            graphics.text(font, "CAUSE", inspectorX + 11, inspectorY + 99, RobOSTheme.MUTED, false);
+            drawWrapped(graphics, font, window.flowTraceMessage,
+                    inspectorX + 11, inspectorY + 111, 164, 2, RobOSTheme.TEXT);
+            graphics.text(font, "SUGGESTION", inspectorX + 11, inspectorY + 139,
+                    RobOSTheme.AMBER, false);
+            drawWrapped(graphics, font, window.flowTraceSuggestion,
+                    inspectorX + 11, inspectorY + 151, 164, 2, RobOSTheme.TEXT);
+            listY = inspectorY + 190;
+            visibleRows = Math.max(1, Math.min(4, (inspectorH - 278) / 28));
+        } else {
+            if (showingRunning) {
+                graphics.fill(inspectorX + 6, inspectorY + 76, inspectorX + 182, inspectorY + 99, 0xFF132E49);
+                graphics.fill(inspectorX + 6, inspectorY + 76, inspectorX + 182, inspectorY + 78, 0xFF4DA3FF);
+                graphics.text(font, "RUNNING · LINE " + window.flowTraceLine,
+                        inspectorX + 11, inspectorY + 84, 0xFF78BCFF, false);
+            }
+            listY = inspectorY + (showingRunning ? 106 : 78);
+            visibleRows = Math.max(1, Math.min(7, (inspectorH - (showingRunning ? 200 : 172)) / 28));
+        }
         int parameterCount = definition == null ? 0 : definition.parameters().size();
         window.flowInspectorScroll = Math.max(0, Math.min(window.flowInspectorScroll,
                 Math.max(0, parameterCount - visibleRows)));
@@ -80,6 +117,31 @@ final class FlowNodeInspector {
         int actionY = inspectorY + inspectorH - 31;
         drawButton(graphics, font, inspectorX + 7, actionY, 84, "DELETE", RobOSTheme.RED);
         drawButton(graphics, font, inspectorX + 98, actionY, 84, "DUPLICATE", 0xFF426C84);
+    }
+
+    private static void drawWrapped(GuiGraphicsExtractor graphics, Font font, String value,
+                                    int x, int y, int maxWidth, int maxLines, int color) {
+        if (value == null || value.isBlank()) return;
+        StringBuilder line = new StringBuilder();
+        int rendered = 0;
+        for (String word : value.split("\\s+")) {
+            String candidate = line.isEmpty() ? word : line + " " + word;
+            if (!line.isEmpty() && font.width(candidate) > maxWidth) {
+                graphics.text(font, FlowCanvas.shorten(font, line.toString(), maxWidth),
+                        x, y + rendered * 11, color, false);
+                rendered++;
+                line.setLength(0);
+                line.append(word);
+                if (rendered >= maxLines) return;
+            } else {
+                line.setLength(0);
+                line.append(candidate);
+            }
+        }
+        if (!line.isEmpty() && rendered < maxLines) {
+            graphics.text(font, FlowCanvas.shorten(font, line.toString(), maxWidth),
+                    x, y + rendered * 11, color, false);
+        }
     }
 
     private static void drawButton(GuiGraphicsExtractor graphics, Font font, int x, int y,

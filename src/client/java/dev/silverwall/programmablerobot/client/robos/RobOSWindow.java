@@ -48,6 +48,15 @@ final class RobOSWindow {
     double flowPanY;
     boolean flowDirty;
 
+    // Live server-authoritative RobOS Flow debugger state.
+    String flowTraceState = "IDLE";
+    String activeFlowNodeId = "";
+    String previousFlowNodeId = "";
+    String failedFlowNodeId = "";
+    int flowTraceLine;
+    String flowTraceMessage = "";
+    String flowTraceSuggestion = "";
+
     RobOSWindow(String id, Type type, String title, int x, int y, int width, int height,
                 int z, String robotRoot) {
         this.id = id;

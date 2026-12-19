@@ -56,9 +56,13 @@
 - [x] Add pipeline tests for graph compilation, Python-payload rejection and configured resource limits.
 
 ## Phase 7 — Live debugging
-- [ ] Connect runtime trace events to the source map.
-- [ ] Report active nodes and diagnostics to the client.
-- [ ] Display active nodes, failed nodes and inexpensive output values.
+- [x] Connect GraalPy line-trace events to the compiler's one-based node source map.
+- [x] Stream active-node transitions and the traversed incoming wire to the matching RobOS Flow window.
+- [x] Mark the active node and wire in blue with a RUNNING label; mark the failed node in red with a FAILED label.
+- [x] Link runtime exceptions and server validation errors to their node IDs, with a cause and actionable repair suggestion.
+- [x] Keep trace packets bounded and rate-limited so tight loops cannot flood the client.
+- [x] Add unit tests for source-map transitions and diagnostic suggestions.
+- [x] Add Delete file/folder to the RobOS workspace context menu and keep the in-world simulation running while RobOS is open.
 
 ## Phase 8 — Templates and subworkflows
 - [ ] Add patrol, mining, farming, inventory-return, route and recharge templates.

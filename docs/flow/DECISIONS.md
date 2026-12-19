@@ -68,3 +68,14 @@
 4. Server limits are configured in config/programmable_robot.properties: flow_max_nodes, flow_max_payload_bytes, flow_max_decompressed_bytes, flow_max_nesting_depth and flow_max_generated_characters. The serialized payload ceiling cannot exceed the packet codec's 1 MiB limit.
 5. Robot file routes enforce canBeAccessedBy(player UUID) before linking/migrating a robot or reading/writing its private program files. The existing SECURITY_LOCK upgrade determines whether robot ownership is required.
 6. The generated Python source map remains available in FlowCompilationResult for the live-debugging work in Phase 7; runtime execution continues to use the existing paced and loop-budgeted GraalPy engine.
+
+
+## Phase 7 live debugging decisions
+
+1. The server uses GraalPy's line trace to look up the active visual node in the exact compiler source map produced for that run. No client-generated source map is trusted.
+2. The trace stream sends only state transitions between nodes, at a maximum of about 30 events per second. The line execution delay remains independent, so trace updates continue when pacing is disabled.
+3. A RUNNING event contains the previous and active node IDs; the client highlights the active node and the connection traversed into it. A FAILED event identifies the failing node, generated source line, cause and deterministic repair suggestion.
+4. Runtime exceptions and validation diagnostics with a node ID use the same visual FAILED state. Graph documents that cannot be deserialized have no trustworthy node ID and remain file-level errors.
+5. Trace packets are broadcast only to nearby players who pass the robot's Security Lock access check.
+6. The RobOS Screen returns false from isPauseScreen so the world and robot continue ticking while the terminal is open.
+7. Workspace deletion is exposed through the normal right-click menu. The robot's root main.py and logs/latest.log are protected; deleting a folder removes its contained files through the existing server file API.

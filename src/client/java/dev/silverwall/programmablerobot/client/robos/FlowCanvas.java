@@ -126,7 +126,14 @@ final class FlowCanvas {
             int[] to = portScreenPosition(window, window.flowGraph, target, input);
             if (Math.max(from[0], to[0]) < canvasX || Math.min(from[0], to[0]) > canvasX + canvasW
                     || Math.max(from[1], to[1]) < canvasY || Math.min(from[1], to[1]) > canvasY + canvasH) continue;
-            drawWire(graphics, from[0], from[1], to[0], to[1], output.dataType().colorArgb());
+            String traceTarget = "FAILED".equals(window.flowTraceState)
+                    ? window.failedFlowNodeId : window.activeFlowNodeId;
+            boolean activeRoute = ("RUNNING".equals(window.flowTraceState)
+                    || "FAILED".equals(window.flowTraceState))
+                    && edge.fromNodeId().equals(window.previousFlowNodeId)
+                    && edge.toNodeId().equals(traceTarget);
+            int wireColor = activeRoute ? 0xFF4DA3FF : output.dataType().colorArgb();
+            drawWire(graphics, from[0], from[1], to[0], to[1], wireColor);
         }
 
         for (RobOSFlowGraph.Node node : window.flowGraph.nodes()) {
@@ -138,13 +145,27 @@ final class FlowCanvas {
             int accent = accent(node.type);
             boolean selected = window.selectedFlowNodeIds.contains(node.id)
                     || node.id.equals(window.selectedFlowNodeId);
+            boolean runningNode = "RUNNING".equals(window.flowTraceState)
+                    && node.id.equals(window.activeFlowNodeId);
+            boolean failedNode = "FAILED".equals(window.flowTraceState)
+                    && node.id.equals(window.failedFlowNodeId);
+            int debugBorder = failedNode ? RobOSTheme.RED : (runningNode ? 0xFF4DA3FF : 0);
             graphics.fill(nx - 4, ny - 4, nx + nodeW + 4, ny + nodeH + 4,
                     selected ? 0xB04DEBFF : 0x90000000);
+            if (debugBorder != 0) {
+                graphics.fill(nx - 2, ny - 2, nx + nodeW + 2, ny + nodeH + 2, debugBorder);
+            }
             graphics.fill(nx, ny, nx + nodeW, ny + nodeH, 0xFF10273A);
             graphics.fill(nx, ny, nx + nodeW, ny + 2, selected ? RobOSTheme.CYAN : accent);
             graphics.fill(nx, ny + 2, nx + nodeW, ny + 24, 0xFF18364C);
             String title = definition == null ? node.type : definition.title().toUpperCase(java.util.Locale.ROOT);
-            graphics.text(font, shorten(font, title, nodeW - 16), nx + 8, ny + 7, accent, false);
+            String traceLabel = runningNode ? "RUNNING" : (failedNode ? "FAILED" : "");
+            int titleWidth = nodeW - 16 - (traceLabel.isEmpty() ? 0 : font.width(traceLabel) + 12);
+            graphics.text(font, shorten(font, title, titleWidth), nx + 8, ny + 7, accent, false);
+            if (!traceLabel.isEmpty()) {
+                graphics.text(font, traceLabel, nx + nodeW - font.width(traceLabel) - 7, ny + 7,
+                        failedNode ? RobOSTheme.RED : 0xFF78BCFF, false);
+            }
             String summary = definition == null ? node.type : definition.summary();
             graphics.text(font, shorten(font, summary, nodeW - 16), nx + 8, ny + 33, RobOSTheme.MUTED, false);
             graphics.fill(nx + 7, ny + nodeH - 27, nx + nodeW - 7, ny + nodeH - 26, 0xFF29475C);
@@ -225,7 +246,8 @@ final class FlowCanvas {
                 RobOSTheme.MUTED, false);
         graphics.text(font, shorten(font, window.flowDirty ? "UNSAVED CHANGES" : window.status,
                 canvasW - 24), window.x + 12, window.y + window.height - 17,
-                window.status.startsWith("ERROR") ? RobOSTheme.RED : RobOSTheme.MUTED, false);
+                ("FAILED".equals(window.flowTraceState) || window.status.startsWith("ERROR"))
+                        ? RobOSTheme.RED : RobOSTheme.MUTED, false);
     }
 
     static int accent(String type) {

@@ -29,3 +29,13 @@ The editor rejects connections with incompatible data types or occupied single-i
 - Use Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Z, Ctrl+Y, and Ctrl+A for common editing commands. Delete removes the selected nodes.
 
 For reversible Python export and import, see [Python export and import](python-export.md).
+
+## Live execution
+
+When **RUN** is pressed, the server streams the active node back to this editor. The running node receives a blue border and a **RUNNING** label; the connection just traversed is blue as well. When a runtime or server validation error can be mapped to a node, that node is selected and shown with a red border and a **FAILED** label. Its inspector displays the cause and a repair suggestion. Trace updates are limited to about 30 per second to keep fast loops from flooding the UI.
+
+RobOS is a non-pausing in-world terminal. The Minecraft world and robot continue ticking while its screen is open.
+
+## RobOS file deletion
+
+Right-click a file or folder in the robot workspace and choose **Delete file** or **Delete folder**. The root `main.py` and `logs/latest.log` remain protected from deletion.
