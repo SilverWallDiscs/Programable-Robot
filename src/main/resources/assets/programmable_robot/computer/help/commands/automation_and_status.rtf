@@ -1,0 +1,55 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 +======================================================================+\par
+\cf2\b0\ul0 |                     STATUS AND AUTOMATION                            |\par
+\cf2\b0\ul0 +======================================================================+\par
+\par
+\cf3\b\ul  battery()\par
+\cf7\b\ul0  charge = battery()\par
+\cf1\b0\ul0 Returns current battery points. Normal capacity is 100;\par
+\cf1\b0\ul0 EXTENDED BATTERY raises capacity to 250.\par
+\par
+\cf3\b\ul  ischarging()\par
+\cf7\b\ul0  if ischarging():\par
+\cf7\b\ul0      print("Charging")\par
+\cf1\b0\ul0 Returns True while charging at a powered station or by solar panel.\par
+\par
+\cf3\b\ul  wander(seconds=0) / stop_wander()\par
+\cf7\b\ul0  wander(30)\par
+\cf7\b\ul0  stop_wander()\par
+\cf1\b0\ul0 Starts/stops autonomous wandering. Zero or negative seconds\par
+\cf1\b0\ul0 means no time limit.\par
+\par
+\cf3\b\ul  sit() / dance()\par
+\cf7\b\ul0  sit()\par
+\cf7\b\ul0  dance()\par
+\cf1\b0\ul0 Plays an idle animation.\par
+\par
+\cf3\b\ul  home()\par
+\cf7\b\ul0  home()\par
+\cf1\b0\ul0 Requires HOME BEACON. Finds a Charging Station within 64 blocks\par
+\cf1\b0\ul0 and attempts a safe horizontal path on the same Y level.\par
+\par
+\cf3\b\ul  sleep(seconds)\par
+\cf7\b\ul0  sleep(0.2)\par
+\cf1\b0\ul0 Pauses the script. Maximum single pause is 30 seconds.\par
+\par
+\cf3\b\ul  print(), log(), say()\par
+\cf7\b\ul0  print("Status:", battery())\par
+\cf7\b\ul0  log("Working")\par
+\cf7\b\ul0  say("Task complete")\par
+\cf1\b0\ul0 print() goes to latest.log; log() adds an info entry;\par
+\cf1\b0\ul0 say() sends a public chat message.\par
+\par
+\cf3\b\ul  name() / name("New Name")\par
+\cf7\b\ul0  print(name())\par
+\cf7\b\ul0  name("Mochi")\par
+\cf1\b0\ul0 Reads or changes the robot's name and Explorer label.\par
+\par
+\cf7\b\ul0  BUILD SAFE AUTOMATION\par
+\cf1\b0\ul0 Use bounded loops with a known number of steps when testing.\par
+\cf1\b0\ul0 Check True/False results before starting the next action.\par
+\cf1\b0\ul0 Add sleep(0.2) or a longer pause between repeated actions.\par
+\cf1\b0\ul0 Keep the computer open so you can press STOP if needed.\par
+\par
+}

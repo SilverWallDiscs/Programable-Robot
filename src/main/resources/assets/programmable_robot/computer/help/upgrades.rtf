@@ -1,0 +1,98 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 +======================================================================+\par
+\cf2\b0\ul0 |                       ROBOT UPGRADE DATABASE                          |\par
+\cf2\b0\ul0 +======================================================================+\par
+\cf1\b0\ul0 A robot has six upgrade sockets. Install modules in its robot menu.\par
+\cf1\b0\ul0 Commands that require a module are marked below.\par
+\par
+\cf3\b\ul [01] ANTENNA\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 Computer link range increases from 3 to 35 blocks.\par
+\cf1\b0\ul0 Stasis Pod control range increases from 40 to 120 blocks.\par
+\cf1\b0\ul0 Materials: copper ingots, redstone, iron ingot, lightning rod.\par
+\par
+\cf3\b\ul [02] MINI JETPACK\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 Enables powered vertical movement and hovering while piloting.\par
+\cf1\b0\ul0 Use jetpack(True), up() and down(). Toggle default key while piloting: J.\par
+\cf1\b0\ul0 The key is configurable. Requires battery above 1%.\par
+\cf1\b0\ul0 Materials: fire charges, firework rocket, iron, piston, copper, redstone.\par
+\par
+\cf3\b\ul [03] EXTENDED BATTERY\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 Raises maximum battery capacity from 100 to 250 points.\par
+\cf1\b0\ul0 Materials: copper, gold, redstone and diamond.\par
+\par
+\cf3\b\ul [04] SOLAR PANEL\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 Recharges 1 battery point every 60 seconds in daylight\par
+\cf1\b0\ul0 when the robot can see the sky and is not charging at a station.\par
+\cf1\b0\ul0 Materials: glass panes, copper, daylight detector, redstone, lapis.\par
+\par
+\cf3\b\ul [05] TURBO SERVOS\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 Increases movement speed by approximately 50%.\par
+\cf1\b0\ul0 Active movement/program use drains 1 battery point every 30 seconds\par
+\cf1\b0\ul0 instead of the normal 60 seconds.\par
+\cf1\b0\ul0 Materials: pistons, gold, redstone and iron.\par
+\par
+\cf3\b\ul [06] SCANNER\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 scan_entities() reaches 64 blocks and returns up to 256 results\par
+\cf1\b0\ul0 (normal: 32 blocks and 64 results). Unlocks scan_blocks(block_id, radius).\par
+\cf1\b0\ul0 Block scans return up to 32 matches in loaded chunks.\par
+\cf1\b0\ul0 Materials: amethyst shards, redstone, spyglass and gold.\par
+\par
+\cf3\b\ul [07] NETWORK MODULE\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 Unlocks wget() and pastebin() for public HTTPS text downloads.\par
+\cf1\b0\ul0 Downloads are limited to 32 KB. Private/local addresses are blocked.\par
+\cf1\b0\ul0 Materials: calibrated sculk sensor, echo shard, copper and redstone.\par
+\par
+\cf3\b\ul [08] ARMOR PLATING\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 Reduces incoming damage by 30% (takes 70% of normal damage).\par
+\cf1\b0\ul0 Materials: iron ingots, iron chains and diamonds.\par
+\par
+\cf3\b\ul [09] MAGNET\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 Automatically picks up dropped items from a 3-block radius\par
+\cf1\b0\ul0 instead of the normal 0.65-block pickup radius, when inventory has room.\par
+\cf1\b0\ul0 Materials: iron, copper and a redstone block.\par
+\par
+\cf3\b\ul [10] SECURITY LOCK\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 The first player to interact becomes the robot's owner.\par
+\cf1\b0\ul0 After that, only the owner can access the robot.\par
+\cf1\b0\ul0 Materials: iron, tripwire hooks, redstone and comparator.\par
+\par
+\cf3\b\ul [11] THERMAL VISOR\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 While remotely piloting from a Stasis Pod, living entities\par
+\cf1\b0\ul0 within 32 blocks are highlighted with an outline (up to 128 targets).\par
+\cf1\b0\ul0 Materials: amethyst shards, magma cream, spyglass, gold, ender pearl.\par
+\par
+\cf3\b\ul [12] FARMING MODULE\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 Unlocks harvest() and plant(item_name).\par
+\cf1\b0\ul0 Harvest supports mature wheat, carrots, potatoes and beetroot.\par
+\cf1\b0\ul0 Harvesting can automatically replant the matching crop.\par
+\cf1\b0\ul0 Materials: wheat seeds, bone meal, redstone and composter.\par
+\par
+\cf3\b\ul [13] CHUNK ANCHOR\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 Keeps a 3x3 chunk area loaded around the robot.\par
+\cf1\b0\ul0 The area follows the robot and is released when the anchor is removed.\par
+\cf1\b0\ul0 Materials: obsidian, echo shards, redstone and nether star.\par
+\par
+\cf3\b\ul [14] LONG ARM\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 Increases world interaction reach:\par
+\cf1\b0\ul0 - looking(): up to 64 blocks instead of 32.\par
+\cf1\b0\ul0 - hit(): 10 blocks instead of 5.\par
+\cf1\b0\ul0 - break_block(): 12 blocks instead of 6.\par
+\cf1\b0\ul0 Materials: pistons, iron, copper and redstone.\par
+\par
+\cf3\b\ul [15] HOME BEACON\par
+\cf4\b\ul0 Effect: \cf1\b0\ul0 Unlocks home(), which searches for a charging station\par
+\cf1\b0\ul0 within 64 blocks and attempts a safe horizontal route on the same Y.\par
+\cf1\b0\ul0 Materials: ender pearls, gold, compass and redstone.\par
+\par
+\cf7\b\ul0 [ INSTALLATION ]\par
+\cf1\b0\ul0 1. Open the robot's menu.\par
+\cf1\b0\ul0 2. Place an upgrade item into one of the six module sockets.\par
+\cf1\b0\ul0 3. Its ability becomes active automatically.\par
+\cf1\b0\ul0 4. Remove a module to disable its effect.\par
+\cf3\b\ul Note: \cf6\b0\ul0 Only six modules can be installed at once.\par
+\par
+\cf11\b0\ul0 All recipes are shaped 3x3 recipes. Materials above are the ingredients;\par
+\cf11\b0\ul0 use the in-game recipe book for the exact crafting layout.\par
+\par
+}

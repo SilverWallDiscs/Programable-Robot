@@ -1,0 +1,57 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 +======================================================================+\par
+\cf2\b0\ul0 |                    SENSING AND SCANNING COMMANDS                      |\par
+\cf2\b0\ul0 +======================================================================+\par
+\par
+\cf3\b\ul  looking(distance=5)\par
+\cf7\b\ul0  target = looking()\par
+\cf7\b\ul0  farther = looking(20)\par
+\cf1\b0\ul0 Reads the block or living entity in the robot's line of sight.\par
+\cf1\b0\ul0 Normal reach is up to 32 blocks; LONG ARM raises it to 64.\par
+\cf1\b0\ul0 Returns a Minecraft ID such as minecraft:stone or minecraft:zombie.\par
+\par
+\cf3\b\ul  detect(direction)\par
+\cf7\b\ul0  block_id = detect("front")\par
+\cf7\b\ul0  block_id = detect("north")\par
+\cf1\b0\ul0 Reads the adjacent block ID in a relative or cardinal direction.\par
+\cf1\b0\ul0 Also accepts forward/front/ahead, back/behind, left and right.\par
+\par
+\cf3\b\ul  inspect(direction="front")\par
+\cf7\b\ul0  details = inspect("front")\par
+\cf7\b\ul0  print(details["block"], details["hardness"])\par
+\cf1\b0\ul0 Returns block, x/y/z, air, solid, hardness, fluid, light\par
+\cf1\b0\ul0 and block_entity information.\par
+\par
+\cf3\b\ul  surround()\par
+\cf7\b\ul0  nearby = surround()\par
+\cf7\b\ul0  print(nearby["north"], nearby["forward"])\par
+\cf1\b0\ul0 Returns the six adjacent blocks and five blocks ahead.\par
+\par
+\cf3\b\ul  can_move(direction)\par
+\cf7\b\ul0  if can_move("east"):\par
+\cf7\b\ul0      move("east")\par
+\cf1\b0\ul0 Checks whether a safe horizontal step is possible. Returns True/False.\par
+\par
+\cf3\b\ul  scan_entities(radius=5)\par
+\cf7\b\ul0  targets = scan_entities(16)\par
+\cf1\b0\ul0 Returns nearby entities with ID, name, coordinates, distance\par
+\cf1\b0\ul0 and health when available.\par
+\cf1\b0\ul0 Normal maximum: 32-block radius and 64 results.\par
+\cf1\b0\ul0 With SCANNER: 64-block radius and up to 256 results.\par
+\par
+\cf3\b\ul  scan_blocks(block_id, radius=32)\par
+\cf7\b\ul0  ores = scan_blocks("minecraft:diamond_ore", 24)\par
+\cf1\b0\ul0 Requires SCANNER. Searches loaded chunks for the exact block ID.\par
+\cf1\b0\ul0 Radius is 1-32 and the result list is limited to 32 matches.\par
+\par
+\cf3\b\ul  coords()\par
+\cf7\b\ul0  position = coords()\par
+\cf7\b\ul0  print(position["x"], position["y"], position["z"])\par
+\cf1\b0\ul0 Returns a dictionary containing the robot's current x, y and z.\par
+\par
+\cf8\b\ul0 SCANNING TIPS\par
+\cf1\b0\ul0 Use exact namespaced IDs, for example minecraft:iron_ore.\par
+\cf1\b0\ul0 A scan does not load missing chunks. Unloaded areas are skipped.\par
+\par
+}
