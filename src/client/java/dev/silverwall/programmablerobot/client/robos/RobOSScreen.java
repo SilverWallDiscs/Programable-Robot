@@ -923,7 +923,9 @@ public final class RobOSScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseX = event.x();
+        double mouseY = event.y();
         if (draggingWindowId != null) {
             RobOSWindow window = findWindow(draggingWindowId);
             if (window != null) {
@@ -947,11 +949,14 @@ public final class RobOSScreen extends Screen {
             dragMouseY = mouseY;
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.buttonInfo().button();
         if (draggingFilePath != null) {
             RobOSWindow sourceWindow = findWindow(draggingFileWindowId);
             if (sourceWindow != null && sourceWindow.type == RobOSWindow.Type.WORKSPACE) {
@@ -992,7 +997,7 @@ public final class RobOSScreen extends Screen {
         draggingIconId = null;
         draggingFileWindowId = null;
         draggingFilePath = null;
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     private FileInfo fileAt(RobOSWindow window, double mouseX, double mouseY) {
