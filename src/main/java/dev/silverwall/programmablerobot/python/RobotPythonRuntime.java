@@ -177,7 +177,17 @@ public final class RobotPythonRuntime {
     }
 
     public static void start(RobotEntity robot) {
-        if (!(robot.level() instanceof ServerLevel serverLevel)) return;
+        if (robot == null) return;
+        start(robot, robot.getMainPy());
+    }
+
+    /**
+     * Runs transient source (for example, Python generated from a .rflow graph)
+     * through the same isolated, throttled runtime without modifying main.py.
+     */
+    public static void start(RobotEntity robot, String programSource) {
+        if (robot == null || !(robot.level() instanceof ServerLevel serverLevel) ||
+                programSource == null || programSource.length() > 32_768) return;
 
         UUID id = robot.getUUID();
         RunState state = new RunState();
@@ -210,7 +220,7 @@ public final class RobotPythonRuntime {
                 bindings.putMember("robot", api);
                 bindings.putMember("_robot_line_delay_enabled", RobotExecutionConfig.isEnabled());
                 context.eval("python", PRELUDE);
-                context.eval(Source.newBuilder("python", robot.getMainPy(), "main.py").buildLiteral());
+                context.eval(Source.newBuilder("python", programSource, "main.py").buildLiteral());
                 stdout.flush();
                 stderr.flush();
 

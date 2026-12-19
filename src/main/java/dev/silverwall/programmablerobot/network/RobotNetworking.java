@@ -83,6 +83,25 @@ public final class RobotNetworking {
                 return;
             }
 
+            if (action.equals("run_flow")) {
+                RobotRoute route = resolveRoute(level, pos, file);
+                if (route == null || !route.path().endsWith(".rflow") ||
+                        payload.code() == null || payload.code().isBlank() ||
+                        payload.code().length() > 32_768) return;
+                RobotEntity robot = route.robot();
+                if (robot.isRunning()) {
+                    send(player, level, computer, file, robot.getProgramFile(route.path()), "ALREADY RUNNING");
+                    return;
+                }
+                computer.migrateLegacyProgramTo(robot);
+                robot.setLinkedComputerPos(pos);
+                robot.setLogs("");
+                robot.appendLog("[RUN] Visual workflow started: " + route.path());
+                RobotPythonRuntime.start(robot, payload.code());
+                send(player, level, computer, file, robot.getProgramFile(route.path()), robot.getRuntimeMessage());
+                return;
+            }
+
             if (action.equals("stop")) {
                 RobotRoute route = resolveRoute(level, pos, file);
                 if (route == null) return;

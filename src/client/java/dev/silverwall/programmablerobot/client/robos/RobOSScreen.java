@@ -499,7 +499,7 @@ public final class RobOSScreen extends Screen {
         saveFlowWindow(window);
         window.status = "STARTING WORKFLOW...";
         ClientPlayNetworking.send(new ComputerActionPayload(
-                computerPos, "run", window.robotRoot + "/main.py", generated
+                computerPos, "run_flow", window.filePath, generated
         ));
     }
 
