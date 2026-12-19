@@ -1423,7 +1423,7 @@ public final class RobOSScreen extends Screen {
         int[] world = flowScreenToWorld(window, mx, my);
         RobOSFlowGraph.Node node = window.flowGraph.nodeAt(world[0], world[1]);
         if (node == null) {
-            if (Screen.hasShiftDown()) {
+            if (Minecraft.getInstance().hasShiftDown()) {
                 flowSelecting = true;
                 flowSelectionWindowId = window.id;
                 flowSelectionStartX = (int) mx;
@@ -1444,7 +1444,7 @@ public final class RobOSScreen extends Screen {
             return true;
         }
 
-        boolean multiSelect = Screen.hasShiftDown();
+        boolean multiSelect = Minecraft.getInstance().hasShiftDown();
         if (multiSelect) {
             if (!window.selectedFlowNodeIds.add(node.id)) window.selectedFlowNodeIds.remove(node.id);
             if (window.selectedFlowNodeIds.isEmpty()) window.selectedFlowNodeId = null;
