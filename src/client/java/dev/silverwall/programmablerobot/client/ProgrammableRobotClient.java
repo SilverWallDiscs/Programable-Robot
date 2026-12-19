@@ -77,6 +77,11 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
                             payload.file(), payload.line(), payload.message(), payload.revision()
                     );
                 }
+                if (activeRobOSScreen != null && activeRobOSScreen.belongsTo(payload.pos())) {
+                    activeRobOSScreen.acceptDiagnostic(
+                            payload.file(), payload.line(), payload.message(), payload.revision()
+                    );
+                }
             });
         });
 
@@ -89,8 +94,8 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
                     );
                 }
                 if (activeRobOSScreen != null && activeRobOSScreen.belongsTo(payload.pos())) {
-                    activeRobOSScreen.acceptExplorerUpdate(payload.entries());
-                    activeRobOSScreen.acceptRobotStatus(payload.status());
+                    activeRobOSScreen.acceptLogUpdate(payload.file(), payload.content(),
+                            payload.status(), payload.entries());
                 }
             });
         });
@@ -98,18 +103,9 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ComputerOpenPayload.TYPE, (payload, context) -> {
             context.client().execute(() -> {
                 if (activeRobOSScreen != null && activeRobOSScreen.belongsTo(payload.pos())) {
-                    if (activeRobOSScreen.matchesPendingOpen(payload.pos(), payload.file())) {
-                        activeRobOSScreen = null;
-                        ComputerScreen next = new ComputerScreen(
-                                payload.pos(), payload.file(), payload.content(), payload.status(), payload.entries()
-                        );
-                        activeComputerScreen = next;
-                        context.client().setScreenAndShow(next);
-                    } else {
-                        activeRobOSScreen.acceptInitialData(
-                                payload.file(), payload.content(), payload.status(), payload.entries()
-                        );
-                    }
+                    activeRobOSScreen.acceptServerUpdate(
+                            payload.file(), payload.content(), payload.status(), payload.entries()
+                    );
                     return;
                 }
 

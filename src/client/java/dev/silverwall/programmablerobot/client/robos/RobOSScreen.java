@@ -3,7 +3,9 @@ package dev.silverwall.programmablerobot.client.robos;
 import dev.silverwall.programmablerobot.client.ProgrammableRobotClient;
 import dev.silverwall.programmablerobot.network.ComputerActionPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -14,34 +16,58 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * RobOS desktop and Robot Hub.
- *
- * This first milestone replaces the old first-open screen with the OS desktop.
- * Robot files are still opened through the existing server-authoritative
- * ComputerActionPayload path, so the filesystem and Python runtime are unchanged.
+ * RobOS desktop. Desktop icons are draggable and applications live in their own
+ * managed windows. File reads/writes remain server-authoritative.
  */
 public final class RobOSScreen extends Screen {
-    private record RobotCard(String root, String name, String color,
-                             boolean running, boolean charging, int battery) {}
+    private record RobotInfo(String root, String name, String color, boolean running,
+                             boolean charging, int battery) {}
+    private record FileInfo(String path, String name, boolean directory) {}
+    private record Point(int x, int y) {}
+
+    private static final int TITLE_HEIGHT = 22;
+    private static final int TASKBAR_HEIGHT = 28;
+    private static final int ICON_WIDTH = 76;
+    private static final int ICON_HEIGHT = 78;
 
     private final BlockPos computerPos;
-    private final List<RobotCard> robots = new ArrayList<>();
+    private final List<RobotInfo> robots = new ArrayList<>();
+    private final List<RobOSWindow> windows = new ArrayList<>();
+    private final List<DesktopIcon> icons = new ArrayList<>();
+    private final Map<String, Point> iconPositions = new HashMap<>();
+
     private String status;
     private String entriesText;
     private String pendingOpenFile;
-    private String selectedRobotRoot;
+    private String pendingRobotRoot;
+    private String selectedIconId;
+    private String focusedWindowId;
+    private int nextWindowId = 1;
+    private int zCounter = 1;
     private int bootTicks;
-    private int helpX, helpY;
+    private int dragOffsetX, dragOffsetY;
+    private String draggingWindowId;
+    private String draggingIconId;
+    private boolean startMenuOpen;
+    private boolean desktopContextMenu;
+    private MultiLineEditBox editorWidget;
+    private String editorWidgetWindowId;
+    private String lastEditorValue = "";
 
     public RobOSScreen(BlockPos computerPos, String status, String entries) {
         super(Component.literal("RobOS — Programmable Robot"));
         this.computerPos = computerPos;
         this.status = status == null ? "SYSTEM READY" : status;
         this.entriesText = entries == null ? "" : entries;
-        parseRobots();
+        parseEntries();
+        rebuildDesktopIcons();
     }
 
     public boolean belongsTo(BlockPos pos) {
@@ -53,34 +79,86 @@ public final class RobOSScreen extends Screen {
     }
 
     public void acceptInitialData(String file, String content, String newStatus, String newEntries) {
-        if (newStatus != null && !newStatus.isBlank()) status = newStatus;
-        if (newEntries != null && !newEntries.equals(entriesText)) {
-            entriesText = newEntries;
-            parseRobots();
-        }
+        acceptServerUpdate(file, content, newStatus, newEntries);
     }
 
     public void acceptExplorerUpdate(String newEntries) {
         if (newEntries == null || newEntries.equals(entriesText)) return;
         entriesText = newEntries;
-        parseRobots();
+        parseEntries();
+        rebuildDesktopIcons();
     }
 
     public void acceptRobotStatus(String newStatus) {
         if (newStatus != null && !newStatus.isBlank()) status = newStatus;
     }
 
-    private void parseRobots() {
+    public void acceptDiagnostic(String file, int line, String message, int revision) {
+        for (RobOSWindow window : windows) {
+            if (window.type == RobOSWindow.Type.EDITOR && window.filePath.equals(file)) {
+                window.status = line > 0
+                        ? "ERROR · LINE " + line + ": " + message
+                        : (message == null || message.isBlank() ? "PYTHON OK" : message);
+                break;
+            }
+        }
+    }
+
+    /**
+     * Receives responses to open/save/run/stop requests without leaving the OS.
+     */
+    public void acceptServerUpdate(String file, String content, String newStatus, String newEntries) {
+        if (!belongsTo(computerPos)) return;
+        if (newEntries != null && !newEntries.equals(entriesText)) {
+            entriesText = newEntries;
+            parseEntries();
+            rebuildDesktopIcons();
+        }
+        if (newStatus != null && !newStatus.isBlank()) status = newStatus;
+
+        if (pendingOpenFile != null && pendingOpenFile.equals(file)) {
+            String root = pendingRobotRoot;
+            pendingOpenFile = null;
+            pendingRobotRoot = null;
+            openLoadedFile(root, file, content == null ? "" : content, newStatus);
+            return;
+        }
+
+        for (RobOSWindow window : windows) {
+            if (!window.filePath.equals(file)) continue;
+            if (window.type == RobOSWindow.Type.EDITOR) {
+                String local = editorWidget != null && window.id.equals(editorWidgetWindowId)
+                        ? editorWidget.getValue() : window.editorCode;
+                if (local.equals(window.lastSentCode) || local.equals(content)) {
+                    window.editorCode = content == null ? "" : content;
+                    window.lastSentCode = window.editorCode;
+                    if (editorWidget != null && window.id.equals(editorWidgetWindowId)
+                            && !editorWidget.getValue().equals(window.editorCode)) {
+                        editorWidget.setValue(window.editorCode);
+                    }
+                    window.status = newStatus == null ? "SAVED" : newStatus;
+                } else {
+                    window.status = "LOCAL CHANGES";
+                }
+            } else {
+                window.content = content == null ? "" : content;
+                window.status = newStatus == null ? window.status : newStatus;
+            }
+        }
+    }
+
+    public void acceptLogUpdate(String file, String content, String newStatus, String newEntries) {
+        acceptServerUpdate(file, content, newStatus, newEntries);
+    }
+
+    private void parseEntries() {
         robots.clear();
         for (String line : entriesText.split("\\R")) {
             String[] parts = line.split("\\|", -1);
             if (parts.length < 2 || !parts[0].equals("D") || !parts[1].startsWith("@")) continue;
             String root = parts[1];
-            // Robot roots have no path suffix; subfolders live below @UUID/.
             if (root.indexOf('/') >= 0) continue;
-
-            String name = parts.length > 2 && !parts[2].isBlank()
-                    ? parts[2] : "Unknown Robot";
+            String name = parts.length > 2 && !parts[2].isBlank() ? parts[2] : "Unknown Robot";
             String color = parts.length > 3 ? parts[3] : "light_blue";
             boolean running = parts.length > 4 && (parts[4].equals("1") || parts[4].equalsIgnoreCase("true"));
             int battery = 100;
@@ -89,28 +167,66 @@ public final class RobOSScreen extends Screen {
                 catch (NumberFormatException ignored) { battery = 100; }
             }
             boolean charging = parts.length > 6 && (parts[6].equals("1") || parts[6].equalsIgnoreCase("true"));
-            robots.add(new RobotCard(root, name, color, running, charging, battery));
+            robots.add(new RobotInfo(root, name, color, running, charging, battery));
         }
-        robots.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
-        if (selectedRobotRoot != null && robots.stream().noneMatch(r -> r.root().equals(selectedRobotRoot))) {
-            selectedRobotRoot = null;
+        robots.sort(Comparator.comparing(RobotInfo::name, String.CASE_INSENSITIVE_ORDER));
+    }
+
+    private void rebuildDesktopIcons() {
+        Map<String, Point> old = new HashMap<>(iconPositions);
+        icons.clear();
+        addIcon("computer", "My Computer", DesktopIcon.Type.COMPUTER, null, "cyan", 20, 46, old);
+        addIcon("terminal", "Terminal", DesktopIcon.Type.TERMINAL, null, "green", 20, 132, old);
+        addIcon("system", "System Info", DesktopIcon.Type.SYSTEM, null, "purple", 20, 218, old);
+        addIcon("help", "Documentation", DesktopIcon.Type.HELP, null, "amber", 20, 304, old);
+        int columns = Math.max(1, Math.min(6, (width - 122) / 92));
+        for (int i = 0; i < robots.size(); i++) {
+            RobotInfo robot = robots.get(i);
+            int x = 112 + (i % columns) * 92;
+            int y = 46 + (i / columns) * 92;
+            addIcon(robot.root(), robot.name(), DesktopIcon.Type.ROBOT,
+                    robot.root(), robot.color(), x, y, old);
         }
+    }
+
+    private void addIcon(String id, String label, DesktopIcon.Type type, String root,
+                         String color, int x, int y, Map<String, Point> old) {
+        Point point = old.get(id);
+        icons.add(new DesktopIcon(id, label, type, root, color,
+                point == null ? x : point.x(), point == null ? y : point.y()));
     }
 
     @Override
     protected void init() {
-        helpX = 10;
-        helpY = height - 24;
+        refreshEditorWidget();
     }
 
     @Override
     public void tick() {
         super.tick();
-        if (bootTicks < 42) bootTicks++;
+        if (bootTicks < 32) bootTicks++;
+
+        RobOSWindow active = focusedWindow();
+        if (active == null || active.type != RobOSWindow.Type.EDITOR || editorWidget == null
+                || !active.id.equals(editorWidgetWindowId)) return;
+
+        String value = editorWidget.getValue();
+        if (!value.equals(lastEditorValue)) {
+            lastEditorValue = value;
+            active.editorCode = value;
+            active.status = "UNSAVED CHANGES";
+            active.autoSaveTicks = 0;
+        } else if (!value.equals(active.lastSentCode) && ++active.autoSaveTicks >= 20) {
+            active.autoSaveTicks = 0;
+            active.lastSentCode = value;
+            active.editorCode = value;
+            active.status = "SAVING...";
+            sendAction("save", active, value);
+        }
     }
 
     private boolean isBooting() {
-        return bootTicks < 42;
+        return bootTicks < 32;
     }
 
     @Override
@@ -120,195 +236,769 @@ public final class RobOSScreen extends Screen {
             return;
         }
         drawDesktop(graphics);
+        List<RobOSWindow> visible = windows.stream()
+                .filter(w -> !w.minimized)
+                .sorted(Comparator.comparingInt(w -> w.z))
+                .toList();
+        for (RobOSWindow window : visible) drawWindow(graphics, window);
+        if (startMenuOpen) drawStartMenu(graphics);
+        if (desktopContextMenu) drawDesktopContextMenu(graphics);
+        super.extractRenderState(graphics);
     }
 
     private void drawBootScreen(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, width, height, 0xFF050D18);
-        int centerX = width / 2;
-        int centerY = height / 2;
-        drawPixelLogo(graphics, centerX - 18, centerY - 56, 2);
-        graphics.text(font, "ROBOS", centerX - font.width("ROBOS") / 2, centerY - 10,
-                RobOSTheme.CYAN, false);
-        graphics.text(font, "PROGRAMMABLE ROBOT OPERATING ENVIRONMENT",
-                centerX - font.width("PROGRAMMABLE ROBOT OPERATING ENVIRONMENT") / 2,
-                centerY + 5, RobOSTheme.MUTED, false);
-
-        String[] lines = {
-                "INITIALIZING DISPLAY DRIVER",
-                "CONNECTING ROBOT NETWORK",
-                "MOUNTING ROBOT FILE SYSTEM",
-                "STARTING DESKTOP SERVICES"
-        };
-        int active = Math.min(lines.length - 1, bootTicks / 10);
+        int cx = width / 2, cy = height / 2;
+        drawPixelLogo(graphics, cx - 20, cy - 58, 2);
+        graphics.text(font, "ROBOS", cx - font.width("ROBOS") / 2, cy - 10, RobOSTheme.CYAN, false);
+        graphics.text(font, "PERSONAL ROBOT OPERATING SYSTEM",
+                cx - font.width("PERSONAL ROBOT OPERATING SYSTEM") / 2,
+                cy + 7, RobOSTheme.MUTED, false);
+        String[] lines = {"DISPLAY SERVICES", "ROBOT DISCOVERY", "MOUNTING FILE SYSTEM", "DESKTOP READY"};
+        int current = Math.min(lines.length - 1, bootTicks / 8);
         for (int i = 0; i < lines.length; i++) {
-            int color = i <= active ? RobOSTheme.TEXT : 0xFF355064;
-            graphics.text(font, (i <= active ? "> " : "  ") + lines[i],
-                    centerX - 90, centerY + 34 + i * 11, color, false);
+            graphics.text(font, (i <= current ? "✓ " : "  ") + lines[i],
+                    cx - 72, cy + 34 + i * 12, i <= current ? RobOSTheme.TEXT : 0xFF355064, false);
         }
-
-        int barWidth = Math.min(220, Math.max(120, width - 50));
-        int barX = centerX - barWidth / 2;
-        int barY = centerY + 88;
-        graphics.fill(barX, barY, barX + barWidth, barY + 5, RobOSTheme.BORDER);
-        int progress = Math.min(barWidth - 2, (barWidth - 2) * bootTicks / 42);
-        graphics.fill(barX + 1, barY + 1, barX + 1 + progress, barY + 4, RobOSTheme.CYAN);
-        graphics.text(font, "BUILD 2.1.8  /  FABRIC 26.4",
-                centerX - font.width("BUILD 2.1.8  /  FABRIC 26.4") / 2,
-                barY + 14, RobOSTheme.MUTED, false);
+        int bw = Math.min(220, Math.max(130, width - 40));
+        graphics.fill(cx - bw / 2, cy + 91, cx + bw / 2, cy + 96, RobOSTheme.BORDER);
+        graphics.fill(cx - bw / 2 + 1, cy + 92, cx - bw / 2 + 1 + (bw - 2) * bootTicks / 32,
+                cy + 95, RobOSTheme.CYAN);
+        graphics.text(font, "FABRIC 26.4  /  ROBOS DESKTOP",
+                cx - font.width("FABRIC 26.4  /  ROBOS DESKTOP") / 2,
+                cy + 108, RobOSTheme.MUTED, false);
     }
 
     private void drawDesktop(GuiGraphicsExtractor graphics) {
-        graphics.fill(0, 0, width, height, RobOSTheme.BACKGROUND);
-        for (int x = 0; x < width; x += 24) {
-            graphics.fill(x, 0, x + 1, height, 0x180F8FB0);
-        }
-        for (int y = 0; y < height; y += 24) {
-            graphics.fill(0, y, width, y + 1, 0x180F8FB0);
-        }
+        graphics.fill(0, 0, width, height, 0xFF071321);
+        // Subtle technical grid and decorative illuminated corner traces.
+        for (int x = 0; x < width; x += 32) graphics.fill(x, 0, x + 1, height - TASKBAR_HEIGHT, 0x142A7897);
+        for (int y = 0; y < height - TASKBAR_HEIGHT; y += 32) graphics.fill(0, y, width, y + 1, 0x142A7897);
+        graphics.fill(0, 0, width, 25, 0xE9081929);
+        graphics.fill(0, 24, width, 25, RobOSTheme.CYAN_DIM);
+        drawPixelLogo(graphics, 9, 6, 1);
+        graphics.text(font, "ROBOS", 29, 8, RobOSTheme.CYAN, false);
+        graphics.text(font, "DESKTOP", 77, 8, RobOSTheme.MUTED, false);
+        String connected = robots.size() + " ROBOT" + (robots.size() == 1 ? "" : "S") + " CONNECTED";
+        graphics.text(font, connected, Math.max(150, width - font.width(connected) - 12),
+                8, robots.isEmpty() ? RobOSTheme.AMBER : RobOSTheme.GREEN, false);
 
-        // Top system bar.
-        graphics.fill(0, 0, width, 30, 0xFF091827);
-        graphics.fill(0, 29, width, 30, RobOSTheme.CYAN_DIM);
-        drawPixelLogo(graphics, 10, 7, 1);
-        graphics.text(font, "ROBOS", 31, 10, RobOSTheme.CYAN, false);
-        graphics.text(font, "SYSTEM DESKTOP", 83, 10, RobOSTheme.MUTED, false);
-        String online = "● " + (robots.isEmpty() ? "NO ROBOTS" : robots.size() + " ROBOT" + (robots.size() == 1 ? "" : "S"));
-        graphics.text(font, online, Math.max(135, width - font.width(online) - 12), 10,
-                robots.isEmpty() ? RobOSTheme.AMBER : RobOSTheme.GREEN, false);
-
-        // Left application dock.
-        graphics.fill(0, 30, 56, height - 24, 0xE8091929);
-        graphics.fill(55, 30, 56, height - 24, RobOSTheme.BORDER);
-        drawDockIcon(graphics, 14, 48, "H", RobOSTheme.CYAN, true);
-        drawDockIcon(graphics, 14, 91, "F", 0xFFFFC76A, false);
-        drawDockIcon(graphics, 14, 134, "L", 0xFF94A8FF, false);
-        graphics.text(font, "HUB", 17, 75, RobOSTheme.MUTED, false);
-        graphics.text(font, "FILES", 12, 118, RobOSTheme.MUTED, false);
-        graphics.text(font, "LOGS", 15, 161, RobOSTheme.MUTED, false);
-
-        int contentX = 72;
-        int contentRight = width - 14;
-        graphics.text(font, "ROBOT HUB", contentX, 43, RobOSTheme.TEXT, false);
-        graphics.text(font, "SELECT A UNIT TO ACCESS ITS WORKSPACE",
-                contentX, 57, RobOSTheme.MUTED, false);
-        graphics.fill(contentX, 72, contentRight, 73, RobOSTheme.BORDER);
-        graphics.text(font, shorten(status == null ? "SYSTEM READY" : status, contentRight - contentX),
-                contentX, 88, pendingOpenFile == null ? RobOSTheme.MUTED : RobOSTheme.AMBER, false);
-
-        String countText = String.format("%02d CONNECTED", robots.size());
-        graphics.text(font, countText, Math.max(contentX, contentRight - font.width(countText)),
-                80, RobOSTheme.CYAN_DIM, false);
-
-        if (robots.isEmpty()) {
-            drawEmptyState(graphics, contentX, 106, contentRight - contentX);
-        } else {
-            drawRobotCards(graphics, contentX, 104, contentRight - contentX);
-        }
+        for (DesktopIcon icon : icons) drawDesktopIcon(graphics, icon);
 
         // Bottom taskbar.
-        graphics.fill(0, height - 24, width, height, 0xFF091827);
-        graphics.fill(0, height - 25, width, height - 24, RobOSTheme.CYAN_DIM);
-        graphics.fill(8, height - 19, 18, height - 9, RobOSTheme.CYAN);
-        graphics.fill(11, height - 22, 15, height - 17, RobOSTheme.CYAN);
-        graphics.text(font, "RobOS", 24, height - 17, RobOSTheme.TEXT, false);
-        graphics.fill(71, height - 20, 72, height - 7, RobOSTheme.BORDER);
-        graphics.text(font, "ROBOT HUB", 82, height - 17, RobOSTheme.CYAN, false);
-        String help = "HELP";
-        graphics.text(font, help, helpX, helpY + 3, RobOSTheme.MUTED, false);
+        int taskY = height - TASKBAR_HEIGHT;
+        graphics.fill(0, taskY, width, height, 0xF0091725);
+        graphics.fill(0, taskY, width, taskY + 1, RobOSTheme.CYAN_DIM);
+        graphics.fill(8, taskY + 6, 58, height - 5, startMenuOpen ? RobOSTheme.PANEL_HOVER : RobOSTheme.PANEL);
+        graphics.text(font, "◈  START", 14, taskY + 11, RobOSTheme.CYAN, false);
+
+        int tx = 66;
+        List<RobOSWindow> open = windows.stream().sorted(Comparator.comparingInt(w -> w.z)).toList();
+        for (RobOSWindow window : open) {
+            if (tx + 104 > width - 76) break;
+            int right = tx + 100;
+            boolean selected = window.id.equals(focusedWindowId) && !window.minimized;
+            graphics.fill(tx, taskY + 5, right, height - 5,
+                    selected ? RobOSTheme.PANEL_HOVER : 0xFF142537);
+            graphics.fill(tx, taskY + 5, right, taskY + 6,
+                    selected ? RobOSTheme.CYAN : RobOSTheme.BORDER);
+            graphics.text(font, shorten(window.title, 88), tx + 6, taskY + 11,
+                    selected ? RobOSTheme.CYAN : RobOSTheme.TEXT, false);
+            tx += 104;
+        }
+
         String clock = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
-        graphics.text(font, clock, Math.max(0, width - font.width(clock) - 12),
-                height - 17, RobOSTheme.TEXT, false);
-        if (pendingOpenFile != null) {
-            graphics.text(font, "OPENING WORKSPACE...", contentX, height - 42,
-                    RobOSTheme.AMBER, false);
-        }
+        graphics.fill(width - 66, taskY + 5, width - 6, height - 5, 0xFF142537);
+        graphics.text(font, clock, width - 47, taskY + 11, RobOSTheme.TEXT, false);
     }
 
-    private void drawRobotCards(GuiGraphicsExtractor graphics, int startX, int startY, int availableWidth) {
-        int gap = 10;
-        int columns = Math.max(1, Math.min(4, (availableWidth + gap) / 142));
-        int cardWidth = Math.max(104, Math.min(156, (availableWidth - gap * (columns - 1)) / columns));
-        int cardHeight = 88;
-        int visibleRows = Math.max(1, (height - startY - 48) / (cardHeight + gap));
-        int visibleCount = Math.min(robots.size(), columns * visibleRows);
-
-        for (int i = 0; i < visibleCount; i++) {
-            RobotCard robot = robots.get(i);
-            int column = i % columns;
-            int row = i / columns;
-            int x = startX + column * (cardWidth + gap);
-            int y = startY + row * (cardHeight + gap);
-            boolean selected = robot.root().equals(selectedRobotRoot);
-            int accent = RobOSTheme.accent(robot.color());
-
-            graphics.fill(x, y, x + cardWidth, y + cardHeight,
-                    selected ? RobOSTheme.PANEL_HOVER : RobOSTheme.PANEL);
-            graphics.fill(x, y, x + cardWidth, y + 1, selected ? RobOSTheme.CYAN : RobOSTheme.BORDER);
-            graphics.fill(x, y + cardHeight - 1, x + cardWidth, y + cardHeight, RobOSTheme.BORDER);
-            graphics.fill(x, y, x + 1, y + cardHeight, RobOSTheme.BORDER);
-            graphics.fill(x + cardWidth - 1, y, x + cardWidth, y + cardHeight, RobOSTheme.BORDER);
-
-            drawRobotAvatar(graphics, x + 10, y + 17, accent);
-            int textX = x + 58;
-            graphics.text(font, shorten(robot.name(), cardWidth - 66), textX, y + 17,
-                    RobOSTheme.TEXT, false);
-            String state = robot.running() ? "RUNNING" : "IDLE";
-            int stateColor = robot.running() ? RobOSTheme.GREEN : RobOSTheme.MUTED;
-            if (robot.charging()) {
-                state = "CHARGING";
-                stateColor = RobOSTheme.CYAN;
+    private void drawDesktopIcon(GuiGraphicsExtractor graphics, DesktopIcon icon) {
+        boolean selected = icon.id.equals(selectedIconId);
+        int x = icon.x, y = icon.y;
+        if (selected) graphics.fill(x - 3, y - 3, x + ICON_WIDTH - 3, y + ICON_HEIGHT - 2, 0x7040CDE8);
+        int accent = icon.type == DesktopIcon.Type.ROBOT
+                ? RobOSTheme.accent(icon.color) : appAccent(icon.type);
+        if (icon.type == DesktopIcon.Type.ROBOT) {
+            drawRobotAvatar(graphics, x + 21, y + 4, accent, 1);
+        } else {
+            drawAppIcon(graphics, x + 17, y + 3, icon.type, accent);
+        }
+        String label = shorten(icon.label, ICON_WIDTH);
+        graphics.text(font, label, x + (ICON_WIDTH - font.width(label)) / 2, y + 51,
+                RobOSTheme.TEXT, false);
+        if (icon.type == DesktopIcon.Type.ROBOT) {
+            RobotInfo robot = findRobot(icon.root);
+            if (robot != null) {
+                String state = robot.running() ? "RUNNING" : robot.charging() ? "CHARGING" : "IDLE";
+                graphics.text(font, state, x + (ICON_WIDTH - font.width(state)) / 2, y + 63,
+                        robot.running() ? RobOSTheme.GREEN : RobOSTheme.MUTED, false);
             }
-            graphics.text(font, state, textX, y + 31, stateColor, false);
-            graphics.text(font, "BAT " + robot.battery() + "%", textX, y + 47,
-                    robot.battery() <= 20 ? RobOSTheme.AMBER : RobOSTheme.MUTED, false);
-            int batteryWidth = Math.max(30, cardWidth - 70);
-            graphics.fill(textX, y + 63, textX + batteryWidth, y + 67, 0xFF1B3448);
-            int fill = batteryWidth * robot.battery() / 100;
-            if (fill > 0) graphics.fill(textX, y + 63, textX + fill, y + 67,
-                    robot.battery() <= 20 ? RobOSTheme.AMBER : accent);
-            graphics.text(font, "DOUBLE CLICK TO OPEN", x + 10, y + 75,
-                    0xFF64869A, false);
-        }
-        if (robots.size() > visibleCount) {
-            graphics.text(font, "+" + (robots.size() - visibleCount) + " MORE UNITS",
-                    startX, startY + visibleRows * (cardHeight + gap), RobOSTheme.MUTED, false);
+        } else {
+            graphics.text(font, "APP", x + 29, y + 63, RobOSTheme.MUTED, false);
         }
     }
 
-    private void drawRobotAvatar(GuiGraphicsExtractor graphics, int x, int y, int accent) {
-        // A compact pixel-art face, tinted with the robot's actual dye color.
-        graphics.fill(x + 9, y, x + 15, y + 5, accent);
-        graphics.fill(x + 11, y - 4, x + 13, y + 1, RobOSTheme.CYAN);
-        graphics.fill(x + 3, y + 7, x + 29, y + 31, 0xFF06111D);
-        graphics.fill(x + 5, y + 5, x + 27, y + 29, accent);
-        graphics.fill(x + 8, y + 8, x + 24, y + 25, 0xFF0A1A2A);
-        graphics.fill(x + 10, y + 12, x + 13, y + 17, RobOSTheme.CYAN);
-        graphics.fill(x + 19, y + 12, x + 22, y + 17, RobOSTheme.CYAN);
-        graphics.fill(x + 13, y + 21, x + 19, y + 23, 0xFFB3F7FF);
-        graphics.fill(x, y + 13, x + 4, y + 22, accent);
-        graphics.fill(x + 28, y + 13, x + 32, y + 22, accent);
+    private void drawAppIcon(GuiGraphicsExtractor graphics, int x, int y, DesktopIcon.Type type, int accent) {
+        graphics.fill(x, y + 4, x + 42, y + 42, 0xFF0B2033);
+        graphics.fill(x, y + 4, x + 42, y + 5, accent);
+        graphics.fill(x, y + 41, x + 42, y + 42, RobOSTheme.BORDER);
+        switch (type) {
+            case COMPUTER -> {
+                graphics.fill(x + 7, y + 10, x + 35, y + 29, accent);
+                graphics.fill(x + 10, y + 13, x + 32, y + 26, 0xFF071321);
+                graphics.fill(x + 19, y + 29, x + 23, y + 35, RobOSTheme.TEXT);
+                graphics.fill(x + 13, y + 35, x + 29, y + 37, accent);
+            }
+            case TERMINAL -> {
+                graphics.text(font, ">_", x + 8, y + 16, accent, false);
+                graphics.fill(x + 8, y + 31, x + 32, y + 33, RobOSTheme.MUTED);
+            }
+            case SYSTEM -> {
+                graphics.fill(x + 11, y + 11, x + 31, y + 31, accent);
+                graphics.fill(x + 16, y + 16, x + 26, y + 26, 0xFF071321);
+                graphics.fill(x + 19, y + 5, x + 23, y + 11, RobOSTheme.CYAN);
+            }
+            case HELP -> {
+                graphics.fill(x + 11, y + 9, x + 31, y + 34, accent);
+                graphics.fill(x + 15, y + 13, x + 27, y + 15, 0xFF071321);
+                graphics.fill(x + 15, y + 19, x + 27, y + 21, 0xFF071321);
+            }
+            default -> { }
+        }
     }
 
-    private void drawDockIcon(GuiGraphicsExtractor graphics, int x, int y, String label,
-                              int accent, boolean active) {
-        graphics.fill(x, y, x + 28, y + 24, active ? RobOSTheme.PANEL_HOVER : RobOSTheme.PANEL);
-        graphics.fill(x, y, x + 28, y + 1, active ? RobOSTheme.CYAN : RobOSTheme.BORDER);
-        graphics.fill(x, y + 23, x + 28, y + 24, RobOSTheme.BORDER);
-        graphics.text(font, label, x + 10, y + 8, accent, false);
+    private void drawWindow(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        int x = window.x, y = window.y, w = window.width, h = window.height;
+        boolean focused = window.id.equals(focusedWindowId);
+        graphics.fill(x - 2, y - 2, x + w + 2, y + h + 2, 0xA0000000);
+        graphics.fill(x, y, x + w, y + h, RobOSTheme.BACKGROUND_ALT);
+        graphics.fill(x, y, x + w, y + 1, focused ? RobOSTheme.CYAN : RobOSTheme.BORDER);
+        graphics.fill(x, y + h - 1, x + w, y + h, RobOSTheme.BORDER);
+        graphics.fill(x, y, x + 1, y + h, RobOSTheme.BORDER);
+        graphics.fill(x + w - 1, y, x + w, y + h, RobOSTheme.BORDER);
+        graphics.fill(x + 1, y + 1, x + w - 1, y + TITLE_HEIGHT,
+                focused ? 0xFF122B40 : 0xFF0D2032);
+        graphics.text(font, "◈", x + 8, y + 7, RobOSTheme.CYAN, false);
+        graphics.text(font, shorten(window.title, w - 80), x + 22, y + 7, RobOSTheme.TEXT, false);
+        drawWindowButton(graphics, x + w - 39, y + 4, false);
+        drawWindowButton(graphics, x + w - 20, y + 4, true);
+        graphics.fill(x + 8, y + 27, x + w - 8, y + 28, RobOSTheme.BORDER);
+
+        switch (window.type) {
+            case WORKSPACE -> drawWorkspace(graphics, window);
+            case EDITOR -> drawEditorFrame(graphics, window);
+            case LOGS -> drawLogs(graphics, window);
+            case FILE_VIEWER -> drawFileViewer(graphics, window);
+            case TERMINAL -> drawTerminal(graphics, window);
+            case SYSTEM -> drawSystemInfo(graphics, window);
+            case HUB -> drawHub(graphics, window);
+        }
     }
 
-    private void drawEmptyState(GuiGraphicsExtractor graphics, int x, int y, int w) {
-        int panelWidth = Math.max(100, Math.min(250, w - 12));
-        int panelX = x + Math.max(0, (w - panelWidth) / 2);
-        graphics.fill(panelX, y + 20, panelX + panelWidth, y + 116, 0xC80C1D2E);
-        graphics.fill(panelX, y + 20, panelX + panelWidth, y + 21, RobOSTheme.BORDER);
-        drawRobotAvatar(graphics, panelX + panelWidth / 2 - 16, y + 34, RobOSTheme.CYAN_DIM);
-        String title = "NO ROBOTS DETECTED";
-        graphics.text(font, title, panelX + (panelWidth - font.width(title)) / 2,
-                y + 76, RobOSTheme.TEXT, false);
-        String hint = "PLACE A ROBOT NEAR THE COMPUTER";
-        graphics.text(font, hint, panelX + (panelWidth - font.width(hint)) / 2,
-                y + 91, RobOSTheme.MUTED, false);
+    private void drawWindowButton(GuiGraphicsExtractor graphics, int x, int y, boolean close) {
+        graphics.fill(x, y, x + 15, y + 14, close ? 0xFF5A2637 : 0xFF1D4056);
+        graphics.fill(x, y, x + 15, y + 1, close ? RobOSTheme.RED : RobOSTheme.CYAN_DIM);
+        if (close) {
+            graphics.fill(x + 4, y + 4, x + 11, y + 5, RobOSTheme.TEXT);
+            graphics.fill(x + 7, y + 2, x + 8, y + 12, RobOSTheme.TEXT);
+        } else {
+            graphics.fill(x + 4, y + 7, x + 11, y + 8, RobOSTheme.TEXT);
+        }
+    }
+
+    private void drawWorkspace(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        int x = window.x + 12, y = window.y + 37, right = window.x + window.width - 12;
+        graphics.text(font, window.currentDirectory.isEmpty() ? window.robotName : window.robotName + " / " + window.currentDirectory,
+                x, y, RobOSTheme.CYAN, false);
+        graphics.text(font, "DOUBLE CLICK TO OPEN", Math.max(x, right - font.width("DOUBLE CLICK TO OPEN")),
+                y, RobOSTheme.MUTED, false);
+        graphics.fill(x, y + 15, right, y + 16, RobOSTheme.BORDER);
+        if (!window.currentDirectory.isEmpty()) {
+            graphics.text(font, "←  ..", x, y + 22, RobOSTheme.AMBER, false);
+        }
+        List<FileInfo> files = directChildren(window);
+        int listY = y + (window.currentDirectory.isEmpty() ? 23 : 38);
+        int row = 0;
+        for (FileInfo file : files) {
+            int fy = listY + row * 17;
+            if (fy > window.y + window.height - 26) break;
+            if (file.path().equals(window.selectedFile)) {
+                graphics.fill(x - 3, fy - 2, right, fy + 13, 0xFF17364D);
+            }
+            String glyph = file.directory() ? "▣" : file.name().endsWith(".py") ? "PY" :
+                    file.name().endsWith(".log") ? "LOG" : "TXT";
+            int color = file.directory() ? RobOSTheme.AMBER :
+                    file.name().endsWith(".py") ? RobOSTheme.CYAN : RobOSTheme.TEXT;
+            graphics.text(font, glyph + "   " + file.name(), x + 4, fy, color, false);
+            row++;
+        }
+        if (files.isEmpty()) {
+            graphics.text(font, "THIS FOLDER IS EMPTY", x + 8, listY + 8, RobOSTheme.MUTED, false);
+        }
+        graphics.text(font, files.size() + " ITEMS", x, window.y + window.height - 17,
+                RobOSTheme.MUTED, false);
+    }
+
+    private void drawEditorFrame(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        graphics.text(font, window.filePath, window.x + 12, window.y + 36, RobOSTheme.CYAN, false);
+        int y = window.y + window.height - 29;
+        drawActionButton(graphics, window.x + 10, y, 48, "SAVE", RobOSTheme.CYAN_DIM);
+        drawActionButton(graphics, window.x + 64, y, 48, "RUN", RobOSTheme.GREEN);
+        drawActionButton(graphics, window.x + 118, y, 48, "STOP", RobOSTheme.AMBER);
+        graphics.text(font, shorten(window.status, window.width - 190), window.x + 178, y + 5,
+                window.status.startsWith("ERROR") ? RobOSTheme.RED : RobOSTheme.MUTED, false);
+    }
+
+    private void drawLogs(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        graphics.text(font, window.filePath, window.x + 12, window.y + 36, RobOSTheme.CYAN, false);
+        String[] lines = window.content.split("\\R");
+        int max = Math.max(1, (window.height - 76) / 10);
+        int start = Math.max(0, lines.length - max);
+        graphics.enableScissor(window.x + 10, window.y + 52, window.x + window.width - 10,
+                window.y + window.height - 28);
+        for (int i = start; i < lines.length; i++) {
+            graphics.text(font, shorten(lines[i], window.width - 28),
+                    window.x + 12, window.y + 53 + (i - start) * 10,
+                    lines[i].contains("ERROR") ? RobOSTheme.RED : RobOSTheme.TEXT, false);
+        }
+        graphics.disableScissor();
+        graphics.text(font, "READ ONLY  ·  " + lines.length + " LINES",
+                window.x + 12, window.y + window.height - 17, RobOSTheme.MUTED, false);
+    }
+
+    private void drawFileViewer(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        graphics.text(font, window.filePath, window.x + 12, window.y + 36, RobOSTheme.CYAN, false);
+        String[] lines = window.content.split("\\R", -1);
+        int max = Math.max(1, (window.height - 70) / 10);
+        int start = Math.max(0, Math.min(window.scrollLine, Math.max(0, lines.length - max)));
+        graphics.enableScissor(window.x + 10, window.y + 50,
+                window.x + window.width - 10, window.y + window.height - 10);
+        for (int i = start; i < Math.min(lines.length, start + max); i++) {
+            graphics.text(font, shorten(lines[i], window.width - 28), window.x + 12,
+                    window.y + 52 + (i - start) * 10, RobOSTheme.TEXT, false);
+        }
+        graphics.disableScissor();
+    }
+
+    private void drawTerminal(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        graphics.fill(window.x + 9, window.y + 34, window.x + window.width - 9,
+                window.y + window.height - 10, 0xFF030B13);
+        graphics.text(font, "ROBOS TERMINAL  ·  LOCAL SESSION",
+                window.x + 17, window.y + 43, RobOSTheme.CYAN, false);
+        String[] lines = {
+                "RobOS shell ready.",
+                "Connected robots: " + robots.size(),
+                "Filesystem provider: server",
+                "Python runtime: GraalPy",
+                "Type commands in a future update."
+        };
+        for (int i = 0; i < lines.length; i++) {
+            graphics.text(font, "> " + lines[i], window.x + 17, window.y + 65 + i * 13,
+                    i == 0 ? RobOSTheme.GREEN : RobOSTheme.TEXT, false);
+        }
+        graphics.text(font, "●", window.x + 17, window.y + window.height - 24, RobOSTheme.CYAN, false);
+        graphics.fill(window.x + 27, window.y + window.height - 21,
+                window.x + 33, window.y + window.height - 20, RobOSTheme.CYAN);
+    }
+
+    private void drawSystemInfo(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        int x = window.x + 14, y = window.y + 42;
+        graphics.text(font, "ROBOS SYSTEM MONITOR", x, y, RobOSTheme.CYAN, false);
+        graphics.text(font, "Fabric / Minecraft 26.4", x, y + 18, RobOSTheme.TEXT, false);
+        graphics.text(font, "Connected units: " + robots.size(), x, y + 32, RobOSTheme.TEXT, false);
+        graphics.text(font, "Computer position: " + computerPos.toShortString(), x, y + 46, RobOSTheme.MUTED, false);
+        graphics.text(font, "Network status: " + shorten(status, 180), x, y + 60, RobOSTheme.MUTED, false);
+    }
+
+    private void drawHub(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        int x = window.x + 12, y = window.y + 38;
+        graphics.text(font, "CONNECTED ROBOTS", x, y, RobOSTheme.CYAN, false);
+        int row = 0;
+        for (RobotInfo robot : robots) {
+            int ry = y + 22 + row * 24;
+            drawRobotAvatar(graphics, x, ry - 2, RobOSTheme.accent(robot.color()), 0);
+            graphics.text(font, robot.name(), x + 32, ry + 1, RobOSTheme.TEXT, false);
+            String state = robot.running() ? "RUNNING" : robot.charging() ? "CHARGING" : "IDLE";
+            graphics.text(font, state + "  " + robot.battery() + "%",
+                    x + 150, ry + 1, RobOSTheme.MUTED, false);
+            row++;
+        }
+    }
+
+    private void drawActionButton(GuiGraphicsExtractor graphics, int x, int y, int w,
+                                  String label, int accent) {
+        graphics.fill(x, y, x + w, y + 18, 0xFF15344A);
+        graphics.fill(x, y, x + w, y + 1, accent);
+        graphics.fill(x, y + 17, x + w, y + 18, RobOSTheme.BORDER);
+        graphics.text(font, label, x + (w - font.width(label)) / 2, y + 5, RobOSTheme.TEXT, false);
+    }
+
+    private List<FileInfo> directChildren(RobOSWindow window) {
+        String prefix = window.robotRoot + "/" +
+                (window.currentDirectory.isEmpty() ? "" : window.currentDirectory + "/");
+        Map<String, FileInfo> children = new LinkedHashMap<>();
+        for (String line : entriesText.split("\\R")) {
+            String[] parts = line.split("\\|", 3);
+            if (parts.length < 2 || !(parts[0].equals("D") || parts[0].equals("F"))) continue;
+            String path = parts[1];
+            if (!path.startsWith(prefix) || path.equals(window.robotRoot)) continue;
+            String remaining = path.substring(prefix.length());
+            if (remaining.isEmpty()) continue;
+            int slash = remaining.indexOf('/');
+            if (slash >= 0) {
+                String folderName = remaining.substring(0, slash);
+                String folderPath = prefix + folderName;
+                children.putIfAbsent(folderPath, new FileInfo(folderPath, folderName, true));
+            } else {
+                children.put(path, new FileInfo(path, remaining, parts[0].equals("D")));
+            }
+        }
+        return children.values().stream()
+                .sorted(Comparator.comparing(FileInfo::directory).reversed()
+                        .thenComparing(FileInfo::name, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    private RobotInfo findRobot(String root) {
+        return robots.stream().filter(r -> r.root().equals(root)).findFirst().orElse(null);
+    }
+
+    private void openLoadedFile(String root, String file, String content, String newStatus) {
+        RobotInfo robot = findRobot(root);
+        String name = robot == null ? root == null ? "Robot" : root : robot.name();
+        RobOSWindow.Type type;
+        if (file.endsWith("/logs/latest.log")) type = RobOSWindow.Type.LOGS;
+        else if (file.endsWith(".py")) type = RobOSWindow.Type.EDITOR;
+        else type = RobOSWindow.Type.FILE_VIEWER;
+
+        RobOSWindow existing = windows.stream()
+                .filter(w -> w.type == type && w.filePath.equals(file)).findFirst().orElse(null);
+        if (existing != null) {
+            existing.content = content;
+            existing.editorCode = content;
+            existing.lastSentCode = content;
+            existing.status = newStatus == null ? "READY" : newStatus;
+            focusWindow(existing);
+            refreshEditorWidget();
+            return;
+        }
+
+        String fileName = file.substring(file.lastIndexOf('/') + 1);
+        RobOSWindow window = createWindow(type, name + " — " + fileName, root);
+        window.filePath = file;
+        window.content = content;
+        window.editorCode = content;
+        window.lastSentCode = content;
+        window.status = newStatus == null ? "READY" : newStatus;
+        focusWindow(window);
+        refreshEditorWidget();
+    }
+
+    private void requestFile(String root, String relativePath) {
+        if (pendingOpenFile != null) {
+            status = "WAITING FOR FILE SYSTEM";
+            return;
+        }
+        pendingRobotRoot = root;
+        pendingOpenFile = root + "/" + relativePath;
+        status = "OPENING " + relativePath;
+        ClientPlayNetworking.send(new ComputerActionPayload(
+                computerPos, "open", pendingOpenFile, ""
+        ));
+    }
+
+    private void sendAction(String action, RobOSWindow window, String code) {
+        if (window == null || window.filePath.isBlank()) return;
+        ClientPlayNetworking.send(new ComputerActionPayload(computerPos, action, window.filePath,
+                code == null ? "" : code));
+    }
+
+    private void openRobotWorkspace(RobotInfo robot) {
+        if (robot == null) return;
+        RobOSWindow existing = windows.stream()
+                .filter(w -> w.type == RobOSWindow.Type.WORKSPACE && robot.root().equals(w.robotRoot))
+                .findFirst().orElse(null);
+        if (existing != null) {
+            existing.minimized = false;
+            focusWindow(existing);
+            return;
+        }
+        RobOSWindow window = createWindow(RobOSWindow.Type.WORKSPACE, robot.name() + " — Files", robot.root());
+        window.robotName = robot.name();
+        focusWindow(window);
+    }
+
+    private void openDesktopIcon(DesktopIcon icon) {
+        switch (icon.type) {
+            case ROBOT -> openRobotWorkspace(findRobot(icon.root));
+            case COMPUTER -> openWindow(RobOSWindow.Type.HUB, "Robot Hub", null);
+            case TERMINAL -> openWindow(RobOSWindow.Type.TERMINAL, "Terminal", null);
+            case SYSTEM -> openWindow(RobOSWindow.Type.SYSTEM, "System Monitor", null);
+            case HELP -> requestHelp();
+        }
+    }
+
+    private void requestHelp() {
+        if (pendingOpenFile != null) return;
+        pendingRobotRoot = null;
+        pendingOpenFile = "help/info.rtf";
+        ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "open", pendingOpenFile, ""));
+    }
+
+    private void openWindow(RobOSWindow.Type type, String title, String robotRoot) {
+        RobOSWindow window = createWindow(type, title, robotRoot);
+        focusWindow(window);
+    }
+
+    private RobOSWindow createWindow(RobOSWindow.Type type, String title, String robotRoot) {
+        int w = Math.min(type == RobOSWindow.Type.EDITOR ? 530 : 460, width - 26);
+        int h = Math.min(type == RobOSWindow.Type.EDITOR ? 360 : 300, height - TASKBAR_HEIGHT - 30);
+        int offset = (windows.size() % 5) * 18;
+        RobOSWindow window = new RobOSWindow("window-" + nextWindowId++, type, title,
+                Math.max(8, (width - w) / 2 + offset),
+                Math.max(30, (height - TASKBAR_HEIGHT - h) / 2 + offset),
+                w, h, zCounter++, robotRoot);
+        windows.add(window);
+        return window;
+    }
+
+    private void focusWindow(RobOSWindow window) {
+        if (window == null) return;
+        window.minimized = false;
+        window.z = ++zCounter;
+        focusedWindowId = window.id;
+        startMenuOpen = false;
+        refreshEditorWidget();
+    }
+
+    private RobOSWindow focusedWindow() {
+        return windows.stream().filter(w -> w.id.equals(focusedWindowId) && !w.minimized)
+                .findFirst().orElse(null);
+    }
+
+    private void refreshEditorWidget() {
+        if (editorWidget != null && editorWidgetWindowId != null) {
+            RobOSWindow previous = findWindow(editorWidgetWindowId);
+            if (previous != null) previous.editorCode = editorWidget.getValue();
+        }
+        clearWidgets();
+        editorWidget = null;
+        editorWidgetWindowId = null;
+        RobOSWindow active = focusedWindow();
+        if (active == null || active.type != RobOSWindow.Type.EDITOR) return;
+
+        int editorX = active.x + 10;
+        int editorY = active.y + 55;
+        int editorWidth = Math.max(100, active.width - 20);
+        int editorHeight = Math.max(80, active.height - 93);
+        editorWidget = MultiLineEditBox.builder()
+                .setX(editorX).setY(editorY)
+                .setTextColor(0xFFE6F7FF)
+                .setTextShadow(false)
+                .setCursorColor(RobOSTheme.CYAN)
+                .setShowBackground(false)
+                .setShowDecorations(true)
+                .build(font, editorWidth, editorHeight, Component.literal(active.filePath));
+        editorWidget.setCharacterLimit(32_768);
+        editorWidget.setLineLimit(900);
+        editorWidget.setValue(active.editorCode);
+        editorWidget.setFocused(true);
+        lastEditorValue = active.editorCode;
+        editorWidgetWindowId = active.id;
+        addRenderableWidget(editorWidget);
+    }
+
+    private RobOSWindow findWindow(String id) {
+        return windows.stream().filter(w -> w.id.equals(id)).findFirst().orElse(null);
+    }
+
+    private void closeWindow(RobOSWindow window) {
+        if (window == null) return;
+        if (editorWidget != null && window.id.equals(editorWidgetWindowId)) {
+            window.editorCode = editorWidget.getValue();
+            editorWidget = null;
+            editorWidgetWindowId = null;
+        }
+        windows.remove(window);
+        focusedWindowId = windows.stream().filter(w -> !w.minimized)
+                .max(Comparator.comparingInt(w -> w.z)).map(w -> w.id).orElse(null);
+        refreshEditorWidget();
+    }
+
+    private void minimizeWindow(RobOSWindow window) {
+        if (window == null) return;
+        if (editorWidget != null && window.id.equals(editorWidgetWindowId)) {
+            window.editorCode = editorWidget.getValue();
+            editorWidget = null;
+            editorWidgetWindowId = null;
+        }
+        window.minimized = true;
+        focusedWindowId = windows.stream().filter(w -> !w.minimized)
+                .max(Comparator.comparingInt(w -> w.z)).map(w -> w.id).orElse(null);
+        refreshEditorWidget();
+    }
+
+    private int desktopBottom() {
+        return height - TASKBAR_HEIGHT - 4;
+    }
+
+    private boolean inside(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (isBooting()) return true;
+        double mx = event.x(), my = event.y();
+        int button = event.buttonInfo().button();
+        boolean left = button == InputConstants.MOUSE_BUTTON_LEFT;
+        boolean right = button == InputConstants.MOUSE_BUTTON_RIGHT;
+
+        if (startMenuOpen && left) {
+            int menuX = 8, menuY = height - TASKBAR_HEIGHT - 158;
+            if (inside(mx, my, menuX, menuY, 178, 152)) {
+                int item = (int) ((my - menuY - 29) / 29);
+                startMenuOpen = false;
+                if (item == 0) openWindow(RobOSWindow.Type.HUB, "Robot Hub", null);
+                else if (item == 1) openWindow(RobOSWindow.Type.TERMINAL, "Terminal", null);
+                else if (item == 2) openWindow(RobOSWindow.Type.SYSTEM, "System Monitor", null);
+                else if (item == 3) requestHelp();
+                return true;
+            }
+            startMenuOpen = false;
+        }
+
+        if (desktopContextMenu && left) {
+            desktopContextMenu = false;
+            rebuildDesktopIcons();
+            return true;
+        }
+
+        if (left && my >= height - TASKBAR_HEIGHT) {
+            if (mx < 64) {
+                startMenuOpen = !startMenuOpen;
+                return true;
+            }
+            int tx = 66;
+            for (RobOSWindow window : windows.stream().sorted(Comparator.comparingInt(w -> w.z)).toList()) {
+                if (inside(mx, my, tx, height - TASKBAR_HEIGHT + 4, 100, TASKBAR_HEIGHT - 8)) {
+                    if (!window.minimized && window.id.equals(focusedWindowId)) minimizeWindow(window);
+                    else focusWindow(window);
+                    return true;
+                }
+                tx += 104;
+            }
+            return true;
+        }
+
+        // Window controls and title-bar dragging take precedence over desktop icons.
+        List<RobOSWindow> topDown = windows.stream().filter(w -> !w.minimized)
+                .sorted(Comparator.comparingInt((RobOSWindow w) -> w.z).reversed()).toList();
+        for (RobOSWindow window : topDown) {
+            if (!inside(mx, my, window.x, window.y, window.width, window.height)) continue;
+            focusWindow(window);
+            if (my < window.y + TITLE_HEIGHT) {
+                if (inside(mx, my, window.x + window.width - 22, window.y + 3, 17, 16)) {
+                    closeWindow(window);
+                    return true;
+                }
+                if (inside(mx, my, window.x + window.width - 41, window.y + 3, 17, 16)) {
+                    minimizeWindow(window);
+                    return true;
+                }
+                draggingWindowId = window.id;
+                dragOffsetX = (int) mx - window.x;
+                dragOffsetY = (int) my - window.y;
+                return true;
+            }
+            if (window.type == RobOSWindow.Type.EDITOR && window.id.equals(editorWidgetWindowId)) {
+                int buttonY = window.y + window.height - 29;
+                if (inside(mx, my, window.x + 10, buttonY, 48, 18)) {
+                    window.editorCode = editorWidget.getValue();
+                    window.lastSentCode = window.editorCode;
+                    window.status = "SAVING...";
+                    sendAction("save", window, window.editorCode);
+                    return true;
+                }
+                if (inside(mx, my, window.x + 64, buttonY, 48, 18)) {
+                    window.editorCode = editorWidget.getValue();
+                    window.lastSentCode = window.editorCode;
+                    window.status = "STARTING...";
+                    sendAction("run", window, window.editorCode);
+                    return true;
+                }
+                if (inside(mx, my, window.x + 118, buttonY, 48, 18)) {
+                    window.status = "STOPPING...";
+                    sendAction("stop", window, "");
+                    return true;
+                }
+                if (inside(mx, my, window.x + 8, window.y + 52, window.width - 16, window.height - 88)) {
+                    return super.mouseClicked(event, doubleClick);
+                }
+            }
+            if (window.type == RobOSWindow.Type.WORKSPACE) {
+                int contentY = window.y + 60;
+                if (!window.currentDirectory.isEmpty() &&
+                        inside(mx, my, window.x + 8, window.y + 54, 54, 18)) {
+                    int slash = window.currentDirectory.lastIndexOf('/');
+                    window.currentDirectory = slash < 0 ? "" : window.currentDirectory.substring(0, slash);
+                    return true;
+                }
+                List<FileInfo> files = directChildren(window);
+                for (int i = 0; i < files.size(); i++) {
+                    int fy = contentY + (window.currentDirectory.isEmpty() ? 0 : 15) + i * 17;
+                    if (inside(mx, my, window.x + 8, fy - 2, window.width - 16, 16)) {
+                        FileInfo file = files.get(i);
+                        window.selectedFile = file.path();
+                        if (doubleClick) {
+                            if (file.directory()) {
+                                String prefix = window.robotRoot + "/";
+                                window.currentDirectory = file.path().startsWith(prefix)
+                                        ? file.path().substring(prefix.length()) : "";
+                            } else {
+                                requestFile(window.robotRoot, file.path().substring((window.robotRoot + "/").length()));
+                            }
+                        }
+                        return true;
+                    }
+                }
+            }
+            if (window.type == RobOSWindow.Type.FILE_VIEWER || window.type == RobOSWindow.Type.LOGS) {
+                // Viewer windows are read-only; wheel scrolling is handled below.
+                return true;
+            }
+            if (window.type != RobOSWindow.Type.EDITOR) return true;
+        }
+
+        if (right) {
+            desktopContextMenu = true;
+            startMenuOpen = false;
+            return true;
+        }
+
+        if (left) {
+            for (int i = icons.size() - 1; i >= 0; i--) {
+                DesktopIcon icon = icons.get(i);
+                if (inside(mx, my, icon.x, icon.y, ICON_WIDTH, ICON_HEIGHT)) {
+                    selectedIconId = icon.id;
+                    if (doubleClick) {
+                        openDesktopIcon(icon);
+                    } else {
+                        draggingIconId = icon.id;
+                        dragOffsetX = (int) mx - icon.x;
+                        dragOffsetY = (int) my - icon.y;
+                    }
+                    return true;
+                }
+            }
+            selectedIconId = null;
+            return true;
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (draggingWindowId != null) {
+            RobOSWindow window = findWindow(draggingWindowId);
+            if (window != null) {
+                window.x = Math.max(0, Math.min(width - 80, (int) mouseX - dragOffsetX));
+                window.y = Math.max(25, Math.min(height - TASKBAR_HEIGHT - 28,
+                        (int) mouseY - dragOffsetY));
+            }
+            return true;
+        }
+        if (draggingIconId != null) {
+            DesktopIcon icon = icons.stream().filter(i -> i.id.equals(draggingIconId)).findFirst().orElse(null);
+            if (icon != null) {
+                icon.x = Math.max(0, Math.min(width - ICON_WIDTH, (int) mouseX - dragOffsetX));
+                icon.y = Math.max(28, Math.min(desktopBottom() - ICON_HEIGHT, (int) mouseY - dragOffsetY));
+                iconPositions.put(icon.id, new Point(icon.x, icon.y));
+            }
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        draggingWindowId = null;
+        draggingIconId = null;
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        for (RobOSWindow window : windows) {
+            if (window.minimized || !inside(mouseX, mouseY, window.x, window.y, window.width, window.height)) continue;
+            if (window.type == RobOSWindow.Type.FILE_VIEWER || window.type == RobOSWindow.Type.WORKSPACE) {
+                window.scrollLine = Math.max(0, window.scrollLine - (int) Math.round(scrollY * 3));
+                return true;
+            }
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (isBooting()) return true;
+        if (event.isEscape()) {
+            if (startMenuOpen || desktopContextMenu) {
+                startMenuOpen = false;
+                desktopContextMenu = false;
+            } else if (focusedWindow() != null) {
+                minimizeWindow(focusedWindow());
+            } else {
+                onClose();
+            }
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
+    private void drawStartMenu(GuiGraphicsExtractor graphics) {
+        int x = 8, y = height - TASKBAR_HEIGHT - 158;
+        graphics.fill(x, y, x + 178, y + 152, 0xF00B1C2B);
+        graphics.fill(x, y, x + 178, y + 1, RobOSTheme.CYAN);
+        graphics.text(font, "ROBOS APPLICATIONS", x + 10, y + 10, RobOSTheme.CYAN, false);
+        String[] items = {"Robot Hub", "Terminal", "System Monitor", "Documentation"};
+        for (int i = 0; i < items.length; i++) {
+            int iy = y + 31 + i * 29;
+            graphics.fill(x + 6, iy - 4, x + 172, iy + 21, 0xFF132B40);
+            graphics.text(font, items[i], x + 14, iy + 3, RobOSTheme.TEXT, false);
+        }
+    }
+
+    private void drawDesktopContextMenu(GuiGraphicsExtractor graphics) {
+        int x = 8, y = height - TASKBAR_HEIGHT - 54;
+        graphics.fill(x, y, x + 142, y + 48, 0xF00B1C2B);
+        graphics.fill(x, y, x + 142, y + 1, RobOSTheme.CYAN);
+        graphics.text(font, "REFRESH DESKTOP", x + 9, y + 10, RobOSTheme.TEXT, false);
+        graphics.text(font, "SYSTEM SETTINGS", x + 9, y + 29, RobOSTheme.MUTED, false);
+    }
+
+    private void drawRobotAvatar(GuiGraphicsExtractor graphics, int x, int y, int accent, int extra) {
+        int scale = 1 + extra;
+        graphics.fill(x + 12 * scale, y, x + 18 * scale, y + 5 * scale, accent);
+        graphics.fill(x + 14 * scale, y - 4 * scale, x + 16 * scale, y + scale, RobOSTheme.CYAN);
+        graphics.fill(x + 3 * scale, y + 7 * scale, x + 29 * scale, y + 31 * scale, 0xFF06111D);
+        graphics.fill(x + 5 * scale, y + 5 * scale, x + 27 * scale, y + 29 * scale, accent);
+        graphics.fill(x + 8 * scale, y + 8 * scale, x + 24 * scale, y + 25 * scale, 0xFF0A1A2A);
+        graphics.fill(x + 10 * scale, y + 12 * scale, x + 13 * scale, y + 17 * scale, RobOSTheme.CYAN);
+        graphics.fill(x + 19 * scale, y + 12 * scale, x + 22 * scale, y + 17 * scale, RobOSTheme.CYAN);
+        graphics.fill(x + 13 * scale, y + 21 * scale, x + 19 * scale, y + 23 * scale, RobOSTheme.TEXT);
+        graphics.fill(x, y + 13 * scale, x + 4 * scale, y + 22 * scale, accent);
+        graphics.fill(x + 28 * scale, y + 13 * scale, x + 32 * scale, y + 22 * scale, accent);
+    }
+
+    private int appAccent(DesktopIcon.Type type) {
+        return switch (type) {
+            case COMPUTER -> RobOSTheme.CYAN;
+            case TERMINAL -> RobOSTheme.GREEN;
+            case SYSTEM -> RobOSTheme.accent("purple");
+            case HELP -> RobOSTheme.AMBER;
+            default -> RobOSTheme.CYAN;
+        };
     }
 
     private void drawPixelLogo(GuiGraphicsExtractor graphics, int x, int y, int scale) {
@@ -322,98 +1012,12 @@ public final class RobOSScreen extends Screen {
     }
 
     private String shorten(String value, int maxWidth) {
-        String result = value == null ? "Robot" : value;
-        while (result.length() > 3 && font.width(result) > maxWidth) {
+        if (value == null) return "";
+        String result = value;
+        while (result.length() > 2 && font.width(result) > maxWidth) {
             result = result.substring(0, result.length() - 2) + "…";
         }
         return result;
-    }
-
-    private void openRobot(RobotCard robot) {
-        openRobotFile(robot, "main.py");
-    }
-
-    private void openRobotFile(RobotCard robot, String relativePath) {
-        if (robot == null || pendingOpenFile != null) return;
-        selectedRobotRoot = robot.root();
-        pendingOpenFile = robot.root() + "/" + relativePath;
-        status = "OPENING " + robot.name();
-        ClientPlayNetworking.send(new ComputerActionPayload(
-                computerPos, "open", pendingOpenFile, ""
-        ));
-    }
-
-    private void openHelp() {
-        if (pendingOpenFile != null) return;
-        pendingOpenFile = "help/info.rtf";
-        ClientPlayNetworking.send(new ComputerActionPayload(
-                computerPos, "open", pendingOpenFile, ""
-        ));
-    }
-
-    @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (isBooting()) return true;
-        if (event.buttonInfo().button() != InputConstants.MOUSE_BUTTON_LEFT) {
-            return super.mouseClicked(event, doubleClick);
-        }
-
-        double mouseX = event.x();
-        double mouseY = event.y();
-        if (mouseY >= height - 24 && mouseX >= helpX - 4 && mouseX <= helpX + 36) {
-            openHelp();
-            return true;
-        }
-
-        if (mouseX >= 0 && mouseX < 56) {
-            if ((mouseY >= 86 && mouseY < 126) || (mouseY >= 129 && mouseY < 174)) {
-                if (selectedRobotRoot == null) {
-                    status = "SELECT A ROBOT FIRST";
-                    return true;
-                }
-                RobotCard selected = robots.stream()
-                        .filter(r -> r.root().equals(selectedRobotRoot)).findFirst().orElse(null);
-                if (mouseY < 126) openRobotFile(selected, "main.py");
-                else openRobotFile(selected, "logs/latest.log");
-                return true;
-            }
-            return true;
-        }
-
-        int startX = 72;
-        int startY = 104;
-        int availableWidth = width - startX - 14;
-        int gap = 10;
-        int columns = Math.max(1, Math.min(4, (availableWidth + gap) / 142));
-        int cardWidth = Math.max(104, Math.min(156, (availableWidth - gap * (columns - 1)) / columns));
-        int cardHeight = 88;
-        for (int i = 0; i < robots.size(); i++) {
-            int column = i % columns;
-            int row = i / columns;
-            int x = startX + column * (cardWidth + gap);
-            int y = startY + row * (cardHeight + gap);
-            if (mouseX >= x && mouseX < x + cardWidth && mouseY >= y && mouseY < y + cardHeight) {
-                RobotCard robot = robots.get(i);
-                selectedRobotRoot = robot.root();
-                if (doubleClick) openRobot(robot);
-                return true;
-            }
-        }
-        return super.mouseClicked(event, doubleClick);
-    }
-
-    @Override
-    public boolean keyPressed(KeyEvent event) {
-        if (isBooting()) return true;
-        if (event.isEscape()) {
-            onClose();
-            return true;
-        }
-        if (event.isConfirmation() && selectedRobotRoot != null) {
-            robots.stream().filter(r -> r.root().equals(selectedRobotRoot)).findFirst().ifPresent(this::openRobot);
-            return true;
-        }
-        return super.keyPressed(event);
     }
 
     @Override
