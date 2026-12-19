@@ -6,6 +6,7 @@ import com.google.gson.reflect.TypeToken;
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.registry.ModEntities;
+import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -149,7 +150,9 @@ public final class RobotItem extends Item {
         ItemStack stack = createStack(program, logs, robotName, files);
         CompoundTag tag = stack.get(DataComponents.CUSTOM_DATA).copyTag();
         tag.putString(DIRECTORIES_KEY, GSON.toJson(directories == null ? DEFAULT_DIRECTORIES : directories));
-        tag.putInt("robot_battery", Math.max(1, Math.min(100, battery)));
+        int batteryCapacity = RobotUpgrade.hasUpgrade(upgrades, RobotUpgrade.EXTENDED_BATTERY) ? 250 : 100;
+        tag.putInt("robot_battery_capacity", batteryCapacity);
+        tag.putInt("robot_battery", Math.max(1, Math.min(batteryCapacity, battery)));
         tag.putString(COLOR_KEY, RobotEntity.normalizeRobotColor(robotColor));
         RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registries);
 
@@ -170,7 +173,8 @@ public final class RobotItem extends Item {
     public static int getBatteryLevel(ItemStack stack) {
         CustomData data = stack.get(DataComponents.CUSTOM_DATA);
         if (data == null || data.isEmpty()) return 100;
-        return Math.max(1, Math.min(100, data.copyTag().getInt("robot_battery").orElse(100)));
+        int capacity = Math.max(100, Math.min(250, data.copyTag().getInt("robot_battery_capacity").orElse(100)));
+        return Math.max(1, Math.min(capacity, data.copyTag().getInt("robot_battery").orElse(100)));
     }
 
     public static Set<String> getProgramDirectories(ItemStack stack) {

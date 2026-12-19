@@ -48,6 +48,12 @@ public enum RobotUpgrade {
         return mask;
     }
 
+    public static boolean hasUpgrade(List<ItemStack> slots, RobotUpgrade target) {
+        if (slots == null || target == null) return false;
+        for (ItemStack stack : slots) if (target.matches(stack)) return true;
+        return false;
+    }
+
     public static boolean isUpgradeItem(ItemStack stack) {
         for (RobotUpgrade upgrade : values()) if (upgrade.matches(stack)) return true;
         return false;

@@ -303,12 +303,12 @@ public final class RobotEntity extends PathfinderMob {
             finishAction(true);
             return;
         }
-        if (actionTicks > 40) {
+        if (actionTicks > (hasUpgrade(RobotUpgrade.TURBO_SERVOS) ? 30 : 40)) {
             finishAction(false);
             return;
         }
 
-        double step = Math.min(0.16D, remaining);
+        double step = Math.min(hasUpgrade(RobotUpgrade.TURBO_SERVOS) ? 0.24D : 0.16D, remaining);
         double requestedX = dx / remaining * step;
         double requestedZ = dz / remaining * step;
         double beforeX = getX();
@@ -372,7 +372,7 @@ public final class RobotEntity extends PathfinderMob {
         }
 
         moveWithGravity(0.0D, 0.0D);
-        miningProgress = Math.min(1.0F, miningProgress + miningProgressPerTick);
+        miningProgress = Math.min(1.0F, miningProgress + miningProgressPerTick * getMiningSpeedMultiplier());
         int stage = Math.min(9, (int) (miningProgress * 10.0F));
         if (stage != lastMiningStage) {
             serverLevel.destroyBlockProgress(getId(), miningTarget, stage);
@@ -554,6 +554,18 @@ public final class RobotEntity extends PathfinderMob {
         return getEntityData().get(DATA_BATTERY);
     }
 
+    public boolean hasUpgrade(RobotUpgrade upgrade) {
+        return RobotUpgrade.hasUpgrade(upgrades, upgrade);
+    }
+
+    public int getBatteryCapacity() {
+        return hasUpgrade(RobotUpgrade.EXTENDED_BATTERY) ? 250 : 100;
+    }
+
+    public float getMiningSpeedMultiplier() {
+        return hasUpgrade(RobotUpgrade.TURBO_SERVOS) ? 1.5F : 1.0F;
+    }
+
     private void syncBatteryData() {
         if (!level().isClientSide() && getEntityData().get(DATA_BATTERY) != battery) {
             getEntityData().set(DATA_BATTERY, battery);
@@ -561,7 +573,7 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public void setBatteryLevel(int value) {
-        battery = Math.max(1, Math.min(100, value));
+        battery = Math.max(1, Math.min(getBatteryCapacity(), value));
         batteryDrainTicks = 0;
         chargeTicks = 0;
         syncBatteryData();
@@ -610,36 +622,49 @@ public final class RobotEntity extends PathfinderMob {
         BlockPos feetPos = blockPosition();
         BlockPos station = level().getBlockState(feetPos).is(ModBlocks.CHARGING_STATION)
                 ? feetPos : feetPos.below();
-        boolean poweredStation = onGround() && battery < 100
+        int capacity = getBatteryCapacity();
+        boolean poweredStation = onGround() && battery < capacity
                 && level().getBlockState(station).is(ModBlocks.CHARGING_STATION)
                 && !level().hasNeighborSignal(station);
+        boolean solarCharging = !poweredStation && hasUpgrade(RobotUpgrade.SOLAR_PANEL)
+                && battery < capacity && level().isDay() && level().canSeeSky(blockPosition());
         boolean wasCharging = getEntityData().get(DATA_CHARGING);
-        getEntityData().set(DATA_CHARGING, poweredStation);
+        getEntityData().set(DATA_CHARGING, poweredStation || solarCharging);
 
         if (poweredStation) {
             if (!wasCharging) {
                 playRobotSound(ModSounds.CHARGING, 0.8F, 1.0F);
-                appendLog("[POWER] Charging started. Battery " + battery + "%.");
+                appendLog("[POWER] Charging started. Battery " + battery + "/" + capacity + ".");
             }
             batteryDrainTicks = 0;
             if (++chargeTicks >= 20) {
                 chargeTicks = 0;
-                battery = Math.min(100, battery + 1);
-                if (battery == 100 || battery % 10 == 0) appendLog("[BATTERY] " + battery + "%");
+                battery = Math.min(capacity, battery + 1);
+                if (battery == capacity || battery % 10 == 0) appendLog("[BATTERY] " + battery + "/" + capacity);
+            }
+        } else if (solarCharging) {
+            if (!wasCharging) appendLog("[SOLAR] Solar charging started.");
+            batteryDrainTicks = 0;
+            if (++chargeTicks >= 1200) {
+                chargeTicks = 0;
+                battery = Math.min(capacity, battery + 1);
+                appendLog("[SOLAR] Battery " + battery + "/" + capacity);
             }
         } else {
             chargeTicks = 0;
-            if (wasCharging) appendLog("[POWER] Charging stopped. Battery " + battery + "%.");
-            if ((running || action != Action.NONE || robotRemoteController != null) && battery > 1 && ++batteryDrainTicks >= 1200) {
+            if (wasCharging) appendLog("[POWER] Charging stopped. Battery " + battery + "/" + capacity + ".");
+            if ((running || action != Action.NONE || robotRemoteController != null)
+                    && battery > 1 && ++batteryDrainTicks >= 1200) {
                 batteryDrainTicks = 0;
                 battery--;
-                if (battery % 10 == 0) appendLog("[BATTERY] " + battery + "%");
+                if (battery % 10 == 0) appendLog("[BATTERY] " + battery + "/" + capacity);
                 if (battery == 1) {
                     appendLog("[POWER] Battery critically low. Recharge at a charging station.");
                     cancelRobotAction();
                 }
             }
         }
+        if (battery > capacity) battery = capacity;
         syncBatteryData();
     }
 
@@ -758,8 +783,9 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     private void pickupNearbyItems() {
+        double pickupRadius = hasUpgrade(RobotUpgrade.MAGNET) ? 3.0D : 0.65D;
         for (ItemEntity itemEntity : level().getEntitiesOfClass(
-                ItemEntity.class, getBoundingBox().inflate(0.65D))) {
+                ItemEntity.class, getBoundingBox().inflate(pickupRadius))) {
             if (!itemEntity.isAlive() || itemEntity.getItem().isEmpty() || itemEntity.hasPickUpDelay()) continue;
             ItemStack offered = itemEntity.getItem();
 
@@ -1039,7 +1065,8 @@ public final class RobotEntity extends PathfinderMob {
     @Override
     public boolean hurtServer(ServerLevel serverLevel, DamageSource source, float amount) {
         boolean wasAlive = isAlive();
-        boolean hurt = super.hurtServer(serverLevel, source, amount);
+        float adjustedAmount = hasUpgrade(RobotUpgrade.ARMOR_PLATING) ? amount * 0.70F : amount;
+        boolean hurt = super.hurtServer(serverLevel, source, adjustedAmount);
         if (hurt && wasAlive && !isAlive() &&
                 (source.getEntity() instanceof RobotEntity || robotAttackCreditTicks > 0)) {
             ItemEntity dropped = new ItemEntity(serverLevel, getX(), getY() + 0.25D, getZ(),
@@ -1251,8 +1278,7 @@ public final class RobotEntity extends PathfinderMob {
         if (getCustomName() == null) setRobotName(createGeneratedRobotName());
         mainPy = input.getStringOr("main_py", mainPy);
         logs = input.getStringOr("robot_logs", logs);
-        battery = Math.max(1, Math.min(100, input.getIntOr("robot_battery", 100)));
-        syncBatteryData();
+        battery = Math.max(1, Math.min(250, input.getIntOr("robot_battery", 100)));
         setRobotColor(input.getStringOr("robot_color", DEFAULT_ROBOT_COLOR));
         programFiles.clear();
         String savedFiles = input.getStringOr("robot_program_files", "");
@@ -1294,6 +1320,8 @@ public final class RobotEntity extends PathfinderMob {
             upgrades.set(slot, restored.isEmpty() ? ItemStack.EMPTY : restored.copyWithCount(1));
         }
         syncRobotUpgradeMask();
+        battery = Math.max(1, Math.min(getBatteryCapacity(), battery));
+        syncBatteryData();
     }
 
     public ItemStack createPortableRobotStack() {

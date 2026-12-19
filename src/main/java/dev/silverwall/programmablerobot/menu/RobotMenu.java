@@ -36,7 +36,7 @@ public final class RobotMenu extends AbstractContainerMenu {
     private final RobotEntity robot;
     private final int robotEntityId;
     private final boolean remoteMode;
-    private final int[] clientInfo = new int[2];
+    private final int[] clientInfo = new int[3];
 
     // Client constructor: the slot contents arrive through vanilla menu sync.
     public RobotMenu(int containerId, Inventory playerInventory, RobotMenuData data) {
@@ -114,7 +114,18 @@ public final class RobotMenu extends AbstractContainerMenu {
 
             @Override
             public void set(int value) {
-                clientInfo[1] = Math.max(0, Math.min(100, value));
+                clientInfo[1] = Math.max(0, Math.min(250, value));
+            }
+        });
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return robot == null ? clientInfo[2] : robot.getBatteryCapacity();
+            }
+
+            @Override
+            public void set(int value) {
+                clientInfo[2] = Math.max(100, Math.min(250, value));
             }
         });
     }
@@ -189,7 +200,11 @@ public final class RobotMenu extends AbstractContainerMenu {
     }
 
     public int getRobotBatteryLevel() {
-        return Math.max(0, Math.min(100, clientInfo[1]));
+        return Math.max(0, Math.min(250, clientInfo[1]));
+    }
+
+    public int getRobotBatteryCapacity() {
+        return Math.max(100, Math.min(250, clientInfo[2]));
     }
 
     @Override

@@ -287,7 +287,7 @@ jobs:
           control_flow = sessions.split("public static void handleControl", 1)[1].split("public static void returnToPod", 1)[0]
           assert "if (!session.cameraHandoffComplete)" in control_flow and "player.setCamera(robot)" in control_flow
           assert "session.cameraHandoffComplete = false" in sessions and "private boolean cameraHandoffComplete" in sessions
-          assert "robot.getBatteryLevel() / 5" in sessions and "restoreFood(player, session)" in sessions, "Robot battery must replace hunger while linked and restore it on exit"
+          assert "robot.getBatteryLevel() * 20.0F / robot.getBatteryCapacity()" in sessions and "restoreFood(player, session)" in sessions, "Robot battery must scale to the installed capacity and restore food on exit"
           assert "Pose.STANDING" in sessions and "Pose.SLEEPING" not in sessions, "Player body must remain standing"
           assert "setRemoteControlInput" in sessions and "robot.beginWalkForce" not in sessions, "Remote movement must be continuous"
           assert "positionBody(player, session, session.robotEntityId < 0)" in sessions, "Pod anchoring must preserve remote camera yaw"
@@ -1015,6 +1015,39 @@ jobs:
                   )
           print("ROBOT_UPGRADE_MODEL_OK manifest=15 groups=all_hidden_by_default server_mask_synced=true")
           print("ROBOT_DYE_COLORS_OK default=light_blue colors=16 dye_consumption=true portable_persistence=true")
+          PY
+
+      - name: Verify functional power and utility upgrades
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          entity = (root / "entity/RobotEntity.java").read_text(encoding="utf-8")
+          upgrade = (root / "upgrade/RobotUpgrade.java").read_text(encoding="utf-8")
+          item = (root / "item/RobotItem.java").read_text(encoding="utf-8")
+          api = (root / "python/RobotApi.java").read_text(encoding="utf-8")
+          runtime = (root / "python/RobotPythonRuntime.java").read_text(encoding="utf-8")
+          menu = (root / "menu/RobotMenu.java").read_text(encoding="utf-8")
+          screen = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/RobotScreen.java").read_text(encoding="utf-8")
+          sessions = (root / "remote/StasisPodSessions.java").read_text(encoding="utf-8")
+
+          assert "hasUpgrade(RobotUpgrade.EXTENDED_BATTERY) ? 250 : 100" in entity
+          assert "getBatteryCapacity()" in menu and "clientInfo[2]" in menu
+          assert "robot_battery_capacity" in item and "Math.min(batteryCapacity, battery)" in item
+          assert "battery < capacity" in entity and "level().isDay()" in entity and "level().canSeeSky" in entity
+          assert "getMiningSpeedMultiplier()" in entity and "RobotUpgrade.TURBO_SERVOS" in entity
+          assert "pickupRadius = hasUpgrade(RobotUpgrade.MAGNET) ? 3.0D : 0.65D" in entity
+          assert "RobotUpgrade.ARMOR_PLATING) ? amount * 0.70F" in entity
+          assert "RobotUpgrade.SCANNER) ? 64.0D : 32.0D" in api
+          assert "scanBlocksJson(String blockId, int radius)" in api
+          assert "scan_blocks = lambda block_id, radius=32" in runtime
+          assert "Network module required" in api and "RobotUpgrade.NETWORK_MODULE" in api
+          assert "getRobotBatteryLevel() / Math.max(1, menu.getRobotBatteryCapacity())" in screen
+          assert "robot.getBatteryLevel() * 20.0F / robot.getBatteryCapacity()" in sessions
+          print("ROBOT_UPGRADE_EFFECTS_OK battery=250 solar=true turbo=true scanner=true network_gate=true armor=30pct magnet_radius=3")
           PY
 
       - name: Build shaded mod JAR

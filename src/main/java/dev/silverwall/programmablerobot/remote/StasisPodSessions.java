@@ -352,7 +352,8 @@ public final class StasisPodSessions {
             RobotEntity robot = getControlledRobot(session);
             if (session.robotEntityId >= 0 && robot != null) {
                 // The vanilla hunger meter becomes the robot's battery meter while piloting.
-                player.getFoodData().setFoodLevel(Math.max(0, Math.min(20, robot.getBatteryLevel() / 5)));
+                player.getFoodData().setFoodLevel(Math.max(0, Math.min(20,
+                        Math.round(robot.getBatteryLevel() * 20.0F / robot.getBatteryCapacity()))));
                 player.getFoodData().setSaturation(0.0F);
             }
             if (session.robotEntityId >= 0 &&

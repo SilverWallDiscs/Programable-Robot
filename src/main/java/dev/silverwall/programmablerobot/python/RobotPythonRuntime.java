@@ -51,6 +51,7 @@ public final class RobotPythonRuntime {
             inspect = lambda direction="front": _json.loads(robot.inspectJson(str(direction)))
             can_move = robot.canMove
             scan_entities = lambda radius=5: _json.loads(robot.scanEntitiesJson(int(radius)))
+            scan_blocks = lambda block_id, radius=32: _json.loads(robot.scanBlocksJson(str(block_id), int(radius)))
             move_to = lambda x, y, z: robot.moveTo(int(x), int(y), int(z))
             def follow_path(points):
                 for point in points:

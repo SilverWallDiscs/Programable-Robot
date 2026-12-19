@@ -463,11 +463,15 @@ public final class RobotApi {
     @HostAccess.Export
     public String scanEntitiesJson(int radius) {
         return onServer(() -> {
-            double safeRadius = Math.max(1.0D, Math.min(32.0D, radius));
+            double safeRadius = Math.max(1.0D, Math.min(
+                    robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.SCANNER) ? 64.0D : 32.0D,
+                    radius));
             AABB area = robot.getBoundingBox().inflate(safeRadius);
             List<Map<String, Object>> found = new ArrayList<>();
+            int maximumResults = robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.SCANNER) ? 256 : 64;
             for (Entity entity : level.getEntitiesOfClass(Entity.class, area,
-                    candidate -> candidate != robot && candidate.isAlive() && !candidate.isRemoved())) {
+                    candidate -> candidate != robot && candidate.isAlive() && !candidate.isRemoved()).stream()
+                    .limit(maximumResults).toList()) {
                 Map<String, Object> info = new LinkedHashMap<>();
                 info.put("type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
                 info.put("name", entity.getName().getString());
@@ -480,6 +484,39 @@ public final class RobotApi {
                     info.put("max_health", living.getMaxHealth());
                 }
                 found.add(info);
+            }
+            return new Gson().toJson(found);
+        });
+    }
+
+    @HostAccess.Export
+    public String scanBlocksJson(String blockId, int radius) {
+        return onServer(() -> {
+            if (!robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.SCANNER)
+                    || blockId == null || blockId.isBlank()) return "[]";
+            String wanted = blockId.strip().toLowerCase(Locale.ROOT);
+            if (!wanted.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) return "[]";
+            int safeRadius = Math.max(1, Math.min(32, radius));
+            List<Map<String, Object>> found = new ArrayList<>();
+            BlockPos origin = robot.blockPosition();
+            int radiusSquared = safeRadius * safeRadius;
+            // Search only loaded chunks and return at most 32 matches to bound server work.
+            for (int dx = -safeRadius; dx <= safeRadius && found.size() < 32; dx++) {
+                for (int dy = -safeRadius; dy <= safeRadius && found.size() < 32; dy++) {
+                    for (int dz = -safeRadius; dz <= safeRadius && found.size() < 32; dz++) {
+                        if (dx * dx + dy * dy + dz * dz > radiusSquared) continue;
+                        BlockPos pos = origin.offset(dx, dy, dz);
+                        if (!level.hasChunkAt(pos)) continue;
+                        String foundId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString();
+                        if (!wanted.equals(foundId)) continue;
+                        Map<String, Object> entry = new LinkedHashMap<>();
+                        entry.put("x", pos.getX());
+                        entry.put("y", pos.getY());
+                        entry.put("z", pos.getZ());
+                        entry.put("distance", Math.sqrt(dx * dx + dy * dy + dz * dz));
+                        found.add(entry);
+                    }
+                }
             }
             return new Gson().toJson(found);
         });
@@ -1014,11 +1051,17 @@ public final class RobotApi {
 
     @HostAccess.Export
     public String wget(String url, String path) {
+        if (!robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.NETWORK_MODULE)) {
+            return "Network module required";
+        }
         return downloadAndSave(url, path);
     }
 
     @HostAccess.Export
     public String pastebin(String pasteId, String path) {
+        if (!robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.NETWORK_MODULE)) {
+            return "Network module required";
+        }
         if (pasteId == null || pasteId.isBlank()) return "Pastebin ID is required";
         String id = pasteId.strip();
         try {
