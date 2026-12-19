@@ -1073,7 +1073,7 @@ jobs:
           assert "hasUpgrade(RobotUpgrade.ANTENNA) ? 35.0D : 3.0D" in entity
           assert "candidate.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)" in networking
           assert "rangeFor(RobotEntity robot)" in sessions and "? 120 : RANGE" in sessions
-          assert "if (!inRange(robot, session.podPos))" in sessions
+          assert "|| !inRange(robot, session.podPos)" in sessions
           assert "robot_owner" in entity and "output.putString(\"robot_owner\"" in entity
           assert "OWNER_KEY" in item and "getRobotOwner(ItemStack stack)" in item
           assert "RobotItem.setRobotOwner(portable, robotOwner)" in entity
