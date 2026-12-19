@@ -48,10 +48,12 @@
 - [x] Add reversible Python export/import actions using an embedded RobOS Flow graph marker; ordinary external Python remains read-only for graph import.
 
 ## Phase 6 — Server-authoritative execution
-- [ ] Send the graph instead of generated Python.
-- [ ] Validate and compile on the server before calling RobotPythonRuntime.
-- [ ] Enforce server-side node, payload, depth and source limits.
-- [ ] Apply robot access checks before file access and execution.
+- [x] Send the serialized .rflow graph instead of generated Python.
+- [x] Deserialize, validate and compile on the server before calling RobotPythonRuntime.
+- [x] Enforce configurable server-side node, payload, decompression, nesting and generated-source limits.
+- [x] Apply robot access checks while resolving the robot, before file reads, writes or execution.
+- [x] Persist the exact validated graph document that the server compiled and launched.
+- [x] Add pipeline tests for graph compilation, Python-payload rejection and configured resource limits.
 
 ## Phase 7 — Live debugging
 - [ ] Connect runtime trace events to the source map.

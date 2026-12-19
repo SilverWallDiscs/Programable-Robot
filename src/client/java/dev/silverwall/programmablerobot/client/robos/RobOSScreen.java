@@ -1530,19 +1530,29 @@ public final class RobOSScreen extends Screen {
 
     private void runFlowWindow(RobOSWindow window) {
         if (window == null || window.type != RobOSWindow.Type.FLOW || window.flowGraph == null) return;
-        String generated;
+        String serialized;
         try {
-            generated = FlowEditorWidget.generatePython(window.flowGraph);
+            // Keep fast editor feedback, but never transmit this generated Python.
+            FlowEditorWidget.generatePython(window.flowGraph);
+            serialized = window.flowGraph.serialize();
         } catch (RuntimeException exception) {
             String message = exception.getMessage();
             window.status = message == null || message.isBlank()
                     ? "WORKFLOW VALIDATION FAILED" : shorten(message, 160);
             return;
         }
-        saveFlowWindow(window);
-        window.status = "STARTING WORKFLOW...";
+        if (serialized.length() > 1_048_576) {
+            window.status = "WORKFLOW PAYLOAD TOO LARGE";
+            return;
+        }
+
+        // The server validates and compiles this exact graph, then persists it atomically
+        // with the run request. No client-generated Python crosses the trust boundary.
+        window.content = serialized;
+        window.flowDirty = false;
+        window.status = "SENDING WORKFLOW TO SERVER...";
         ClientPlayNetworking.send(new ComputerActionPayload(
-                computerPos, "run_flow", window.filePath, generated
+                computerPos, "run_flow", window.filePath, serialized
         ));
     }
 

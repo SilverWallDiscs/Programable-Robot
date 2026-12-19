@@ -28,16 +28,21 @@ public final class FlowCompiler {
     private final FlowCompilerOptions options;
 
     public FlowCompiler() {
-        this(FlowNodeRegistry.builtIns(), FlowCompilerOptions.DEFAULT);
+        this(FlowNodeRegistry.builtIns(), FlowCompilerOptions.DEFAULT, dev.silverwall.programmablerobot.flow.model.FlowLimits.DEFAULT);
     }
 
     public FlowCompiler(FlowNodeRegistry registry) {
-        this(registry, FlowCompilerOptions.DEFAULT);
+        this(registry, FlowCompilerOptions.DEFAULT, dev.silverwall.programmablerobot.flow.model.FlowLimits.DEFAULT);
     }
 
     public FlowCompiler(FlowNodeRegistry registry, FlowCompilerOptions options) {
+        this(registry, options, dev.silverwall.programmablerobot.flow.model.FlowLimits.DEFAULT);
+    }
+
+    public FlowCompiler(FlowNodeRegistry registry, FlowCompilerOptions options,
+                        dev.silverwall.programmablerobot.flow.model.FlowLimits limits) {
         this.registry = registry == null ? FlowNodeRegistry.builtIns() : registry;
-        this.validator = new FlowValidator(this.registry);
+        this.validator = new FlowValidator(this.registry, limits);
         this.options = options == null ? FlowCompilerOptions.DEFAULT : options;
     }
 

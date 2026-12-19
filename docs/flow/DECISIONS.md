@@ -14,7 +14,7 @@
 10. Each v1 node becomes a v2 node with a value parameter. nextId becomes a FLOW edge from next to in. Missing START nodes are inserted as the previous parser did.
 11. RobOSFlowGraph stays temporarily in the client package as a compatibility facade; the screen will be extracted in Phase 5.
 12. GraalPy remains the only execution engine.
-13. run_flow still accepts generated Python at this stage. Phase 6 must replace it with a graph payload validated and compiled by the server.
+13. The run_flow action transports a versioned .rflow document, never generated Python. The server deserializes, validates and compiles that document before passing generated source to GraalPy.
 
 ## Deferred
 - Parallel execution is omitted until safe GraalPy semantics are demonstrated.
@@ -58,3 +58,13 @@
 5. API result types map to FlowDataType: booleans to BOOL, integers to NUMBER, strings to STRING, JSON arrays to LIST and JSON objects to DICT. Results are stored directly in the workflow variable map when requested.
 6. Missing upgrades remain runtime outcomes as RobotApi already enforces those gates; the Flow compiler does not bypass or reimplement those checks.
 7. This phase adds the node SDK and compiler bindings only. It does not change client packets or server trust boundaries; graph submission, validation and compilation on the server remain Phase 6.
+
+
+## Phase 6 server-authoritative execution decisions
+
+1. The client sends the serialized ROBOS_FLOW document for execution. Generated Python is never accepted by the Flow run action.
+2. The server deserializes and validates the graph against its own built-in node registry, then compiles it with server-owned compiler options before starting GraalPy.
+3. The exact normalized graph that passed validation is persisted to the robot's .rflow file. A failed validation or save leaves the previously saved workflow untouched.
+4. Server limits are configured in config/programmable_robot.properties: flow_max_nodes, flow_max_payload_bytes, flow_max_decompressed_bytes, flow_max_nesting_depth and flow_max_generated_characters. The serialized payload ceiling cannot exceed the packet codec's 1 MiB limit.
+5. Robot file routes enforce canBeAccessedBy(player UUID) before linking/migrating a robot or reading/writing its private program files. The existing SECURITY_LOCK upgrade determines whether robot ownership is required.
+6. The generated Python source map remains available in FlowCompilationResult for the live-debugging work in Phase 7; runtime execution continues to use the existing paced and loop-budgeted GraalPy engine.
