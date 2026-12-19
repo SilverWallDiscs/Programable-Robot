@@ -1118,6 +1118,7 @@ jobs:
           assert "body.setNoGravity(previousNoGravity)" in cleanup
           assert "body.setPose(previousPlayerPose)" in cleanup
           assert "client.options.setCameraType(previousCameraType)" in cleanup
+          assert "KeyMapping.releaseAll()" in cleanup, "Teardown must release any held vanilla/custom key state"
           assert "StasisPodClient.isPodSession()" in mixins and "ci.cancel()" in mixins
           assert "this.keyPresses = Input.EMPTY" in keyboard and "this.moveVector = Vec2.ZERO" in keyboard
           print("STASIS_POD_ISOLATION_OK server_player_position=pod client_camera=robot")
