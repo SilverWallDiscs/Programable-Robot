@@ -157,7 +157,7 @@ public final class StasisPodClient {
         if (!state.is(ModBlocks.STASIS_POD) || !state.hasProperty(StasisPodBlock.FACING)) return;
 
         Direction facing = state.getValue(StasisPodBlock.FACING);
-        float podYaw = facing.toYRot() - 90.0F;
+        float podYaw = StasisPodBlock.getOccupantYaw(facing);
         var player = client.player;
 
         player.setYBodyRot(podYaw);
@@ -211,7 +211,7 @@ public final class StasisPodClient {
             return;
         }
 
-        boolean canSendControl = remoteControl && !transitionActive
+        boolean canSendControl = remoteControl && (!transitionActive || transitionCameraSwitched)
                 && !isRemoteMenuOpen(client) && client.getCameraEntity() != null;
         if (!canSendControl) {
             pendingInventoryOpen = false;
@@ -274,7 +274,7 @@ public final class StasisPodClient {
         if (!transitionActive) return;
         float clamped = Math.max(0.0F, Math.min(1.0F, progress));
         transitionAge = Math.min(TRANSITION_TICKS, Math.round(clamped * TRANSITION_TICKS));
-        if (transitionCameraSwitched || clamped < 0.5F) return;
+        if (transitionCameraSwitched || clamped <= 0.5F) return;
 
         Minecraft client = Minecraft.getInstance();
         transitionCameraSwitched = true;

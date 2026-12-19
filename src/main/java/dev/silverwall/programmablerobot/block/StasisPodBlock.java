@@ -131,6 +131,15 @@ public final class StasisPodBlock extends BaseEntityBlock {
             throw new ExceptionInInitializerError(exception);
         }
     }
+    /**
+     * Yaw for the operator's visible body, matching the Blockbench
+     * Steve_Position locator after the pod's horizontal model rotation.
+     */
+    public static float getOccupantYaw(Direction facing) {
+        float yaw = facing.toYRot() - 90.0F;
+        return facing.getAxis() == Direction.Axis.X ? yaw + 180.0F : yaw;
+    }
+
     public StasisPodBlock(Properties properties) {
         super(properties);
         registerDefaultState(defaultBlockState()

@@ -266,7 +266,15 @@ jobs:
           assert "OCCUPANTS.putIfAbsent" in sessions, "Only one player may occupy a pod"
           assert "tryAcquireRemoteControl" in sessions and "releaseRemoteControl" in sessions
           assert "player.getAbilities().invulnerable = true" in sessions and "player.onUpdateAbilities()" in sessions and "player.noPhysics = true" in sessions
-          assert "player.setCamera(robot)" in sessions and "player.setCamera(player)" in sessions
+          assert "player.setCamera(player)" in sessions
+          assert "public static float getOccupantYaw(Direction facing)" in pod
+          assert "facing.getAxis() == Direction.Axis.X ? yaw + 180.0F : yaw" in pod
+          assert "StasisPodBlock.getOccupantYaw(facing)" in sessions and "StasisPodBlock.getOccupantYaw(facing)" in client
+          connect_flow = sessions.split("private static void connect(ServerPlayer player", 1)[1].split("private static boolean openRemoteContainer", 1)[0]
+          assert "player.setCamera(robot)" not in connect_flow, "Connecting must not switch the server camera before the white flash"
+          control_flow = sessions.split("public static void handleControl", 1)[1].split("public static void returnToPod", 1)[0]
+          assert "if (!session.cameraHandoffComplete)" in control_flow and "player.setCamera(robot)" in control_flow
+          assert "session.cameraHandoffComplete = false" in sessions and "private boolean cameraHandoffComplete" in sessions
           assert "robot.getBatteryLevel() / 5" in sessions and "restoreFood(player, session)" in sessions, "Robot battery must replace hunger while linked and restore it on exit"
           assert "Pose.STANDING" in sessions and "Pose.SLEEPING" not in sessions, "Player body must remain standing"
           assert "setRemoteControlInput" in sessions and "robot.beginWalkForce" not in sessions, "Remote movement must be continuous"
@@ -543,6 +551,8 @@ jobs:
           assert "@Mixin(LevelExtractor.class)" in player_render_mixin and "net.minecraft.client.renderer.extract.LevelExtractor" in player_render_mixin
           assert 'method = "extractVisibleEntities"' in player_render_mixin and "extractEntity(player, partialTick)" in player_render_mixin and "StasisPodClient.pinPodPlayerRotation(client)" in player_render_mixin
           assert "advanceTransition" in transition and "0x00FFFFFF" in transition and "graphics.text" not in transition
+          assert "transitionCameraSwitched || clamped <= 0.5F" in client, "Camera handoff must wait until after a fully white frame has rendered"
+          assert "remoteControl && (!transitionActive || transitionCameraSwitched)" in client, "Remote input may begin only after the camera handoff"
           assert "options.keyInventory.setKey" not in client, "Do not unbind the player's inventory key"
           assert "graphics.fill(0, screenHeight - 48, screenWidth" not in hud, "Robot HUD must not draw a full-width bottom bar"
           packer = Path("tools/pack_stasis_pod.py").read_text(encoding="utf-8")

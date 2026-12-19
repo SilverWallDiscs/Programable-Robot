@@ -63,6 +63,7 @@ public final class StasisPodSessions {
         private final float originalSaturation;
         private int robotEntityId = -1;
         private int previousButtons;
+        private boolean cameraHandoffComplete;
         private long lastControlGameTime = Long.MIN_VALUE;
 
         private Session(ServerPlayer player, ServerLevel level, BlockPos podPos) {
@@ -179,6 +180,13 @@ public final class StasisPodSessions {
             return;
         }
 
+        // The client only sends control packets after the white transition has
+        // been fully displayed and the local camera has switched to the robot.
+        if (!session.cameraHandoffComplete) {
+            player.setCamera(robot);
+            session.cameraHandoffComplete = true;
+        }
+
         float rawYaw = Float.isFinite(payload.yaw()) ? payload.yaw() : robot.getYRot();
         float rawPitch = Float.isFinite(payload.pitch()) ? payload.pitch() : robot.getXRot();
         float yaw = wrapDegrees(rawYaw);
@@ -275,7 +283,7 @@ public final class StasisPodSessions {
             session.level.setBlock(session.podPos, state.setValue(StasisPodBlock.OPEN, false),
                     net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
         }
-        player.setCamera(robot);
+        session.cameraHandoffComplete = false;
         ServerPlayNetworking.send(player, new StasisPodLinkPayload(true, robot.getId(), false));
     }
 
@@ -394,7 +402,7 @@ public final class StasisPodSessions {
         double targetX = session.podPos.getX() + 0.5D + rotatedX;
         double targetY = session.podPos.getY() + 11.0D / 16.0D;
         double targetZ = session.podPos.getZ() + 0.5D + rotatedZ;
-        float targetYaw = updateRotation ? facing.toYRot() - 90.0F : player.getYRot();
+        float targetYaw = updateRotation ? StasisPodBlock.getOccupantYaw(facing) : player.getYRot();
         float targetPitch = updateRotation ? 0.0F : player.getXRot();
 
         Vec3 targetPosition = new Vec3(targetX, targetY, targetZ);
@@ -447,6 +455,7 @@ public final class StasisPodSessions {
         }
         session.robotEntityId = -1;
         session.previousButtons = 0;
+        session.cameraHandoffComplete = false;
     }
 
     private static void restore(ServerPlayer player, Session session, boolean notifyClient) {
