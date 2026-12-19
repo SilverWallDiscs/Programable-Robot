@@ -1383,7 +1383,7 @@ jobs:
                   try (Context context = Context.newBuilder("python")
                           .option("engine.WarnInterpreterOnly", "false")
                           .build()) {
-                      Value result = context.eval("python", "import re\\nassert re.findall(r'\\\\d+', 'Rover123') == ['123']\\n'graalpy-regex-ok'");
+                      Value result = context.eval("python", "import re\nassert re.findall(r'\\d+', 'Rover123') == ['123']\n'graalpy-regex-ok'");
                       if (!"graalpy-regex-ok".equals(result.asString())) {
                           throw new AssertionError("Unexpected GraalPy smoke-test result: " + result);
                       }
@@ -1402,7 +1402,7 @@ jobs:
                               """);
                       long started = System.nanoTime();
                       context.eval(Source.newBuilder("python",
-                              "for i in range(4):\\n    trace_value = i\\n", "main.py").buildLiteral());
+                              "for i in range(4):\n    trace_value = i\n", "main.py").buildLiteral());
                       long elapsed = System.nanoTime() - started;
                       context.eval("python", "sys.settrace(None)");
                       Value traceEvents = context.getBindings("python").getMember("_TRACE_EVENTS");
