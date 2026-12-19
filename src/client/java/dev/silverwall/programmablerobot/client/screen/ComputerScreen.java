@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Set;
 
 public final class ComputerScreen extends Screen {
+    private record RichTextRun(String text, int color, boolean bold, boolean underline) {}
+
     private record Entry(boolean directory, String path, String displayName) {
         String name() {
             if (displayName != null && !displayName.isBlank()) return displayName;
@@ -49,17 +51,20 @@ public final class ComputerScreen extends Screen {
     private boolean pendingOpen = false;
     private String lastSaveSent = "";
     private int readOnlyScrollLine = 0;
+    private int explorerScrollRow = 0;
+    private List<List<RichTextRun>> richLines = List.of();
     private int diagnosticLine = 0;
     private String diagnosticMessage = "";
 
     public ComputerScreen(BlockPos computerPos, String file, String content, String status, String entries) {
         super(Component.literal("Programmable Robot"));
         this.computerPos = computerPos;
-        this.currentFile = file == null ? "config/info.txt" : file;
+        this.currentFile = file == null ? "help/info.rtf" : file;
         this.source = content == null ? "" : content;
+        this.richLines = parseRtfDocument(this.source);
         this.status = status == null ? "UNKNOWN" : status;
         this.entriesText = entries == null ? "" : entries;
-        expanded.addAll(List.of("", "config"));
+        expanded.addAll(List.of("", "help"));
         parseEntries();
     }
 
@@ -72,23 +77,54 @@ public final class ComputerScreen extends Screen {
                 entries.add(new Entry(parts[0].equals("D"), parts[1], displayName));
             }
         }
-        entries.sort(Comparator.comparing(Entry::path, String.CASE_INSENSITIVE_ORDER));
+        entries.sort(Comparator.comparing(Entry::parent, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(Entry::directory, Comparator.reverseOrder())
+                .thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(Entry::path, String.CASE_INSENSITIVE_ORDER));
         if (entries.isEmpty()) {
-            entries.add(new Entry(true, "config", null));
-            entries.add(new Entry(false, "config/info.txt", null));
+            entries.add(new Entry(true, "help", null));
+            entries.add(new Entry(false, "help/info.rtf", null));
         }
     }
 
     private List<Entry> visibleEntries() {
-        List<Entry> result = new ArrayList<>();
+        // The server sends a flat list of paths. Render it as a real tree:
+        // each folder is followed immediately by its children, recursively.
+        java.util.Map<String, List<Entry>> children = new java.util.HashMap<>();
         for (Entry entry : entries) {
-            if (entry.parent().isEmpty() || expanded.contains(entry.parent())) result.add(entry);
+            children.computeIfAbsent(entry.parent(), ignored -> new ArrayList<>()).add(entry);
         }
+        Comparator<Entry> siblingOrder = Comparator
+                .comparing(Entry::directory, Comparator.reverseOrder())
+                .thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(Entry::path, String.CASE_INSENSITIVE_ORDER);
+        children.values().forEach(list -> list.sort(siblingOrder));
+
+        List<Entry> result = new ArrayList<>();
+        appendVisibleChildren("", children, result);
         return result;
     }
 
+    private void appendVisibleChildren(String parent, java.util.Map<String, List<Entry>> children,
+                                       List<Entry> result) {
+        for (Entry entry : children.getOrDefault(parent, List.of())) {
+            result.add(entry);
+            if (entry.directory() && expanded.contains(entry.path())) {
+                appendVisibleChildren(entry.path(), children, result);
+            }
+        }
+    }
+
+    private int maxExplorerRows() {
+        return Math.max(1, (panelHeight > 0 ? panelHeight - 132 : 470 - 132) / 17);
+    }
+
+    private int maxExplorerScrollRow(List<Entry> visible) {
+        return Math.max(0, visible.size() - maxExplorerRows());
+    }
+
     private boolean isReadOnly() {
-        return "config/info.txt".equals(currentFile) || currentFile.endsWith("logs/latest.log");
+        return currentFile != null && (currentFile.startsWith("help/") || currentFile.endsWith("logs/latest.log"));
     }
 
     private boolean isMain() { return isMainPath(currentFile); }
@@ -102,7 +138,7 @@ public final class ComputerScreen extends Screen {
             int slash = path.indexOf('/');
             if (slash > 0) return path.substring(0, slash) + "/main.py";
         }
-        return "config/info.txt";
+        return "help/info.rtf";
     }
     private boolean isPythonFile() { return currentFile != null && currentFile.toLowerCase().endsWith(".py"); }
 
@@ -141,7 +177,7 @@ public final class ComputerScreen extends Screen {
     private int maxReadOnlyScrollLine() {
         if (!isReadOnly()) return 0;
         int visibleLines = Math.max(1, (panelHeight - 118) / 10);
-        int totalLines = source.split("\\R", -1).length;
+        int totalLines = currentFile.startsWith("help/") ? richLines.size() : source.split("\\R", -1).length;
         return Math.max(0, totalLines - visibleLines);
     }
 
@@ -179,6 +215,7 @@ public final class ComputerScreen extends Screen {
     public void acceptServerUpdate(String file, String content, String newStatus, String newEntries) {
         if (file == null || !file.equals(currentFile)) return;
         source = content == null ? "" : content;
+        if (currentFile.startsWith("help/")) richLines = parseRtfDocument(source);
         status = newStatus == null ? status : newStatus;
         if (newEntries != null && !newEntries.equals(entriesText)) {
             entriesText = newEntries;
@@ -251,6 +288,7 @@ public final class ComputerScreen extends Screen {
         contextMenu = false;
         currentFile = path;
         source = "";
+        richLines = List.of();
         lastEditorValue = "";
         lastSaveSent = "";
         pendingOpen = true;
@@ -320,8 +358,8 @@ public final class ComputerScreen extends Screen {
         String path = contextDirectory().isBlank() ? name : contextDirectory() + "/" + name;
         if (mode == 1) {
             if (!name.contains(".")) path += ".py";
-            if (!path.endsWith(".py") && !path.endsWith(".txt")) {
-                status = "USE .PY OR .TXT";
+            if (!path.endsWith(".py") && !path.endsWith(".rtf") && !path.endsWith(".txt")) {
+                status = "USE .PY, .RTF OR .TXT";
                 return;
             }
         }
@@ -343,7 +381,7 @@ public final class ComputerScreen extends Screen {
     private void deleteSelected() {
         contextMenu = false;
         if (selectedPath == null || selectedPath.isBlank() ||
-                isMainPath(selectedPath) || selectedPath.equals("config/info.txt") ||
+                isMainPath(selectedPath) || selectedPath.equals("help") || selectedPath.startsWith("help/") ||
                 selectedPath.endsWith("logs/latest.log") ||
                 (selectedPath.startsWith("@") && !selectedPath.contains("/"))) {
             status = "THIS ITEM IS PROTECTED";
@@ -363,6 +401,45 @@ public final class ComputerScreen extends Screen {
         if (!currentFile.endsWith("logs/latest.log")) return;
         Minecraft.getInstance().keyboardHandler.setClipboard(source);
         status = "LOG COPIED TO CLIPBOARD";
+    }
+
+    private static String richLineText(List<RichTextRun> runs) {
+        StringBuilder text = new StringBuilder();
+        for (RichTextRun run : runs) text.append(run.text());
+        return text.toString();
+    }
+
+    private static boolean looksLikePythonCode(String line) {
+        String value = line.stripLeading();
+        if (value.isEmpty()) return false;
+        return value.startsWith("#") || value.startsWith(">>>") ||
+                value.matches("(?s)^(def|class|if|elif|else|for|while|try|except|finally|with|import|from|return|print|pass|break|continue|raise|assert|async|await)\\b.*") ||
+                value.matches("(?s)^[A-Za-z_][A-Za-z0-9_.]*\\s*(?:=|\\+=|-=|\\*=|\\().*") ||
+                (line.length() > value.length() && value.matches(".*[()=:].*"));
+    }
+
+    private void copyRtfCode() {
+        if (!currentFile.startsWith("help/")) return;
+        List<String> code = new ArrayList<>();
+        boolean inCodeBlock = false;
+        for (List<RichTextRun> runs : richLines) {
+            String line = richLineText(runs);
+            if (looksLikePythonCode(line)) {
+                inCodeBlock = true;
+                code.add(line);
+            } else if (inCodeBlock && line.isBlank()) {
+                code.add("");
+            } else {
+                inCodeBlock = false;
+            }
+        }
+        while (!code.isEmpty() && code.get(code.size() - 1).isBlank()) code.remove(code.size() - 1);
+        if (code.isEmpty()) {
+            status = "NO PYTHON CODE FOUND";
+            return;
+        }
+        Minecraft.getInstance().keyboardHandler.setClipboard(String.join("\n", code));
+        status = "PYTHON CODE COPIED";
     }
 
     @Override
@@ -389,9 +466,10 @@ public final class ComputerScreen extends Screen {
 
         boolean inExplorer = inside(mouseX, mouseY, panelX + 8, panelY + 64, 176, panelHeight - 106);
         if (rightClick && inExplorer) {
-            int row = (int) ((mouseY - (panelY + 82)) / 17.0);
+            int row = (int) (((mouseY - (panelY + 82)) / 17.0) + explorerScrollRow);
             List<Entry> visible = visibleEntries();
-            if (row >= 0 && row < visible.size()) selectedPath = visible.get(row).path();
+            if (mouseY >= panelY + 82 && mouseY < panelY + panelHeight - 42 &&
+                    row >= 0 && row < visible.size()) selectedPath = visible.get(row).path();
             menuX = Math.max(0, Math.min((int) mouseX, width - 156));
             menuY = Math.max(0, Math.min((int) mouseY, height - 72));
             contextMenu = true;
@@ -400,7 +478,7 @@ public final class ComputerScreen extends Screen {
 
         if (leftClick && inExplorer &&
                 mouseY >= panelY + 82 && mouseY <= panelY + panelHeight - 42) {
-            int row = (int) ((mouseY - (panelY + 82)) / 17.0);
+            int row = (int) (((mouseY - (panelY + 82)) / 17.0) + explorerScrollRow);
             List<Entry> visible = visibleEntries();
             if (row >= 0 && row < visible.size()) {
                 Entry entry = visible.get(row);
@@ -418,6 +496,11 @@ public final class ComputerScreen extends Screen {
         if (leftClick && currentFile.endsWith("logs/latest.log") &&
                 inside(mouseX, mouseY, panelX + panelWidth - 94, panelY + 42, 80, 23)) {
             copyLog();
+            return true;
+        }
+        if (leftClick && currentFile.startsWith("help/") &&
+                inside(mouseX, mouseY, panelX + panelWidth - 102, panelY + 42, 90, 23)) {
+            copyRtfCode();
             return true;
         }
 
@@ -447,6 +530,16 @@ public final class ComputerScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        boolean inExplorer = inside(mouseX, mouseY, panelX + 8, panelY + 64, 176, panelHeight - 106);
+        if (inExplorer) {
+            int delta = (int) Math.round(scrollY * 3.0D);
+            if (delta != 0) {
+                List<Entry> visible = visibleEntries();
+                explorerScrollRow = Math.max(0, Math.min(maxExplorerScrollRow(visible), explorerScrollRow - delta));
+                return true;
+            }
+        }
+
         boolean inTextPane = inside(mouseX, mouseY, panelX + 194, panelY + 70,
                 Math.max(80, panelWidth - 224), panelHeight - 112);
         if (isReadOnly() && inTextPane) {
@@ -491,6 +584,10 @@ public final class ComputerScreen extends Screen {
         }
         if (event.isCopy() && currentFile.endsWith("logs/latest.log")) {
             copyLog();
+            return true;
+        }
+        if (event.isCopy() && currentFile.startsWith("help/")) {
+            copyRtfCode();
             return true;
         }
         return super.keyPressed(event);
@@ -561,22 +658,41 @@ public final class ComputerScreen extends Screen {
         graphics.text(font, currentFile, panelX + 202, panelY + 49, 0xFFE6EDF3, false);
 
         List<Entry> visible = visibleEntries();
-        int maxRows = Math.max(0, (panelHeight - 132) / 17);
-        for (int i = 0; i < Math.min(visible.size(), maxRows); i++) {
+        int maxRows = maxExplorerRows();
+        explorerScrollRow = Math.max(0, Math.min(maxExplorerScrollRow(visible), explorerScrollRow));
+        int explorerTop = panelY + 82;
+        int explorerBottom = panelY + panelHeight - 42;
+        graphics.enableScissor(panelX + 12, explorerTop - 2, panelX + 176, explorerBottom);
+        for (int i = explorerScrollRow; i < Math.min(visible.size(), explorerScrollRow + maxRows); i++) {
             Entry entry = visible.get(i);
-            int y = panelY + 82 + i * 17;
+            int row = i - explorerScrollRow;
+            int y = explorerTop + row * 17;
             if (entry.path().equals(selectedPath))
-                graphics.fill(panelX + 12, y - 3, panelX + 180, y + 12, 0xFF34445A);
+                graphics.fill(panelX + 12, y - 3, panelX + 176, y + 12, 0xFF34445A);
             int x = panelX + 18 + entry.depth() * 10;
             String icon = entry.directory() ? (expanded.contains(entry.path()) ? "▾" : "▸") : "·";
             int color = entry.directory() ? 0xFFF2CC60 : entry.path().endsWith(".py") ? 0xFF58A6FF : 0xFFB7C5D3;
             graphics.text(font, icon + " " + entry.name(), x, y, color, false);
+        }
+        graphics.disableScissor();
+        if (visible.size() > maxRows) {
+            int trackX = panelX + 179;
+            int trackHeight = Math.max(1, explorerBottom - explorerTop);
+            int thumbHeight = Math.max(18, trackHeight * maxRows / visible.size());
+            int thumbTravel = Math.max(0, trackHeight - thumbHeight);
+            int maxScroll = maxExplorerScrollRow(visible);
+            int thumbY = explorerTop + (maxScroll == 0 ? 0 : thumbTravel * explorerScrollRow / maxScroll);
+            graphics.fill(trackX, explorerTop, trackX + 2, explorerBottom, 0xFF252B35);
+            graphics.fill(trackX, thumbY, trackX + 2, thumbY + thumbHeight, 0xFF718096);
         }
 
         if (isReadOnly()) {
             if (currentFile.endsWith("logs/latest.log")) {
                 graphics.fill(panelX + panelWidth - 92, panelY + 42, panelX + panelWidth - 12, panelY + 64, 0xFF26394B);
                 graphics.text(font, "COPY LOG", panelX + panelWidth - 82, panelY + 49, 0xFF79C0FF, false);
+            } else if (currentFile.startsWith("help/")) {
+                graphics.fill(panelX + panelWidth - 102, panelY + 42, panelX + panelWidth - 12, panelY + 64, 0xFF26394B);
+                graphics.text(font, "COPY CODE", panelX + panelWidth - 94, panelY + 49, 0xFF79C0FF, false);
             }
 
             String[] lines = source.split("\\R", -1);
@@ -585,15 +701,20 @@ public final class ComputerScreen extends Screen {
             int viewRight = panelX + panelWidth - 25;
             int viewBottom = panelY + panelHeight - 42;
             int visibleLines = Math.max(1, (viewBottom - viewY) / 10);
-            int maxScroll = Math.max(0, lines.length - visibleLines);
+            int totalLines = currentFile.startsWith("help/") ? richLines.size() : lines.length;
+            int maxScroll = Math.max(0, totalLines - visibleLines);
             readOnlyScrollLine = Math.max(0, Math.min(maxScroll, readOnlyScrollLine));
 
             graphics.enableScissor(viewX, viewY, viewRight, viewBottom);
-            for (int i = readOnlyScrollLine; i < Math.min(lines.length, readOnlyScrollLine + visibleLines); i++) {
+            for (int i = readOnlyScrollLine; i < Math.min(totalLines, readOnlyScrollLine + visibleLines); i++) {
                 String line = lines[i];
                 int lineY = viewY + (i - readOnlyScrollLine) * 10;
-                if ("config/info.txt".equals(currentFile)) {
-                    drawInfoLine(graphics, line, viewX, lineY);
+                if (currentFile.startsWith("help/")) {
+                    if (i < richLines.size()) {
+                        String richLine = richLineText(richLines.get(i));
+                        if (looksLikePythonCode(richLine)) drawPythonLine(graphics, richLine, viewX, lineY);
+                        else drawRichTextLine(graphics, richLines.get(i), viewX, lineY);
+                    }
                 } else {
                     if (line.length() > 100) line = line.substring(0, 97) + "...";
                     graphics.text(font, line, viewX, lineY, 0xFFB7C5D3, false);
@@ -604,7 +725,7 @@ public final class ComputerScreen extends Screen {
             if (maxScroll > 0) {
                 int trackX = panelX + panelWidth - 18;
                 int trackHeight = Math.max(18, viewBottom - viewY);
-                int thumbHeight = Math.max(18, trackHeight * visibleLines / Math.max(visibleLines, lines.length));
+                int thumbHeight = Math.max(18, trackHeight * visibleLines / Math.max(visibleLines, totalLines));
                 int thumbTravel = trackHeight - thumbHeight;
                 int thumbY = viewY + (maxScroll == 0 ? 0 : thumbTravel * readOnlyScrollLine / maxScroll);
                 graphics.fill(trackX, viewY, trackX + 3, viewBottom, 0xFF252B35);
@@ -646,7 +767,7 @@ public final class ComputerScreen extends Screen {
             int dx = panelX + panelWidth / 2 - 125;
             int dy = panelY + panelHeight / 2 - 34;
             graphics.fill(dx, dy, dx + 250, dy + 68, 0xFF202631);
-            graphics.text(font, promptMode == 1 ? "Create Python / text file" : "Create folder",
+            graphics.text(font, promptMode == 1 ? "Create Python / RTF file" : "Create folder",
                     dx + 12, dy + 10, 0xFFE6EDF3, false);
             graphics.fill(dx + 12, dy + 28, dx + 238, dy + 48, 0xFF0D1117);
             graphics.text(font, promptText + "_", dx + 18, dy + 34, 0xFF79C0FF, false);
@@ -655,6 +776,153 @@ public final class ComputerScreen extends Screen {
         graphics.fill(panelX, panelY + panelHeight - 1, panelX + panelWidth, panelY + panelHeight, 0xFF303846);
     }
 
+
+
+    private static int rtfColor(int index) {
+        return switch (index) {
+            case 2 -> 0xFF58A6FF;
+            case 3 -> 0xFFF2CC60;
+            case 4 -> 0xFF7EE787;
+            case 5 -> 0xFFE6EDF3;
+            case 6 -> 0xFF8B949E;
+            case 7 -> 0xFFC792EA;
+            case 8 -> 0xFFFF7B72;
+            case 9 -> 0xFF56B6C2;
+            case 10 -> 0xFFAAAAAA;
+            case 11 -> 0xFF555555;
+            default -> 0xFFB7C5D3;
+        };
+    }
+
+    private static void flushRichRun(List<RichTextRun> line, StringBuilder text,
+                                     int color, boolean bold, boolean underline) {
+        if (text.isEmpty()) return;
+        String value = text.toString();
+        if (!line.isEmpty()) {
+            RichTextRun previous = line.get(line.size() - 1);
+            if (previous.color() == color && previous.bold() == bold && previous.underline() == underline) {
+                line.set(line.size() - 1,
+                        new RichTextRun(previous.text() + value, color, bold, underline));
+                text.setLength(0);
+                return;
+            }
+        }
+        line.add(new RichTextRun(value, color, bold, underline));
+        text.setLength(0);
+    }
+
+    private static List<List<RichTextRun>> parseRtfDocument(String rtf) {
+        if (rtf == null || rtf.isBlank()) return List.of();
+        int bodyStart = 0;
+        int colorTableStart = rtf.indexOf("\\colortbl");
+        if (colorTableStart >= 0) {
+            int colorTableEnd = rtf.indexOf('}', colorTableStart);
+            if (colorTableEnd >= 0) bodyStart = colorTableEnd + 1;
+        }
+        List<List<RichTextRun>> lines = new ArrayList<>();
+        List<RichTextRun> line = new ArrayList<>();
+        StringBuilder text = new StringBuilder();
+        int color = 0xFFB7C5D3;
+        boolean bold = false;
+        boolean underline = false;
+        int unicodeFallback = 1;
+
+        for (int i = bodyStart; i < rtf.length();) {
+            char current = rtf.charAt(i++);
+            if (current == '\r' || current == '\n' || current == '{' || current == '}') continue;
+            if (current != '\\') {
+                text.append(current);
+                continue;
+            }
+            if (i >= rtf.length()) break;
+            char next = rtf.charAt(i++);
+            if (next == '\\' || next == '{' || next == '}') {
+                text.append(next);
+                continue;
+            }
+            if (next == '\'') {
+                if (i + 1 < rtf.length()) {
+                    try {
+                        text.append((char) Integer.parseInt(rtf.substring(i, i + 2), 16));
+                    } catch (NumberFormatException ignored) { }
+                    i += 2;
+                }
+                continue;
+            }
+            if (!Character.isLetter(next)) {
+                if (next == '~') text.append(' ');
+                else if (next == '_') text.append('-');
+                continue;
+            }
+
+            int wordStart = i - 1;
+            while (i < rtf.length() && Character.isLetter(rtf.charAt(i))) i++;
+            String word = rtf.substring(wordStart, i);
+            int sign = 1;
+            if (i < rtf.length() && rtf.charAt(i) == '-') { sign = -1; i++; }
+            int numberStart = i;
+            while (i < rtf.length() && Character.isDigit(rtf.charAt(i))) i++;
+            Integer parameter = numberStart == i ? null :
+                    sign * Integer.parseInt(rtf.substring(numberStart, i));
+            if (i < rtf.length() && rtf.charAt(i) == ' ') i++;
+
+            switch (word) {
+                case "cf" -> {
+                    flushRichRun(line, text, color, bold, underline);
+                    color = rtfColor(parameter == null ? 1 : parameter);
+                }
+                case "b" -> {
+                    flushRichRun(line, text, color, bold, underline);
+                    bold = parameter == null || parameter != 0;
+                }
+                case "ul" -> {
+                    flushRichRun(line, text, color, bold, underline);
+                    underline = parameter == null || parameter != 0;
+                }
+                case "ulnone" -> {
+                    flushRichRun(line, text, color, bold, underline);
+                    underline = false;
+                }
+                case "plain" -> {
+                    flushRichRun(line, text, color, bold, underline);
+                    color = 0xFFB7C5D3;
+                    bold = false;
+                    underline = false;
+                }
+                case "par", "line" -> {
+                    flushRichRun(line, text, color, bold, underline);
+                    lines.add(List.copyOf(line));
+                    line = new ArrayList<>();
+                }
+                case "tab" -> text.append("    ");
+                case "u" -> {
+                    int codeUnit = parameter == null ? 0 : parameter;
+                    if (codeUnit < 0) codeUnit += 65_536;
+                    text.append((char) codeUnit);
+                    for (int skip = 0; skip < unicodeFallback && i < rtf.length(); skip++) i++;
+                }
+                case "uc" -> unicodeFallback = Math.max(0, Math.min(8, parameter == null ? 1 : parameter));
+                default -> { }
+            }
+        }
+        flushRichRun(line, text, color, bold, underline);
+        if (!line.isEmpty() || lines.isEmpty()) lines.add(List.copyOf(line));
+        return List.copyOf(lines);
+    }
+
+    private void drawRichTextLine(GuiGraphicsExtractor graphics, List<RichTextRun> runs, int x, int y) {
+        int drawX = x;
+        for (RichTextRun run : runs) {
+            if (run.text().isEmpty()) continue;
+            graphics.text(font, run.text(), drawX, y, run.color(), false);
+            int runWidth = font.width(run.text());
+            if (run.bold()) graphics.text(font, run.text(), drawX + 1, y, run.color(), false);
+            if (run.underline()) {
+                graphics.fill(drawX, y + font.lineHeight - 2, drawX + runWidth, y + font.lineHeight - 1, run.color());
+            }
+            drawX += runWidth;
+        }
+    }
 
     private static final Set<String> PY_KEYWORDS = Set.of(
             "def", "class", "return", "yield", "async", "await", "if", "elif", "else",

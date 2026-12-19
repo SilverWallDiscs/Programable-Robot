@@ -12,6 +12,8 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -51,7 +53,7 @@ public final class RobotInteractions {
             }
             String status = robot == null ? "NO ROBOT CONNECTED" : robot.getRuntimeMessage();
             ServerPlayNetworking.send(serverPlayer,
-                    new ComputerOpenPayload(pos, "config/info.txt", computer.readFile("config/info.txt"), status,
+                    new ComputerOpenPayload(pos, "help/info.rtf", computer.readFile("help/info.rtf"), status,
                             computer.getExplorerEntries(serverLevel)));
             return InteractionResult.SUCCESS;
         });
@@ -65,6 +67,21 @@ public final class RobotInteractions {
                 return InteractionResult.FAIL;
             }
 
+            ItemStack held = serverPlayer.getItemInHand(hand);
+            String dyeColor = getRobotDyeColor(held);
+            if (dyeColor != null) {
+                if (!dyeColor.equals(robot.getRobotColor())) {
+                    robot.setRobotColor(dyeColor);
+                    if (!serverPlayer.getAbilities().instabuild) held.shrink(1);
+                }
+                return InteractionResult.SUCCESS;
+            }
+
+            if (robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.SECURITY_LOCK)) {
+                if (robot.getRobotOwner() == null) robot.setRobotOwner(player.getUUID());
+                if (!robot.canBeAccessedBy(player.getUUID())) return InteractionResult.FAIL;
+            }
+
             // Shift-right-click remains the quick run/stop shortcut. It never picks up
             // or removes the robot; only the menu's Pick Up button can do that.
             if (player.isShiftKeyDown()) {
@@ -76,6 +93,14 @@ public final class RobotInteractions {
             ModMenus.openRobotMenu(serverPlayer, robot);
             return InteractionResult.SUCCESS;
         });
+    }
+
+    private static String getRobotDyeColor(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return null;
+        Identifier itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (!"minecraft".equals(itemId.getNamespace()) || !itemId.getPath().endsWith("_dye")) return null;
+        String color = itemId.getPath().substring(0, itemId.getPath().length() - "_dye".length());
+        return RobotEntity.isSupportedRobotColor(color) ? color : null;
     }
 
     public static RobotEntity nearestRobot(ServerLevel level, BlockPos origin, double radius) {

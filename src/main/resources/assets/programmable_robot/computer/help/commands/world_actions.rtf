@@ -1,0 +1,51 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 +======================================================================+\par
+\cf2\b0\ul0 |                   WORLD INTERACTION COMMANDS                          |\par
+\cf2\b0\ul0 +======================================================================+\par
+\par
+\cf3\b\ul  break_block() / mine()\par
+\cf7\b\ul0  look("north")\par
+\cf7\b\ul0  if break_block():\par
+\cf7\b\ul0      print("Block mined")\par
+\cf1\b0\ul0 Mines the block in the robot's line of sight using its held tool.\par
+\cf1\b0\ul0 Normal reach: 6 blocks. LONG ARM reach: 12 blocks.\par
+\cf1\b0\ul0 mine() is an alias for break_block().\par
+\par
+\cf3\b\ul  hit()\par
+\cf7\b\ul0  if hit():\par
+\cf7\b\ul0      print("Target attacked")\par
+\cf1\b0\ul0 Attacks a living entity in front of the robot.\par
+\cf1\b0\ul0 Normal reach: 5 blocks. LONG ARM reach: 10 blocks.\par
+\cf1\b0\ul0 A solid block between robot and target blocks the hit.\par
+\par
+\cf3\b\ul  use(item_name=None)\par
+\cf7\b\ul0  use()\par
+\cf7\b\ul0  use("minecraft:bone_meal")\par
+\cf1\b0\ul0 Interacts with the first valid target in the sight line.\par
+\cf1\b0\ul0 Without an argument, uses the item in the robot's hand.\par
+\cf1\b0\ul0 With an item ID, uses a matching item from hand or inventory.\par
+\cf1\b0\ul0 Returns a short result message.\par
+\par
+\cf3\b\ul  place_block()\par
+\cf7\b\ul0  if place_block():\par
+\cf7\b\ul0      print("Placed")\par
+\cf1\b0\ul0 Attempts to place the BlockItem currently held by the robot.\par
+\cf1\b0\ul0 Returns True/False.\par
+\par
+\cf3\b\ul  harvest()\par
+\cf7\b\ul0  harvest()\par
+\cf1\b0\ul0 Requires FARMING MODULE. Harvests a mature supported crop\par
+\cf1\b0\ul0 (wheat, carrots, potatoes or beetroot) in the sight line.\par
+\cf1\b0\ul0 Known crops can be replanted automatically after harvest.\par
+\par
+\cf3\b\ul  plant(item_name)\par
+\cf7\b\ul0  plant("minecraft:wheat_seeds")\par
+\cf1\b0\ul0 Requires FARMING MODULE. Uses the selected seed/item on farmland.\par
+\cf1\b0\ul0 The target must be farmland with air above it.\par
+\par
+\cf8\b\ul0 BEFORE MINING OR PLACING\par
+\cf1\b0\ul0 Look at the intended target first. Equip the right tool.\par
+\cf1\b0\ul0 Keep inventory space free and check the boolean result.\par
+\par
+}

@@ -1,0 +1,74 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 +======================================================================+\par
+\cf2\b0\ul0 |                       MOVEMENT COMMANDS                               |\par
+\cf2\b0\ul0 +======================================================================+\par
+\cf1\b0\ul0 move() and walk_force() accept:\par
+\cf4\b\ul0  forward/front/ahead  \cf6\b0\ul0 Move in the direction the robot faces.\par
+\cf4\b\ul0  back/backward/behind \cf6\b0\ul0 Move opposite the facing direction.\par
+\cf4\b\ul0  left/right           \cf6\b0\ul0 Move relative to the robot's facing.\par
+\cf4\b\ul0  north/south/east/west \cf6\b0\ul0 Move toward a world direction.\par
+\par
+\cf3\b\ul  move()\par
+\cf7\b\ul0  move()\par
+\cf1\b0\ul0 Walk forward one block. Returns True if the move succeeds.\par
+\par
+\cf3\b\ul  move(direction)\par
+\cf7\b\ul0  move("left")\par
+\cf7\b\ul0  move("north")\par
+\cf1\b0\ul0 Walk one horizontal block in the selected direction and face that way.\par
+\par
+\cf3\b\ul  walk_force(direction="forward")\par
+\cf7\b\ul0  walk_force("forward")\par
+\cf1\b0\ul0 Requests a forced step. It still cannot pass through solid collision.\par
+\par
+\cf3\b\ul  look(direction, vertical_angle=0)\par
+\cf7\b\ul0  look("east")\par
+\cf7\b\ul0  look("north", 25)\par
+\cf1\b0\ul0 Turns toward a cardinal direction. Angle is clamped from -90 to +90:\par
+\cf1\b0\ul0 -90 looks straight down, 0 level, +90 straight up.\par
+\cf1\b0\ul0 Unlike move(), look() accepts north/south/east/west only.\par
+\par
+\cf3\b\ul  jump(direction=None)\par
+\cf7\b\ul0  jump()\par
+\cf7\b\ul0  jump("west")\par
+\cf1\b0\ul0 Jumps in place or toward a cardinal direction. Returns True/False.\par
+\par
+\cf3\b\ul  jetpack(enabled), up(), down()\par
+\cf7\b\ul0  jetpack(True)\par
+\cf7\b\ul0  up()\par
+\cf7\b\ul0  down()\par
+\cf1\b0\ul0 Vertical movement requires MINI JETPACK, enabled jetpack and battery\par
+\cf1\b0\ul0 above 1%. Use jetpack(False) to disable powered flight.\par
+\par
+\cf3\b\ul  move_to(x, y, z)\par
+\cf7\b\ul0  move_to(120, 64, -30)\par
+\cf1\b0\ul0 Finds a safe horizontal path to the target. The destination must be\par
+\cf1\b0\ul0 on the same Y level and within 64 blocks in X and Z.\par
+\par
+\cf3\b\ul  follow_path(points)\par
+\cf7\b\ul0  follow_path([(10, 64, 10), (11, 64, 10), (11, 64, 11)])\par
+\cf1\b0\ul0 Follows positions in order. Stops and returns False if a step fails.\par
+\cf1\b0\ul0 Points may be tuples/lists or dictionaries with x, y and z keys.\par
+\par
+\cf3\b\ul  fix_position()\par
+\cf7\b\ul0  fix_position()\par
+\cf1\b0\ul0 Attempts to center the robot over the block supporting its feet.\par
+\par
+\cf3\b\ul  wander(seconds=0) / stop_wander()\par
+\cf7\b\ul0  wander(15)\par
+\cf7\b\ul0  wander()\par
+\cf7\b\ul0  stop_wander()\par
+\cf1\b0\ul0 Wanders for the requested seconds. Zero or a negative value means\par
+\cf1\b0\ul0 unlimited wandering. stop_wander() ends autonomous wandering.\par
+\par
+\cf3\b\ul  sit() / dance()\par
+\cf7\b\ul0  sit()\par
+\cf7\b\ul0  dance()\par
+\cf1\b0\ul0 Plays an idle pose/action. These commands do not move the robot.\par
+\par
+\cf8\b\ul0 REMEMBER\par
+\cf1\b0\ul0 Movement functions return True/False in most cases. Check the result.\par
+\cf1\b0\ul0 Use sleep() inside loops so the server can process other work.\par
+\par
+}

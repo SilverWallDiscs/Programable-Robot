@@ -4,6 +4,7 @@ import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.registry.ModMenus;
 import dev.silverwall.programmablerobot.remote.StasisPodSessions;
+import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -35,7 +36,7 @@ public final class RobotMenu extends AbstractContainerMenu {
     private final RobotEntity robot;
     private final int robotEntityId;
     private final boolean remoteMode;
-    private final int[] clientInfo = new int[2];
+    private final int[] clientInfo = new int[3];
 
     // Client constructor: the slot contents arrive through vanilla menu sync.
     public RobotMenu(int containerId, Inventory playerInventory, RobotMenuData data) {
@@ -113,7 +114,18 @@ public final class RobotMenu extends AbstractContainerMenu {
 
             @Override
             public void set(int value) {
-                clientInfo[1] = Math.max(0, Math.min(100, value));
+                clientInfo[1] = Math.max(0, Math.min(250, value));
+            }
+        });
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return robot == null ? clientInfo[2] : robot.getBatteryCapacity();
+            }
+
+            @Override
+            public void set(int value) {
+                clientInfo[2] = Math.max(100, Math.min(250, value));
             }
         });
     }
@@ -168,6 +180,10 @@ public final class RobotMenu extends AbstractContainerMenu {
         }
 
         super.clicked(slotIndex, buttonNum, containerInput, player);
+        if (robot != null && robot.hasUpgrade(RobotUpgrade.SECURITY_LOCK)
+                && robot.getRobotOwner() == null && player instanceof ServerPlayer serverPlayer) {
+            robot.setRobotOwner(serverPlayer.getUUID());
+        }
     }
 
     /**
@@ -188,7 +204,11 @@ public final class RobotMenu extends AbstractContainerMenu {
     }
 
     public int getRobotBatteryLevel() {
-        return Math.max(0, Math.min(100, clientInfo[1]));
+        return Math.max(0, Math.min(250, clientInfo[1]));
+    }
+
+    public int getRobotBatteryCapacity() {
+        return Math.max(100, Math.min(250, clientInfo[2]));
     }
 
     @Override
@@ -257,6 +277,7 @@ public final class RobotMenu extends AbstractContainerMenu {
             dropped.setDefaultPickUpDelay();
             level.addFreshEntity(dropped);
         }
+        robot.releaseChunkAnchorsForRemoval();
         robot.discard();
         return true;
     }
@@ -335,7 +356,7 @@ public final class RobotMenu extends AbstractContainerMenu {
 
             if (slot < ROBOT_INVENTORY_SIZE) robot.getRobotInventory().set(slot, safe);
             else if (slot == EQUIPPED_SLOT) robot.setRobotHand(safe);
-            else robot.getRobotUpgrades().set(slot - UPGRADE_SLOT_START, safe);
+            else robot.setRobotUpgrade(slot - UPGRADE_SLOT_START, safe);
             setChanged();
         }
 
@@ -362,7 +383,8 @@ public final class RobotMenu extends AbstractContainerMenu {
 
         @Override
         public boolean canPlaceItem(int slot, ItemStack stack) {
-            return slot >= 0 && slot < ROBOT_STORAGE_SIZE && stack != null && !stack.isEmpty();
+            if (slot < 0 || slot >= ROBOT_STORAGE_SIZE || stack == null || stack.isEmpty()) return false;
+            return slot < UPGRADE_SLOT_START || RobotUpgrade.isUpgradeItem(stack);
         }
     }
 }

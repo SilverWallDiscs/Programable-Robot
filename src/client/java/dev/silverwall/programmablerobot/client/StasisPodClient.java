@@ -20,6 +20,18 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.player.LocalPlayer;
+
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 
 /** Client camera, keyboard routing and the FOV/white-flash neural transition. */
 public final class StasisPodClient {
@@ -30,6 +42,7 @@ public final class StasisPodClient {
     private static final int JUMP = 16;
     private static final int ATTACK = 32;
     private static final int USE = 64;
+    private static final int DOWN = 128;
     private static final int TRANSITION_TICKS = 24;
 
     private static boolean podSession;
@@ -47,6 +60,12 @@ public final class StasisPodClient {
     private static boolean previousNoGravity;
     private static boolean localBodyStateSaved;
     private static BlockPos podPos;
+    private static LocalPlayer sessionPlayer;
+    private static Pose previousPlayerPose;
+    private static final KeyMapping.Category KEY_CATEGORY =
+            KeyMapping.Category.register(ProgrammableRobot.id("controls"));
+    private static KeyMapping jetpackToggleKey;
+    private static final Set<UUID> THERMAL_HIGHLIGHTED = new HashSet<>();
 
     // Camera yaw/pitch are client-owned while piloting. The camera renderer reads
     // these values independently from the synchronized RobotEntity rotation.
@@ -59,6 +78,15 @@ public final class StasisPodClient {
     private StasisPodClient() {}
 
     public static void initialize() {
+        jetpackToggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.programmable_robot.toggle_jetpack",
+                InputConstants.Type.KEYBOARD,
+                InputConstants.KEY_J,
+                KEY_CATEGORY
+        ));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+                client.execute(() -> cleanupLocalSession(client)));
+
         ClientPlayNetworking.registerGlobalReceiver(StasisPodOpenPayload.TYPE, (payload, context) ->
                 context.client().execute(() -> {
                     podPos = payload.pos().immutable();
@@ -124,6 +152,27 @@ public final class StasisPodClient {
         ClientTickEvents.END_CLIENT_TICK.register(StasisPodClient::tick);
     }
 
+    private static void tickThermalVisor(Minecraft client) {
+        THERMAL_HIGHLIGHTED.clear();
+        if (!remoteControl || client.level == null
+                || !(client.level.getEntity(remoteRobotId) instanceof RobotEntity robot)
+                || (robot.getRobotUpgradeMask() & RobotUpgrade.THERMAL_VISOR.maskBit()) == 0) return;
+
+        double radiusSquared = 32.0D * 32.0D;
+        for (LivingEntity entity : client.level.getEntitiesOfClass(
+                LivingEntity.class, robot.getBoundingBox().inflate(32.0D),
+                candidate -> candidate.isAlive() && candidate != client.player
+                        && robot.distanceToSqr(candidate) <= radiusSquared)) {
+            if (THERMAL_HIGHLIGHTED.size() >= 128) break;
+            THERMAL_HIGHLIGHTED.add(entity.getUUID());
+        }
+    }
+
+    /** Client-side render predicate used by the entity outline pass. */
+    public static boolean shouldThermalHighlight(Entity entity) {
+        return entity != null && THERMAL_HIGHLIGHTED.contains(entity.getUUID());
+    }
+
     private static void startTransition(boolean toRobot, boolean endSessionAfter) {
         transitionActive = true;
         transitionToRobot = toRobot;
@@ -136,8 +185,10 @@ public final class StasisPodClient {
         if (!podSession) {
             podSession = true;
             if (client.player != null) {
+                sessionPlayer = client.player;
                 previousNoPhysics = client.player.noPhysics;
                 previousNoGravity = client.player.isNoGravity();
+                previousPlayerPose = client.player.getPose();
                 localBodyStateSaved = true;
             }
             if (previousCameraType == null) previousCameraType = client.options.getCameraType();
@@ -169,28 +220,60 @@ public final class StasisPodClient {
         player.xRotO = 0.0F;
     }
 
-    private static void endLocalPodSession(Minecraft client) {
+    /**
+     * Restores every client-owned Stasis Pod override. This method is deliberately
+     * safe to call repeatedly and is also used when the play connection disappears.
+     */
+    private static void cleanupLocalSession(Minecraft client) {
+        LocalPlayer body = sessionPlayer != null ? sessionPlayer : client.player;
+        if (localBodyStateSaved && body != null) {
+            body.noPhysics = previousNoPhysics;
+            body.setNoGravity(previousNoGravity);
+            if (previousPlayerPose != null) body.setPose(previousPlayerPose);
+        }
+        if (client.player != null) client.setCameraEntity(client.player);
+        if (previousCameraType != null && client.options != null) {
+            client.options.setCameraType(previousCameraType);
+        }
+        if (jetpackToggleKey != null) {
+            while (jetpackToggleKey.consumeClick()) { }
+        }
+        KeyMapping.releaseAll();
+
         podSession = false;
         remoteControl = false;
+        transitionActive = false;
+        transitionToRobot = false;
+        transitionCameraSwitched = false;
+        endSessionAfterTransition = false;
+        transitionAge = 0;
         remoteRobotId = -1;
+        pendingInventoryOpen = false;
+        pendingPodScreen = null;
+        previousCameraType = null;
+        previousPlayerPose = null;
+        previousNoPhysics = false;
+        previousNoGravity = false;
+        localBodyStateSaved = false;
+        sessionPlayer = null;
+        podPos = null;
+        remoteCameraYaw = 0.0F;
+        remoteCameraPitch = 0.0F;
         remoteCameraRotationInitialized = false;
         remoteMouseInputLogged = false;
         remoteCameraOverrideLogged = false;
-        podPos = null;
-        if (client.player != null) client.setCameraEntity(client.player);
-        pendingInventoryOpen = false;
-        if (client.player != null && localBodyStateSaved) {
-            client.player.noPhysics = previousNoPhysics;
-            client.player.setNoGravity(previousNoGravity);
-            localBodyStateSaved = false;
-        }
-        if (previousCameraType != null) {
-            client.options.setCameraType(previousCameraType);
-            previousCameraType = null;
-        }
+        THERMAL_HIGHLIGHTED.clear();
+    }
+
+    private static void endLocalPodSession(Minecraft client) {
+        cleanupLocalSession(client);
     }
 
     private static void tick(Minecraft client) {
+        if (podSession && (client.player == null || client.level == null)) {
+            cleanupLocalSession(client);
+        }
+        tickThermalVisor(client);
         if (!podSession || client.player == null || client.level == null) return;
 
         // Freeze the real player locally even while the selector or inventory is open.
@@ -211,20 +294,33 @@ public final class StasisPodClient {
             return;
         }
 
+        boolean toggleJetpack = false;
+        if (jetpackToggleKey != null) {
+            while (jetpackToggleKey.consumeClick()) {
+                if (remoteControl && (!transitionActive || transitionCameraSwitched)) {
+                    toggleJetpack = true;
+                }
+            }
+        }
+
         boolean canSendControl = remoteControl && (!transitionActive || transitionCameraSwitched)
-                && !isRemoteMenuOpen(client) && client.getCameraEntity() != null;
+                && client.getCameraEntity() != null;
         if (!canSendControl) {
             pendingInventoryOpen = false;
             return;
         }
+        boolean remoteMenuOpen = isRemoteMenuOpen(client);
         int buttons = 0;
-        if (client.options.keyUp.isDown()) buttons |= FORWARD;
-        if (client.options.keyDown.isDown()) buttons |= BACK;
-        if (client.options.keyLeft.isDown()) buttons |= LEFT;
-        if (client.options.keyRight.isDown()) buttons |= RIGHT;
-        if (client.options.keyJump.isDown()) buttons |= JUMP;
-        if (client.options.keyAttack.isDown()) buttons |= ATTACK;
-        if (client.options.keyUse.isDown()) buttons |= USE;
+        if (!remoteMenuOpen) {
+            if (client.options.keyUp.isDown()) buttons |= FORWARD;
+            if (client.options.keyDown.isDown()) buttons |= BACK;
+            if (client.options.keyLeft.isDown()) buttons |= LEFT;
+            if (client.options.keyRight.isDown()) buttons |= RIGHT;
+            if (client.options.keyJump.isDown()) buttons |= JUMP;
+            if (client.options.keyAttack.isDown()) buttons |= ATTACK;
+            if (client.options.keyUse.isDown()) buttons |= USE;
+            if (client.options.keyShift.isDown()) buttons |= DOWN;
+        }
 
         if (!(client.level.getEntity(remoteRobotId) instanceof RobotEntity cameraRobot)) {
             pendingInventoryOpen = false;
@@ -240,7 +336,7 @@ public final class StasisPodClient {
         // Send the independent camera angles. Entity synchronization may update the
         // robot's render rotation, but it must never snap the operator's camera.
         ClientPlayNetworking.send(new StasisControlPayload(remoteRobotId, buttons,
-                remoteCameraYaw, remoteCameraPitch, openInventory));
+                remoteCameraYaw, remoteCameraPitch, openInventory, toggleJetpack));
     }
 
     /**

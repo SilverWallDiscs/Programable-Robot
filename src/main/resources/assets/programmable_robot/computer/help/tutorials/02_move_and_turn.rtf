@@ -1,0 +1,34 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 TUTORIAL 02 // MOVE AND TURN\par
+\cf1\b0\ul0 Goal: understand directions and detect blocked movement.\par
+\par
+\cf3\b\ul STEP 1 - FACE A DIRECTION\par
+\cf7\b\ul0 look("north")\par
+\cf1\b0\ul0 look() accepts north, south, east and west.\par
+\par
+\cf3\b\ul STEP 2 - MOVE ONE BLOCK\par
+\cf7\b\ul0 move()\par
+\cf7\b\ul0 move("left")\par
+\cf7\b\ul0 move("forward")\par
+\cf1\b0\ul0 move() defaults to forward. Relative directions include left/right\par
+\cf1\b0\ul0 and back; cardinal directions include north/south/east/west.\par
+\par
+\cf3\b\ul STEP 3 - CHECK THE RESULT\par
+\cf7\b\ul0 if can_move("east"):\par
+\cf7\b\ul0     move("east")\par
+\cf7\b\ul0 else:\par
+\cf7\b\ul0     print("East is blocked")\par
+\par
+\cf3\b\ul STEP 4 - WALK TO A COORDINATE\par
+\cf7\b\ul0 position = coords()\par
+\cf7\b\ul0 move_to(position["x"] + 3, position["y"], position["z"])\par
+\cf1\b0\ul0 move_to() needs a safe route on the same Y level.\par
+\par
+\cf3\b\ul STEP 5 - USE A SHORT PATH\par
+\cf7\b\ul0 follow_path([(10, 64, 10), (11, 64, 10), (12, 64, 10)])\par
+\cf1\b0\ul0 The command stops when a step cannot be completed.\par
+\par
+\cf8\b\ul0 TIP: \cf6\b0\ul0 Use sleep(0.2) between repeated movement commands.\par
+\par
+}

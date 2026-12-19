@@ -9,6 +9,7 @@ import dev.silverwall.programmablerobot.python.RobotApi;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModMenus;
+import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -38,6 +39,15 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Server-authoritative player bodies, pod occupancy and remote robot leases. */
 public final class StasisPodSessions {
     private static final int RANGE = 40;
+
+    private static int rangeFor(RobotEntity robot) {
+        return robot != null && robot.hasUpgrade(RobotUpgrade.ANTENNA) ? 120 : RANGE;
+    }
+
+    private static boolean inRange(RobotEntity robot, BlockPos podPos) {
+        return robot != null && robot.position().distanceToSqr(Vec3.atCenterOf(podPos))
+                <= (double) rangeFor(robot) * rangeFor(robot);
+    }
     private static final int FORWARD = 1;
     private static final int BACK = 2;
     private static final int LEFT = 4;
@@ -45,6 +55,7 @@ public final class StasisPodSessions {
     private static final int JUMP = 16;
     private static final int ATTACK = 32;
     private static final int USE = 64;
+    private static final int DOWN = 128;
 
     private record PodKey(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
                           BlockPos pos) {}
@@ -63,7 +74,7 @@ public final class StasisPodSessions {
         private final float originalSaturation;
         private int robotEntityId = -1;
         private int previousButtons;
-        private boolean cameraHandoffComplete;
+        private boolean previousJetpackToggle;
         private long lastControlGameTime = Long.MIN_VALUE;
 
         private Session(ServerPlayer player, ServerLevel level, BlockPos podPos) {
@@ -175,17 +186,20 @@ public final class StasisPodSessions {
         session.lastControlGameTime = gameTime;
 
         RobotEntity robot = getControlledRobot(session);
-        if (robot == null || !robot.isRemoteControlledBy(player.getUUID())) {
+        if (robot == null || !robot.isRemoteControlledBy(player.getUUID())
+                || !inRange(robot, session.podPos)) {
             returnToPod(player, true);
             return;
         }
 
-        // The client only sends control packets after the white transition has
-        // been fully displayed and the local camera has switched to the robot.
-        if (!session.cameraHandoffComplete) {
-            player.setCamera(robot);
-            session.cameraHandoffComplete = true;
+        // The camera is client-owned. A server-side camera handoff would also
+        // synchronize the player's body position with the robot's position.
+        // The local client follows the robot without changing the player's entity.
+        boolean jetpackTogglePressed = payload.toggleJetpack();
+        if (jetpackTogglePressed && !session.previousJetpackToggle) {
+            robot.setJetpackEnabled(!robot.isJetpackEnabled());
         }
+        session.previousJetpackToggle = jetpackTogglePressed;
 
         float rawYaw = Float.isFinite(payload.yaw()) ? payload.yaw() : robot.getYRot();
         float rawPitch = Float.isFinite(payload.pitch()) ? payload.pitch() : robot.getXRot();
@@ -205,11 +219,12 @@ public final class StasisPodSessions {
             return;
         }
 
-        int buttons = payload.buttons() & (FORWARD | BACK | LEFT | RIGHT | JUMP | ATTACK | USE);
+        int buttons = payload.buttons() & (FORWARD | BACK | LEFT | RIGHT | JUMP | ATTACK | USE | DOWN);
         boolean attackPressed = (buttons & ATTACK) != 0;
         boolean attackWasPressed = (session.previousButtons & ATTACK) != 0;
         boolean usePressed = (buttons & USE) != 0;
         boolean jumpPressed = (buttons & JUMP) != 0;
+        boolean downPressed = (buttons & DOWN) != 0;
         RobotApi api = new RobotApi(robot, session.level);
 
         try {
@@ -238,7 +253,7 @@ public final class StasisPodSessions {
                 - ((buttons & BACK) != 0 ? 1.0F : 0.0F);
         float strafe = ((buttons & LEFT) != 0 ? 1.0F : 0.0F)
                 - ((buttons & RIGHT) != 0 ? 1.0F : 0.0F);
-        robot.setRemoteControlInput(forward, strafe, jumpPressed);
+        robot.setRemoteControlInput(forward, strafe, jumpPressed, downPressed);
         session.previousButtons = buttons;
     }
 
@@ -267,7 +282,7 @@ public final class StasisPodSessions {
         var entity = session.level.getEntity(entityId);
         if (!(entity instanceof RobotEntity robot) || !robot.isAlive() ||
                 robot.level() != session.level ||
-                robot.position().distanceToSqr(Vec3.atCenterOf(session.podPos)) > RANGE * RANGE ||
+                !inRange(robot, session.podPos) ||
                 !robot.tryAcquireRemoteControl(player.getUUID())) {
             showPodMenu(player, session);
             return;
@@ -283,7 +298,7 @@ public final class StasisPodSessions {
             session.level.setBlock(session.podPos, state.setValue(StasisPodBlock.OPEN, false),
                     net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
         }
-        session.cameraHandoffComplete = false;
+        session.previousJetpackToggle = false;
         ServerPlayNetworking.send(player, new StasisPodLinkPayload(true, robot.getId(), false));
     }
 
@@ -307,10 +322,9 @@ public final class StasisPodSessions {
         if (session.robotEntityId >= 0) return;
         Vec3 center = Vec3.atCenterOf(session.podPos);
         var nearby = new ArrayList<>(session.level.getEntitiesOfClass(RobotEntity.class,
-                new AABB(session.podPos).inflate(RANGE),
-                robot -> robot.isAlive() &&
-                        robot.position().distanceToSqr(center) <= RANGE * RANGE &&
-                        robot.canAcquireRemoteControl(player.getUUID())));
+                new AABB(session.podPos).inflate(120.0D),
+                robot -> robot.isAlive() && inRange(robot, session.podPos)
+                        && robot.canAcquireRemoteControl(player.getUUID())));
         nearby.sort(Comparator.comparingDouble(robot -> robot.position().distanceToSqr(center)));
 
         StringBuilder roster = new StringBuilder();
@@ -352,12 +366,13 @@ public final class StasisPodSessions {
             RobotEntity robot = getControlledRobot(session);
             if (session.robotEntityId >= 0 && robot != null) {
                 // The vanilla hunger meter becomes the robot's battery meter while piloting.
-                player.getFoodData().setFoodLevel(Math.max(0, Math.min(20, robot.getBatteryLevel() / 5)));
+                player.getFoodData().setFoodLevel(Math.max(0, Math.min(20,
+                        Math.round(robot.getBatteryLevel() * 20.0F / robot.getBatteryCapacity()))));
                 player.getFoodData().setSaturation(0.0F);
             }
             if (session.robotEntityId >= 0 &&
                     (robot == null || !robot.isAlive() || robot.getBatteryLevel() <= 1
-                            || robot.position().distanceToSqr(Vec3.atCenterOf(session.podPos)) > RANGE * RANGE)) {
+                            || !inRange(robot, session.podPos))) {
                 returnToPod(player, true);
             }
         }
@@ -455,7 +470,7 @@ public final class StasisPodSessions {
         }
         session.robotEntityId = -1;
         session.previousButtons = 0;
-        session.cameraHandoffComplete = false;
+        session.previousJetpackToggle = false;
     }
 
     private static void restore(ServerPlayer player, Session session, boolean notifyClient) {

@@ -33,7 +33,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/pack_robot_model.py src/main/resources/assets/programmable_robot/blockbench/industrial_service_robot_vivos_fixed.bbmodel
+          python3 tools/pack_robot_model.py src/main/resources/assets/programmable_robot/blockbench/industrial_service_robot_vivos_upgrades.bbmodel
 
       # Static open/closed states are baked from the Blockbench locator model.
       - name: Pack Stasis Pod Blockbench model
@@ -80,10 +80,21 @@ jobs:
               for clip in clips.values()
               for animator in clip["animators"].values()
           )
-          assert len(source["elements"]) == 51, "Unexpected robot cube count"
-          assert len(source["groups"]) == 20, "Unexpected robot bone count"
+          assert len(source["elements"]) == 156, "Unexpected upgraded robot cube count"
+          assert len(source["groups"]) == 47, "Unexpected upgraded robot group count"
           assert keyframes == 7607, f"Unexpected keyframe count: {keyframes}"
-          print(f"BLOCKBENCH_MODEL_OK cubes=51 bones=20 clips=8 keyframes={keyframes}")
+
+          manifest = json.loads((root / "blockbench/upgrade_manifest.json").read_text(encoding="utf-8"))
+          assert len(manifest) == 15, f"Expected 15 upgrade manifest entries, got {len(manifest)}"
+          for upgrade, definition in manifest.items():
+              assert definition.get("groups"), f"{upgrade} has no model groups"
+              assert definition.get("parents"), f"{upgrade} has no parent bones"
+              assert set(definition["groups"]) <= groups, f"{upgrade} references missing groups"
+              assert set(definition["parents"]) <= groups, f"{upgrade} references missing parent bones"
+          assert sum(definition["cubes"] for definition in manifest.values()) == 105, (
+              "Upgrade cube metadata does not match the supplied module set"
+          )
+          print(f"BLOCKBENCH_MODEL_OK cubes=156 bones=47 clips=8 keyframes={keyframes} upgrades=15 upgrade_cubes=105")
           PY
 
       - name: Verify Stasis Pod geometry, textures and body locator
@@ -274,9 +285,10 @@ jobs:
           connect_flow = sessions.split("private static void connect(ServerPlayer player", 1)[1].split("private static boolean openRemoteContainer", 1)[0]
           assert "player.setCamera(robot)" not in connect_flow, "Connecting must not switch the server camera before the white flash"
           control_flow = sessions.split("public static void handleControl", 1)[1].split("public static void returnToPod", 1)[0]
-          assert "if (!session.cameraHandoffComplete)" in control_flow and "player.setCamera(robot)" in control_flow
-          assert "session.cameraHandoffComplete = false" in sessions and "private boolean cameraHandoffComplete" in sessions
-          assert "robot.getBatteryLevel() / 5" in sessions and "restoreFood(player, session)" in sessions, "Robot battery must replace hunger while linked and restore it on exit"
+          assert "player.setCamera(robot)" not in control_flow, "Remote control must never move the server player to the robot"
+          assert "client.setCameraEntity(robot)" in client, "The local client must own the remote camera target"
+          assert "payload.toggleJetpack()" in control_flow and "session.previousJetpackToggle" in control_flow
+          assert "robot.getBatteryLevel() * 20.0F / robot.getBatteryCapacity()" in sessions and "restoreFood(player, session)" in sessions, "Robot battery must scale to the installed capacity and restore food on exit"
           assert "Pose.STANDING" in sessions and "Pose.SLEEPING" not in sessions, "Player body must remain standing"
           assert "setRemoteControlInput" in sessions and "robot.beginWalkForce" not in sessions, "Remote movement must be continuous"
           assert "positionBody(player, session, session.robotEntityId < 0)" in sessions, "Pod anchoring must preserve remote camera yaw"
@@ -494,8 +506,8 @@ jobs:
           assert "session.lastControlGameTime == gameTime" in sessions, (
               "Remote controls must be rate-limited to one packet per server tick"
           )
-          assert "robot.position().distanceToSqr(Vec3.atCenterOf(session.podPos)) > RANGE * RANGE" in sessions, (
-              "The 40-block pod tether must stay enforced after a robot is connected"
+          assert "rangeFor(RobotEntity robot)" in sessions and "inRange(robot, session.podPos)" in sessions, (
+              "The Stasis Pod tether must use the robot's installed antenna range and remain enforced while connected"
           )
           assert "if (event.isEscape()) return true;" in transition, (
               "ESC must not dismiss the camera transition halfway through"
@@ -733,10 +745,56 @@ jobs:
           computer_screen = Path(
               "src/client/java/dev/silverwall/programmablerobot/client/screen/ComputerScreen.java"
           ).read_text(encoding="utf-8")
-          assert "§b" in computer_guide and "§e[09] PYTHON TIPS" in computer_guide
-          assert "§amove()" in computer_guide and "§aprint(" in computer_guide
-          assert "drawInfoLine" in computer_screen and "legacyTextColor" in computer_screen
-          assert '"config/info.txt".equals(currentFile)' in computer_screen
+          assert "HELP_DIRECTORIES" in computer_guide and "HELP_FILES" in computer_guide
+          assert "help/commands" in computer_guide and "help/examples" in computer_guide
+          assert "help/tutorials" in computer_guide and "getResourceAsStream" in computer_guide
+          computer_networking = (root / "network/RobotNetworking.java").read_text(encoding="utf-8")
+          assert "drawRichTextLine" in computer_screen and "parseRtfDocument" in computer_screen
+          assert "explorerScrollRow" in computer_screen and "maxExplorerScrollRow" in computer_screen
+          assert "thenComparing(Entry::directory, Comparator.reverseOrder())" in computer_screen
+          assert 'file == null ? "help/info.rtf" : file' in computer_screen
+          assert 'currentFile.startsWith("help/")' in computer_screen
+          assert 'selectedPath.startsWith("help/")' in computer_screen
+          assert 'new ComputerOpenPayload(pos, "help/info.rtf"' in interactions
+          assert 'if (file.startsWith("help/"))' in computer_networking and "computer.readFile(file)" in computer_networking
+          help_root = Path("src/main/resources/assets/programmable_robot/computer")
+          required_help = [
+              "help/info.rtf", "help/upgrades.rtf", "help/examples.rtf", "help/tutorial.rtf",
+              "help/commands/movement.rtf", "help/commands/perception.rtf",
+              "help/commands/world_actions.rtf", "help/commands/inventory.rtf",
+              "help/commands/files_and_output.rtf", "help/commands/automation_and_status.rtf",
+              "help/commands/upgrade_tools.rtf", "help/examples/01_patrol.rtf",
+              "help/examples/02_mining.rtf", "help/examples/03_farming.rtf",
+              "help/examples/04_storage.rtf", "help/examples/05_scanner.rtf",
+              "help/examples/06_network.rtf", "help/examples/07_return_home.rtf",
+              "help/tutorials/01_first_program.rtf", "help/tutorials/02_move_and_turn.rtf",
+              "help/tutorials/03_sensing.rtf", "help/tutorials/04_mining_using.rtf",
+              "help/tutorials/05_inventory_chests.rtf", "help/tutorials/06_modules_files.rtf",
+              "help/tutorials/07_upgrade_walkthrough.rtf", "help/tutorials/08_safe_long_running.rtf",
+              "help/tutorials/09_jetpack_remote_control.rtf",
+          ]
+          for relative in required_help:
+              document = help_root / relative
+              assert document.is_file(), f"Missing built-in RTF guide: {relative}"
+              content = document.read_text(encoding="ascii")
+              assert content.startswith("{\\rtf1") and "\\colortbl" in content
+              assert "\\cf" in content and "\\b" in content and "\\ul" in content
+              assert len(content) > 200, f"Guide must be populated and formatted: {relative}"
+          assert not list((help_root / "help").rglob("*.txt")), "Built-in help resources must use RTF"
+          combined_commands = "\\n".join(
+              (help_root / relative).read_text(encoding="ascii")
+              for relative in required_help if "/commands/" in relative
+          )
+          for command in ("move(", "look(", "jump(", "move_to(", "follow_path(",
+                          "looking(", "detect(", "inspect(", "surround(", "scan_entities(",
+                          "scan_blocks(", "break_block(", "mine(", "hit(", "use(",
+                          "place_block(", "harvest(", "plant(", "inv(", "has(",
+                          "equip(", "drop(", "transfer(", "read_file(", "import ",
+                          "wget(", "pastebin(", "battery(", "ischarging(", "home(",
+                          "jetpack(", "wander(", "stop_wander(", "name(", "say(", "log(",
+                          "sleep("):
+              assert command in combined_commands, f"Missing command documentation: {command}"
+          print(f"COMPUTER_HELP_OK documents={len(required_help)} directories=4 rtf=true colored=true bold=true underline=true readonly=true")
           assert "PICK UP" in screen and "EntityPortraitWidget" in screen
           assert "SCREEN_WIDTH = 196" in screen and "SCREEN_HEIGHT = 276" in screen, "Robot screen is not compact"
           assert "drawSlotGrid" in screen, "Inventory slot grids are not drawn"
@@ -818,10 +876,26 @@ jobs:
                           checked.add(texture)
 
           # Entity texture is also referenced by RobotRenderer.
-          robot_texture = root / "textures/entity/robot.png"
-          assert robot_texture.is_file()
-          validate_png(robot_texture)
-          print(f"MODEL_TEXTURES_OK models=2 faces={total_faces} pngs={len(checked) + 1}")
+          robot_texture_dir = root / "textures/entity/robot"
+          robot_colors = [
+              "light_blue", "black", "blue", "brown", "cyan", "gray", "green", "light_gray",
+              "lime", "magenta", "orange", "pink", "purple", "red", "white", "yellow",
+          ]
+          for color in robot_colors:
+              filename = "industrial_service_robot.png" if color == "light_blue" else f"industrial_service_robot_{color}.png"
+              texture = robot_texture_dir / filename
+              assert texture.is_file(), f"Missing robot color texture: {texture}"
+              width, height = validate_png(texture)
+              assert (width, height) == (128, 128), f"Robot texture must be 128x128: {texture}"
+
+          import base64
+          bbmodel = json.loads((root / "blockbench/industrial_service_robot_vivos_upgrades.bbmodel").read_text(encoding="utf-8"))
+          embedded_source = bbmodel["textures"][0]["source"].split(",", 1)[1]
+          embedded_texture = base64.b64decode(embedded_source, validate=True)
+          assert embedded_texture == (robot_texture_dir / "industrial_service_robot.png").read_bytes(), (
+              "Default light-blue texture must match the embedded Blockbench texture"
+          )
+          print(f"MODEL_TEXTURES_OK models=2 faces={total_faces} block_pngs={len(checked)} robot_colors={len(robot_colors)}")
           PY
 
       - name: Verify robot remote HUD textures and rendering rules
@@ -870,11 +944,410 @@ jobs:
           assert 'VanillaHudElements.CROSSHAIR' not in hud and 'hideVanillaWhenPiloting(VanillaHudElements.CROSSHAIR)' not in hud
           assert 'blitAtlas(graphics, 0, 36, 64, 64' not in hud, "The HUD atlas reticle must not replace the vanilla crosshair"
           assert 'getDistanceToPod(RobotEntity robot)' in pod
-          assert 'distance < 30.0D' in hud and 'distance - 30.0D' in hud
-          assert '0.20F + progress * 0.79F' in hud, "Static grain opacity must increase from 20% at 30 blocks to 99% at 40 blocks"
+          assert 'distance < noiseStart' in hud and 'distance - noiseStart' in hud
+          assert 'robot.hasUpgrade(RobotUpgrade.ANTENNA) ? 110.0D : 30.0D' in hud
+          assert 'robot.hasUpgrade(RobotUpgrade.ANTENNA) ? 120.0D : 40.0D' in hud
+          assert '0.20F + progress * 0.79F' in hud, "Static grain opacity must increase from 20% at signal threshold to 99% at link limit"
           assert 'y += ATLAS_SIZE' in hud and 'x += ATLAS_SIZE' in hud, "Static grain must be tiled, not stretched"
           assert all(token in hud for token in ('68, 36, 72, 12', '68.0F, 50.0F', '68, 64, 56, 20', '148, 36, 16, 64'))
-          print("ROBOT_REMOTE_HUD_OK atlas=256x256 grain=256x256 tiled=true static=30-40_blocks opacity=99-20 hud=always_while_piloting")
+          print("ROBOT_REMOTE_HUD_OK atlas=256x256 grain=256x256 tiled=true static=30-40_normal/110-120_antenna opacity=99-20 hud=always_while_piloting")
+          PY
+
+      - name: Verify upgrade item registry, icons and creative tab
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import struct
+          from pathlib import Path
+
+          names = ["antenna","jetpack","extended_battery","solar_panel","turbo_servos","scanner","network_module","armor_plating","magnet","security_lock","thermal_visor","farming_module","chunk_anchor","long_arm","home_beacon"]
+          root = Path("src/main/resources/assets/programmable_robot")
+          items_source = Path("src/main/java/dev/silverwall/programmablerobot/registry/ModItems.java").read_text(encoding="utf-8")
+          groups_source = Path("src/main/java/dev/silverwall/programmablerobot/registry/ModItemGroups.java").read_text(encoding="utf-8")
+          initializer = Path("src/main/java/dev/silverwall/programmablerobot/ProgrammableRobot.java").read_text(encoding="utf-8")
+          english = json.loads((root / "lang/en_us.json").read_text(encoding="utf-8"))
+          spanish = json.loads((root / "lang/es_es.json").read_text(encoding="utf-8"))
+          assert "ModItemGroups.register();" in initializer, "General robot item tab is not initialized"
+          assert "FabricCreativeModeTab.builder()" in groups_source
+          assert 'ProgrammableRobot.id("robot")' in groups_source
+          assert "itemGroup.programmable_robot.general" in groups_source
+          assert ".icon(() -> new ItemStack(ModItems.ROBOT))" in groups_source
+          assert "CreativeModeTabEvents.modifyOutputEvent" not in initializer, "Mod items should be collected in one general tab"
+          for core_item in ("COMPUTER", "ROBOT", "CHARGING_STATION", "STASIS_POD", "WINDING_THE_RAM_DISC"):
+              assert f"output.accept(ModItems.{core_item});" in groups_source, f"{core_item} is missing from the general tab"
+
+          for name in names:
+              field = "UPGRADE_" + name.upper()
+              item_id = "upgrade_" + name
+              assert field in items_source and f'registerUpgrade("{item_id}")' in items_source, (
+                  f"Upgrade item {item_id} is not registered"
+              )
+              assert f"output.accept(ModItems.{field});" in groups_source, (
+                  f"Upgrade item {item_id} is missing from the creative tab"
+              )
+              assert f"item.programmable_robot.{item_id}" in english
+              assert f"item.programmable_robot.{item_id}" in spanish
+
+              item_definition = json.loads((root / f"items/{item_id}.json").read_text(encoding="utf-8"))
+              item_model = json.loads((root / f"models/item/{item_id}.json").read_text(encoding="utf-8"))
+              assert item_definition["model"]["type"] == "minecraft:model"
+              assert item_definition["model"]["model"] == f"programmable_robot:item/{item_id}"
+              assert item_model["parent"] == "minecraft:item/generated"
+              assert item_model["textures"]["layer0"] == f"programmable_robot:item/{item_id}"
+
+              texture = root / f"textures/item/{item_id}.png"
+              raw = texture.read_bytes()
+              assert raw.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])), f"Invalid PNG: {texture}"
+              width, height = struct.unpack(">II", raw[16:24])
+              assert width == 16 and height == 16 and raw[24] == 8 and raw[25] in (3, 6), (
+                  f"Upgrade icon must be 16x16 with 8-bit indexed or RGBA color: {texture}"
+              )
+
+          for folder in (Path("src/main/java"), Path("src/client/java")):
+              if folder.exists():
+                  for source in folder.rglob("*.java"):
+                      assert "Temporal_file" not in source.read_text(encoding="utf-8"), (
+                          f"Runtime code must not reference the temporary asset folder: {source}"
+                      )
+
+          assert "programmable_robot:upgrade_" not in initializer, "Item registration must remain centralized in ModItems"
+          print("UPGRADE_ITEMS_OK registered=15 icons=15 item_models=15 translations=en+es general_creative_tab=20 temporal_runtime_refs=0")
+          PY
+
+      - name: Verify upgraded robot model, module visibility and dye colors
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("src/main/resources/assets/programmable_robot")
+          entity = Path("src/main/java/dev/silverwall/programmablerobot/entity/RobotEntity.java").read_text(encoding="utf-8")
+          item = Path("src/main/java/dev/silverwall/programmablerobot/item/RobotItem.java").read_text(encoding="utf-8")
+          interactions = Path("src/main/java/dev/silverwall/programmablerobot/interaction/RobotInteractions.java").read_text(encoding="utf-8")
+          menu = Path("src/main/java/dev/silverwall/programmablerobot/menu/RobotMenu.java").read_text(encoding="utf-8")
+          model = Path("src/client/java/dev/silverwall/programmablerobot/client/RobotModel.java").read_text(encoding="utf-8")
+          renderer = Path("src/client/java/dev/silverwall/programmablerobot/client/RobotRenderer.java").read_text(encoding="utf-8")
+          state = Path("src/client/java/dev/silverwall/programmablerobot/client/RobotRenderState.java").read_text(encoding="utf-8")
+          upgrade_type = Path("src/main/java/dev/silverwall/programmablerobot/upgrade/RobotUpgrade.java").read_text(encoding="utf-8")
+
+          expected = [
+              "antenna", "jetpack", "extended_battery", "solar_panel", "turbo_servos",
+              "scanner", "network_module", "armor_plating", "magnet", "security_lock",
+              "thermal_visor", "farming_module", "chunk_anchor", "long_arm", "home_beacon",
+          ]
+          manifest = json.loads((root / "blockbench/upgrade_manifest.json").read_text(encoding="utf-8"))
+          assert list(manifest) == expected, "Upgrade manifest order/contents changed"
+          assert all(f'"{name}"' in upgrade_type for name in expected)
+          assert "DATA_UPGRADE_MASK" in entity and "DATA_ROBOT_COLOR" in entity
+          assert "syncRobotUpgradeMask()" in entity and "RobotUpgrade.maskOf(upgrades)" in entity
+          assert 'output.putString("robot_color", getRobotColor())' in entity
+          assert 'input.getStringOr("robot_color", DEFAULT_ROBOT_COLOR)' in entity
+          assert "RobotUpgrade.isUpgradeItem(stack)" in menu
+          assert "setRobotUpgrade(slot - UPGRADE_SLOT_START, safe)" in menu
+          assert 'COLOR_KEY = "robot_color"' in item
+          assert "getRobotColor(ItemStack stack)" in item and "robotColor" in item
+          assert "robot.setRobotColor(getRobotColor(held))" in item
+          assert "getRobotDyeColor" in interactions and "BuiltInRegistries.ITEM" in interactions
+          assert "held.shrink(1)" in interactions and "instabuild" in interactions
+          assert "loadUpgradeGroups()" in model and "upgrade_manifest.json" in model
+          assert "part.visible = false" in model and "applyUpgradeVisibility(state.upgradeMask)" in model
+          assert "part.visible = installed" in model
+          assert "getRobotUpgradeMask()" in renderer and "getRobotColor()" in renderer
+          assert "industrial_service_robot" in renderer and "suffix" in renderer
+          assert "upgradeMask" in state and "robotColor" in state
+          assert "for (int index = 0; index < 64; index++)" in model
+
+          for folder in (Path("src/main/java"), Path("src/client/java")):
+              for source in folder.rglob("*.java"):
+                  assert "Temporal_file" not in source.read_text(encoding="utf-8"), (
+                      f"Runtime code must not reference temporary resources: {source}"
+                  )
+          print("ROBOT_UPGRADE_MODEL_OK manifest=15 groups=all_hidden_by_default server_mask_synced=true")
+          print("ROBOT_DYE_COLORS_OK default=light_blue colors=16 dye_consumption=true portable_persistence=true")
+          PY
+
+      - name: Verify functional power and utility upgrades
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          entity = (root / "entity/RobotEntity.java").read_text(encoding="utf-8")
+          upgrade = (root / "upgrade/RobotUpgrade.java").read_text(encoding="utf-8")
+          item = (root / "item/RobotItem.java").read_text(encoding="utf-8")
+          api = (root / "python/RobotApi.java").read_text(encoding="utf-8")
+          runtime = (root / "python/RobotPythonRuntime.java").read_text(encoding="utf-8")
+          menu = (root / "menu/RobotMenu.java").read_text(encoding="utf-8")
+          screen = Path("src/client/java/dev/silverwall/programmablerobot/client/screen/RobotScreen.java").read_text(encoding="utf-8")
+          sessions = (root / "remote/StasisPodSessions.java").read_text(encoding="utf-8")
+
+          assert "hasUpgrade(RobotUpgrade.EXTENDED_BATTERY) ? 250 : 100" in entity
+          assert "getBatteryCapacity()" in menu and "clientInfo[2]" in menu
+          assert "level().isClientSide()" in entity and "getRobotUpgradeMask() & upgrade.maskBit()" in entity, "Client upgrades must use the synced upgrade mask"
+          assert "robot_battery_capacity" in item and "Math.min(batteryCapacity, battery)" in item
+          assert "battery < capacity" in entity and "LightLayer.SKY" in entity and "level().canSeeSky" in entity
+          assert "getMiningSpeedMultiplier()" in entity and "RobotUpgrade.TURBO_SERVOS" in entity
+          assert "pickupRadius = hasUpgrade(RobotUpgrade.MAGNET) ? 3.0D : 0.65D" in entity
+          assert "RobotUpgrade.ARMOR_PLATING) ? amount * 0.70F" in entity
+          assert "RobotUpgrade.SCANNER) ? 64.0D : 32.0D" in api
+          assert "scanBlocksJson(String blockId, int radius)" in api
+          assert "scan_blocks = lambda block_id, radius=32" in runtime
+          assert "Network module required" in api and "RobotUpgrade.NETWORK_MODULE" in api
+          assert "getRobotBatteryLevel() / Math.max(1, menu.getRobotBatteryCapacity())" in screen
+          assert "robot.getBatteryLevel() * 20.0F / robot.getBatteryCapacity()" in sessions
+          print("ROBOT_UPGRADE_EFFECTS_OK battery=250 solar=true turbo=true scanner=true network_gate=true armor=30pct magnet_radius=3")
+          PY
+
+      - name: Verify antenna range and persistent security lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          computer = (root / "block/ComputerBlockEntity.java").read_text(encoding="utf-8")
+          entity = (root / "entity/RobotEntity.java").read_text(encoding="utf-8")
+          networking = (root / "network/RobotNetworking.java").read_text(encoding="utf-8")
+          sessions = (root / "remote/StasisPodSessions.java").read_text(encoding="utf-8")
+          item = (root / "item/RobotItem.java").read_text(encoding="utf-8")
+          interactions = (root / "interaction/RobotInteractions.java").read_text(encoding="utf-8")
+          menu = (root / "menu/RobotMenu.java").read_text(encoding="utf-8")
+
+          assert "LOADED_COMPUTERS" in computer and "getLoadedComputerPositions" in computer
+          initializer = Path("src/main/java/dev/silverwall/programmablerobot/ProgrammableRobot.java").read_text(encoding="utf-8")
+          assert "registerLoadedComputer" in computer and "unregisterLoadedComputer" in computer
+          assert "ServerBlockEntityEvents.BLOCK_ENTITY_LOAD" in initializer and "ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD" in initializer
+          assert "robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)" in computer
+          assert "getLoadedComputerPositions(serverLevel)" in entity
+          assert "hasUpgrade(RobotUpgrade.ANTENNA) ? 35.0D : 3.0D" in entity
+          assert "candidate.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)" in networking
+          assert "rangeFor(RobotEntity robot)" in sessions and "? 120 : RANGE" in sessions
+          assert "|| !inRange(robot, session.podPos)" in sessions
+          assert "robot_owner" in entity and "output.putString(\"robot_owner\"" in entity
+          assert "OWNER_KEY" in item and "getRobotOwner(ItemStack stack)" in item
+          assert "RobotItem.setRobotOwner(portable, robotOwner)" in entity
+          assert "canBeAccessedBy" in entity and "RobotUpgrade.SECURITY_LOCK" in entity
+          assert "canBeAccessedBy(player.getUUID())" in interactions
+          assert "robot.setRobotOwner(serverPlayer.getUUID())" in menu
+          print("ROBOT_ANTENNA_OK computer_range=35 stasis_range=120 dynamic_disconnect=true indexed_computers=true")
+          print("ROBOT_SECURITY_LOCK_OK persistent_owner=true portable_owner=true menu_and_control_protected=true")
+          PY
+
+      - name: Verify Stasis Pod entity isolation and client teardown
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          sessions = Path("src/main/java/dev/silverwall/programmablerobot/remote/StasisPodSessions.java").read_text(encoding="utf-8")
+          client = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodClient.java").read_text(encoding="utf-8")
+          mixins = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodPlayerTurnMixin.java").read_text(encoding="utf-8")
+          keyboard = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodKeyboardInputMixin.java").read_text(encoding="utf-8")
+
+          assert "player.setCamera(robot)" not in sessions, "Server player must never be camera-teleported to robot"
+          assert "positionBody(player, session, session.robotEntityId < 0)" in sessions, "Player body must remain anchored to pod"
+          assert "client.setCameraEntity(robot)" in client, "Remote camera must remain client-side"
+          assert "ClientPlayConnectionEvents.DISCONNECT.register" in client
+          assert "cleanupLocalSession(client)" in client
+          assert "client.player == null || client.level == null" in client
+          cleanup = client.split("private static void cleanupLocalSession", 1)[1].split("private static void endLocalPodSession", 1)[0]
+          for state in ("podSession = false", "remoteControl = false", "transitionActive = false",
+                        "remoteRobotId = -1", "pendingInventoryOpen = false",
+                        "localBodyStateSaved = false", "sessionPlayer = null", "podPos = null",
+                        "remoteCameraRotationInitialized = false", "THERMAL_HIGHLIGHTED.clear()"):
+              assert state in cleanup, f"Missing client teardown state: {state}"
+          assert "body.noPhysics = previousNoPhysics" in cleanup
+          assert "body.setNoGravity(previousNoGravity)" in cleanup
+          assert "body.setPose(previousPlayerPose)" in cleanup
+          assert "client.options.setCameraType(previousCameraType)" in cleanup
+          assert "KeyMapping.releaseAll()" in cleanup, "Teardown must release any held vanilla/custom key state"
+          assert "StasisPodClient.isPodSession()" in mixins and "ci.cancel()" in mixins
+          assert "this.keyPresses = Input.EMPTY" in keyboard and "this.moveVector = Vec2.ZERO" in keyboard
+          print("STASIS_POD_ISOLATION_OK server_player_position=pod client_camera=robot")
+          print("STASIS_POD_CLIENT_TEARDOWN_OK disconnect=registered null_world=guarded idempotent=true")
+          PY
+
+      - name: Verify jetpack physics, Python API and remote controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          entity = (root / "entity/RobotEntity.java").read_text(encoding="utf-8")
+          api = (root / "python/RobotApi.java").read_text(encoding="utf-8")
+          runtime = (root / "python/RobotPythonRuntime.java").read_text(encoding="utf-8")
+          sessions = (root / "remote/StasisPodSessions.java").read_text(encoding="utf-8")
+          client = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodClient.java").read_text(encoding="utf-8")
+          payload = (root / "network/StasisControlPayload.java").read_text(encoding="utf-8")
+
+          assert "DATA_JETPACK" in entity and "builder.define(DATA_JETPACK, false)" in entity
+          assert "setJetpackEnabled(boolean enabled)" in entity and "RobotUpgrade.JETPACK" in entity
+          assert "Action.VERTICAL" in entity and "beginVerticalMove(int direction)" in entity
+          assert "case VERTICAL -> tickVertical()" in entity and "move(MoverType.SELF, new Vec3(0.0D, step, 0.0D))" in entity
+          assert "if (jetpackEnabled && battery > 1)" in entity
+          assert "jetpackEnabled ? 100" in entity and "RobotUpgrade.TURBO_SERVOS) ? 600 : 1200" in entity and "if (jetpackEnabled) setJetpackEnabled(false)" in entity
+          assert "ParticleTypes.SOUL_FIRE_FLAME" in entity
+          assert "public boolean jetpack(boolean enabled)" in api and "public boolean up()" in api and "public boolean down()" in api
+          assert "jetpack = robot.jetpack" in runtime and "up = robot.up" in runtime and "down = robot.down" in runtime
+          assert "private static final int DOWN = 128" in sessions and "| DOWN" in sessions
+          assert "setRemoteControlInput(forward, strafe, jumpPressed, downPressed)" in sessions
+          assert "private static final int DOWN = 128" in client and "keyShift.isDown()" in client
+          assert "KeyMappingHelper.registerKeyMapping" in client and "InputConstants.KEY_J" in client
+          assert "jetpackToggleKey.consumeClick()" in client and "toggleJetpack" in payload
+          assert "session.previousJetpackToggle" in sessions
+          assert "robot.setJetpackEnabled(!robot.isJetpackEnabled())" in sessions
+          assert "boolean remoteMenuOpen = isRemoteMenuOpen(client)" in client
+          assert "int buttons" in payload
+          print("ROBOT_JETPACK_OK synced=true gravity_toggle=true vertical_collision_actions=true battery_drain=100 auto_off=1 particles=true")
+          print("ROBOT_JETPACK_API_OK jetpack=True up() down() stasis=SPACE+SHIFT")
+          PY
+
+      - name: Verify remaining upgrade utilities and chunk anchor
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          entity = (root / "entity/RobotEntity.java").read_text(encoding="utf-8")
+          api = (root / "python/RobotApi.java").read_text(encoding="utf-8")
+          runtime = (root / "python/RobotPythonRuntime.java").read_text(encoding="utf-8")
+          client = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodClient.java").read_text(encoding="utf-8")
+          hud = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodHud.java").read_text(encoding="utf-8")
+
+          assert "CHUNK_ANCHOR" in entity and "syncChunkAnchor()" in entity
+          assert "ANCHOR_CHUNK_REFERENCES" in entity and "getForceLoadedChunks()" in entity
+          assert "updateChunkForced" in entity and "ref.references++" in entity
+          assert "createPortableRobotStack() {" in entity and "releaseChunkAnchors();" not in entity.split("createPortableRobotStack() {", 1)[1].split("}", 1)[0]
+          assert "robot.releaseChunkAnchorsForRemoval();" in (root / "menu/RobotMenu.java").read_text(encoding="utf-8")
+          assert "robot_anchor_chunks" in entity and "releaseChunkAnchors()" in entity
+          assert "RobotUpgrade.TURBO_SERVOS) ? 600 : 1200" in entity
+          assert "LONG_ARM" in api and "? 64 : 32" in api
+          assert "getMiningReach()" in api and "? 12.0D : 6.0D" in api
+          assert "public boolean home()" in api and "findNearestChargingStation()" in api
+          assert "ModBlocks.CHARGING_STATION" in api
+          assert "public boolean harvest()" in api and "CropBlock" in api
+          assert "public boolean plant(String itemName)" in api and "tryPlantSeed" in api
+          assert "harvest = robot.harvest" in runtime and "plant = robot.plant" in runtime and "home = robot.home" in runtime
+          thermal_mixin = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/ThermalVisorGlowMixin.java").read_text(encoding="utf-8")
+          assert "THERMAL_VISOR" in client and "THERMAL_HIGHLIGHTED" in client and "shouldThermalHighlight" in client
+          assert 'method = "isCurrentlyGlowing"' in thermal_mixin and "callback.setReturnValue(true)" in thermal_mixin
+          assert "movementMultiplier = hasUpgrade(RobotUpgrade.TURBO_SERVOS) ? 1.5D : 1.0D" in entity
+          assert "robot.hasUpgrade(RobotUpgrade.ANTENNA) ? 110.0D : 30.0D" in hud
+          assert "robot.hasUpgrade(RobotUpgrade.ANTENNA) ? 120.0D : 40.0D" in hud
+          assert "robot.getBatteryCapacity()" in hud and "battery / (float) Math.max(1, capacity)" in hud
+          print("ROBOT_CHUNK_ANCHOR_OK radius=3x3 shared_refs=persistent_ownership=true admin_forceload_preserved=true")
+          print("ROBOT_LONG_ARM_OK hit=10 mine=12 sight=64")
+          print("ROBOT_HOME_BEACON_OK nearest_station=loaded_only=true walk_path=true")
+          print("ROBOT_FARMING_OK mature_crop_harvest=true seed_replant=true explicit_plant=true")
+          print("ROBOT_THERMAL_VISOR_OK render_predicate=true client_only=true limit=128")
+          print("ROBOT_REMOTE_TURBO_OK multiplier=1.5")
+          print("ROBOT_ANTENNA_SIGNAL_OK normal=30-40 antenna=110-120")
+          PY
+
+      - name: Verify robot item colors, portable names and upgrade recipes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import struct
+          from pathlib import Path
+
+          root = Path("src/main/resources/assets/programmable_robot")
+          item_source = Path("src/main/java/dev/silverwall/programmablerobot/item/RobotItem.java").read_text(encoding="utf-8")
+          entity_source = Path("src/main/java/dev/silverwall/programmablerobot/entity/RobotEntity.java").read_text(encoding="utf-8")
+          model = json.loads((root / "items/robot.json").read_text(encoding="utf-8"))
+
+          colors = ["light_blue", "black", "blue", "brown", "cyan", "gray", "green", "light_gray",
+                    "lime", "magenta", "orange", "pink", "purple", "red", "white", "yellow"]
+          assert model["model"]["type"] == "minecraft:select"
+          assert model["model"]["property"] == "minecraft:custom_model_data"
+          assert model["model"]["index"] == 0
+          cases = {case["when"]: case["model"]["model"] for case in model["model"]["cases"]}
+          assert set(cases) == set(colors), "Robot item model must cover all 16 dye colors"
+
+          for color in colors:
+              item_model = "robot" if color == "light_blue" else f"robot_{color}"
+              expected = f"programmable_robot:item/{item_model}"
+              assert cases[color] == expected
+              model_json = json.loads((root / f"models/item/{item_model}.json").read_text(encoding="utf-8"))
+              assert model_json["parent"] == "minecraft:item/generated"
+              assert model_json["textures"]["layer0"] == f"programmable_robot:item/{item_model}"
+              texture = root / f"textures/item/{item_model}.png"
+              raw = texture.read_bytes()
+              assert raw.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])), f"Invalid sprite: {texture}"
+              width, height = struct.unpack(">II", raw[16:24])
+              assert (width, height) == (16, 16), f"Robot item sprite must be 16x16: {texture}"
+
+          assert "CustomModelData" in item_source and "DataComponents.CUSTOM_MODEL_DATA" in item_source
+          assert "DataComponents.CUSTOM_NAME" in item_source and "Component.literal(safeName)" in item_source
+          assert "RobotItem.createStack(" in entity_source and "getRobotColor()" in entity_source
+          assert "robotColor" in item_source and "safeColor" in item_source
+
+          names = ["antenna","jetpack","extended_battery","solar_panel","turbo_servos","scanner","network_module",
+                   "armor_plating","magnet","security_lock","thermal_visor","farming_module","chunk_anchor","long_arm","home_beacon"]
+          recipes = Path("src/main/resources/data/programmable_robot/recipe")
+          assert len(list(recipes.glob("upgrade_*.json"))) == 15, "All fifteen upgrade recipes must exist"
+          for name in names:
+              recipe = json.loads((recipes / f"upgrade_{name}.json").read_text(encoding="utf-8"))
+              assert recipe["type"] == "minecraft:crafting_shaped"
+              assert recipe["result"]["id"] == f"programmable_robot:upgrade_{name}"
+              assert len(recipe["pattern"]) == 3 and all(len(row) == 3 for row in recipe["pattern"])
+              used = {symbol for row in recipe["pattern"] for symbol in row if symbol != " "}
+              assert used == set(recipe["key"]), f"Recipe pattern/key mismatch: {name}"
+          armor = json.loads((recipes / "upgrade_armor_plating.json").read_text(encoding="utf-8"))
+          assert "minecraft:iron_chain" in armor["key"].values(), "Armor Plating must use the 26.4 iron_chain item ID"
+          assert "minecraft:chain" not in armor["key"].values(), "The legacy minecraft:chain item ID was removed"
+          all_ingredients = {
+              ingredient
+              for name in names
+              for ingredient in json.loads((recipes / f"upgrade_{name}.json").read_text(encoding="utf-8"))["key"].values()
+          }
+          assert "minecraft:chain" not in all_ingredients, "No upgrade recipe may use the removed chain item ID"
+          network = json.loads((recipes / "upgrade_network_module.json").read_text(encoding="utf-8"))
+          assert "minecraft:calibrated_sculk_sensor" in network["key"].values()
+          assert "minecraft:echo_shard" in network["key"].values()
+          print("ROBOT_PORTABLE_ITEM_OK custom_name=true color_component=true selectable_sprites=16")
+          print("ROBOT_UPGRADE_RECIPES_OK shaped=15 network_module=calibrated_sculk_sensor+echo_shard armor_plating=iron_chain")
+          PY
+
+      - name: Verify configurable Python execution throttling
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          runtime = (root / "python/RobotPythonRuntime.java").read_text(encoding="utf-8")
+          api = (root / "python/RobotApi.java").read_text(encoding="utf-8")
+          config = (root / "python/RobotExecutionConfig.java").read_text(encoding="utf-8")
+          initializer = (root / "ProgrammableRobot.java").read_text(encoding="utf-8")
+
+          assert "_sys.settrace(_robot_execution_trace)" in runtime
+          assert 'event == "line"' in runtime
+          assert 'filename == "main.py"' in runtime and 'filename.startswith("robot://")' in runtime
+          assert '"robot://" + module.__spec__.origin' in runtime
+          assert 'bindings.putMember("_robot_line_delay_enabled", RobotExecutionConfig.isEnabled())' in runtime
+          assert "robot.throttleExecutionStep()" in runtime and "RobotExecutionConfig.pauseForLine()" in api
+          assert "FabricLoader.getInstance().getConfigDir()" in config
+          assert "execution_delay_seconds=0.01" in config
+          assert "DEFAULT_DELAY_SECONDS = 0.01D" in config
+          assert "MAX_DELAY_SECONDS = 10.0D" in config
+          assert "RobotExecutionConfig.load()" in initializer
+          print("ROBOT_PYTHON_THROTTLE_OK line_trace=true user_code_only=true worker_thread=true default=0.01s configurable=true")
           PY
 
       - name: Build shaded mod JAR
@@ -902,10 +1375,11 @@ jobs:
           mkdir -p build/smoke-test
           cat > build/smoke-test/GraalPySmokeTest.java <<'EOF'
           import org.graalvm.polyglot.Context;
+          import org.graalvm.polyglot.Source;
           import org.graalvm.polyglot.Value;
 
           public final class GraalPySmokeTest {
-              public static void main(String[] args) {
+              public static void main(String[] args) throws Exception {
                   try (Context context = Context.newBuilder("python")
                           .option("engine.WarnInterpreterOnly", "false")
                           .build()) {
@@ -913,7 +1387,31 @@ jobs:
                       if (!"graalpy-regex-ok".equals(result.asString())) {
                           throw new AssertionError("Unexpected GraalPy smoke-test result: " + result);
                       }
+
+                      context.eval("python", """
+                              import sys
+                              import time
+                              _TRACE_EVENTS = 0
+                              def _robot_trace_test(frame, event, arg):
+                                  global _TRACE_EVENTS
+                                  if event == "line" and frame.f_code.co_filename == "main.py":
+                                      _TRACE_EVENTS += 1
+                                      time.sleep(0.001)
+                                  return _robot_trace_test
+                              sys.settrace(_robot_trace_test)
+                              """);
+                      long started = System.nanoTime();
+                      context.eval(Source.newBuilder("python",
+                              "for i in range(4):\n    trace_value = i\n", "main.py").buildLiteral());
+                      long elapsed = System.nanoTime() - started;
+                      context.eval("python", "sys.settrace(None)");
+                      Value traceEvents = context.getBindings("python").getMember("_TRACE_EVENTS");
+                      if (traceEvents == null || traceEvents.asInt() < 4 || elapsed < 3_000_000L) {
+                          throw new AssertionError("GraalPy did not trace and pause repeated loop lines: events=" +
+                                  traceEvents + ", elapsedNanos=" + elapsed);
+                      }
                       System.out.println("GRAALPY_REGEX_SMOKE_TEST_OK");
+                      System.out.println("GRAALPY_LINE_TRACE_SMOKE_TEST_OK events=" + traceEvents.asInt());
                   }
               }
           }

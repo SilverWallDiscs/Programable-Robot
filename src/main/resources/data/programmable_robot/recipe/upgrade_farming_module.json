@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SBS",
+    "RCR",
+    " S "
+  ],
+  "key": {
+    "S": "minecraft:wheat_seeds",
+    "B": "minecraft:bone_meal",
+    "R": "minecraft:redstone",
+    "C": "minecraft:composter"
+  },
+  "result": {
+    "id": "programmable_robot:upgrade_farming_module",
+    "count": 1
+  }
+}

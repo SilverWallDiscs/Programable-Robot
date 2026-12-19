@@ -1,0 +1,38 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 TUTORIAL 08 // SAFE AUTOMATION\par
+\cf1\b0\ul0 Goal: keep scripts reliable and easy to stop.\par
+\par
+\cf3\b\ul USE BOUNDED LOOPS\par
+\cf7\b\ul0 for step in range(10):\par
+\cf7\b\ul0     if not move("forward"):\par
+\cf7\b\ul0         break\par
+\cf7\b\ul0     sleep(0.2)\par
+\par
+\cf3\b\ul CHECK EVERY IMPORTANT RESULT\par
+\cf7\b\ul0 if break_block():\par
+\cf7\b\ul0     print("Mined")\par
+\cf7\b\ul0 else:\par
+\cf7\b\ul0     print("Could not mine; stopping")\par
+\par
+\cf3\b\ul KEEP BATTERY IN MIND\par
+\cf7\b\ul0 print("Battery:", battery())\par
+\cf7\b\ul0 if ischarging():\par
+\cf7\b\ul0     print("Charging now")\par
+\par
+\cf3\b\ul LOG MILESTONES\par
+\cf7\b\ul0 log("Started route")\par
+\cf7\b\ul0 log("Finished route")\par
+\cf1\b0\ul0 Use print() for details and log() for important milestones.\par
+\par
+\cf3\b\ul KEEP STOP AVAILABLE\par
+\cf1\b0\ul0 Avoid huge loops with no pauses. Use sleep(0.2) or more.\par
+\cf1\b0\ul0 Run one task at a time and keep the computer nearby.\par
+\par
+\cf8\b\ul0 WHEN A SCRIPT FAILS\par
+\cf1\b0\ul0 1. Read logs/latest.log.\par
+\cf1\b0\ul0 2. Check command spelling and Python indentation.\par
+\cf1\b0\ul0 3. Verify the required upgrade and item.\par
+\cf1\b0\ul0 4. Test the action by itself before adding it to a loop.\par
+\par
+}

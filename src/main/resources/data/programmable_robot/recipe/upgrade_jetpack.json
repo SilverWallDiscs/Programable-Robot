@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "FGF",
+    "IPI",
+    "RCR"
+  ],
+  "key": {
+    "F": "minecraft:fire_charge",
+    "G": "minecraft:firework_rocket",
+    "I": "minecraft:iron_ingot",
+    "P": "minecraft:piston",
+    "R": "minecraft:redstone",
+    "C": "minecraft:copper_ingot"
+  },
+  "result": {
+    "id": "programmable_robot:upgrade_jetpack",
+    "count": 1
+  }
+}

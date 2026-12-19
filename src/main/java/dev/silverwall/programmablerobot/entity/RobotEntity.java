@@ -5,7 +5,9 @@ import com.google.gson.reflect.TypeToken;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModItems;
 import dev.silverwall.programmablerobot.registry.ModSounds;
+import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
@@ -22,6 +24,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -29,9 +32,13 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.core.particles.ParticleTypes;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Collections;
+import java.util.WeakHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -62,12 +69,25 @@ public final class RobotEntity extends PathfinderMob {
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_BATTERY =
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_UPGRADE_MASK =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<String> DATA_ROBOT_COLOR =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Boolean> DATA_JETPACK =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
+
+    public static final String DEFAULT_ROBOT_COLOR = "light_blue";
+    private static final Set<String> ROBOT_COLORS = Set.of(
+            "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+            "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"
+    );
 
     private enum Action {
         NONE,
         WALK,
         JUMP,
-        MINE
+        MINE,
+        VERTICAL
     }
 
     private String mainPy = """
@@ -82,15 +102,26 @@ public final class RobotEntity extends PathfinderMob {
     private final Map<String, String> programFiles = new LinkedHashMap<>();
     private final LinkedHashSet<String> programDirectories = new LinkedHashSet<>();
     private int computerLinkScanTicks;
+    private int chunkAnchorScanTicks;
+    private final Set<Long> registeredAnchorChunks = new HashSet<>();
+    private final Set<Long> ownedAnchorChunks = new HashSet<>();
     private static final Gson GSON = new Gson();
     private static final Type PROGRAM_FILES_TYPE =
             new TypeToken<LinkedHashMap<String, String>>() {}.getType();
     private static final Type PROGRAM_DIRECTORIES_TYPE =
             new TypeToken<LinkedHashSet<String>>() {}.getType();
+    private static final Map<ServerLevel, Map<Long, AnchorChunkRef>> ANCHOR_CHUNK_REFERENCES =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final class AnchorChunkRef {
+        private int references = 1;
+        private final boolean forcedByRobot;
+        private AnchorChunkRef(boolean forcedByRobot) { this.forcedByRobot = forcedByRobot; }
+    }
     private BlockPos linkedComputerPos;
     private int battery = 100;
     private UUID robotMenuOwner;
     private UUID robotPickupOwner;
+    private UUID robotOwner;
     private UUID robotRemoteController;
     private int batteryDrainTicks;
     private int chargeTicks;
@@ -103,7 +134,9 @@ public final class RobotEntity extends PathfinderMob {
     private float remoteForward;
     private float remoteStrafe;
     private boolean remoteJump;
+    private boolean remoteDown;
     private boolean remoteJumpWasDown;
+    private boolean jetpackEnabled;
     private int remoteInputTicks;
     private int remoteActionTicks;
 
@@ -113,6 +146,7 @@ public final class RobotEntity extends PathfinderMob {
     private CompletableFuture<Boolean> actionFuture;
     private Direction actionDirection;
     private double targetX;
+    private double targetY;
     private double targetZ;
     private double verticalVelocity;
     private double jumpDistance;
@@ -156,6 +190,9 @@ public final class RobotEntity extends PathfinderMob {
         builder.define(DATA_DANCING, false);
         builder.define(DATA_CHARGING, false);
         builder.define(DATA_BATTERY, 100);
+        builder.define(DATA_UPGRADE_MASK, 0);
+        builder.define(DATA_ROBOT_COLOR, DEFAULT_ROBOT_COLOR);
+        builder.define(DATA_JETPACK, false);
     }
 
     @Override
@@ -166,7 +203,16 @@ public final class RobotEntity extends PathfinderMob {
     @Override
     public void tick() {
         super.tick();
-        if (!level().isClientSide()) {
+        if (level().isClientSide()) {
+            if (getEntityData().get(DATA_JETPACK) && tickCount % 2 == 0) {
+                level().addParticle(ParticleTypes.SOUL_FIRE_FLAME,
+                        getX() - 0.12D, getY() + 0.08D, getZ(),
+                        0.0D, -0.025D, 0.0D);
+                level().addParticle(ParticleTypes.SOUL_FIRE_FLAME,
+                        getX() + 0.12D, getY() + 0.08D, getZ(),
+                        0.0D, -0.025D, 0.0D);
+            }
+        } else {
             tickPowerSystem();
             tickPose();
             tickWander();
@@ -184,6 +230,10 @@ public final class RobotEntity extends PathfinderMob {
                 tickAction();
             }
             pickupNearbyItems();
+            if (++chunkAnchorScanTicks >= 20) {
+                chunkAnchorScanTicks = 0;
+                syncChunkAnchor();
+            }
             if (++computerLinkScanTicks >= 5) {
                 computerLinkScanTicks = 0;
                 updateComputerLink();
@@ -193,10 +243,15 @@ public final class RobotEntity extends PathfinderMob {
 
     /** Applies held WASD input continuously on the authoritative server tick. */
     public void setRemoteControlInput(float forward, float strafe, boolean jump) {
+        setRemoteControlInput(forward, strafe, jump, false);
+    }
+
+    public void setRemoteControlInput(float forward, float strafe, boolean jump, boolean down) {
         if (level().isClientSide() || robotRemoteController == null) return;
         remoteForward = Math.max(-1.0F, Math.min(1.0F, forward));
         remoteStrafe = Math.max(-1.0F, Math.min(1.0F, strafe));
         remoteJump = jump;
+        remoteDown = down;
         remoteInputTicks = 4;
     }
 
@@ -207,6 +262,7 @@ public final class RobotEntity extends PathfinderMob {
             remoteForward = 0.0F;
             remoteStrafe = 0.0F;
             remoteJump = false;
+            remoteDown = false;
         }
 
         getEntityData().set(DATA_SITTING, false);
@@ -234,7 +290,9 @@ public final class RobotEntity extends PathfinderMob {
             getEntityData().set(DATA_WALKING, false);
         }
 
-        if (remoteJump && !remoteJumpWasDown && onGround()) {
+        if (jetpackEnabled && battery > 1) {
+            verticalVelocity = remoteJump ? 0.13D : (remoteDown ? -0.13D : 0.0D);
+        } else if (remoteJump && !remoteJumpWasDown && onGround()) {
             verticalVelocity = 0.42D;
             remoteActionTicks = 0;
         }
@@ -248,11 +306,14 @@ public final class RobotEntity extends PathfinderMob {
             remoteActionTicks = 0;
             getEntityData().set(DATA_ACTION_TICKS, 0);
         }
-        moveWithGravity(dx * 0.13D, dz * 0.13D);
+        double movementMultiplier = hasUpgrade(RobotUpgrade.TURBO_SERVOS) ? 1.5D : 1.0D;
+        moveWithGravity(dx * 0.13D * movementMultiplier, dz * 0.13D * movementMultiplier);
     }
 
     private void moveWithGravity(double dx, double dz) {
-        if (onGround() && verticalVelocity <= 0.0D) {
+        if (jetpackEnabled && battery > 1) {
+            // Active jetpack holds altitude unless an explicit vertical input is held.
+        } else if (onGround() && verticalVelocity <= 0.0D) {
             // A tiny downward probe keeps ground contact accurate at ledges.
             verticalVelocity = -0.08D;
         } else if (!onGround()) {
@@ -278,6 +339,7 @@ public final class RobotEntity extends PathfinderMob {
             case WALK -> tickWalk();
             case JUMP -> tickJump();
             case MINE -> tickMine();
+            case VERTICAL -> tickVertical();
             case NONE -> moveWithGravity(0.0D, 0.0D);
         }
     }
@@ -290,12 +352,12 @@ public final class RobotEntity extends PathfinderMob {
             finishAction(true);
             return;
         }
-        if (actionTicks > 40) {
+        if (actionTicks > (hasUpgrade(RobotUpgrade.TURBO_SERVOS) ? 30 : 40)) {
             finishAction(false);
             return;
         }
 
-        double step = Math.min(0.16D, remaining);
+        double step = Math.min(hasUpgrade(RobotUpgrade.TURBO_SERVOS) ? 0.24D : 0.16D, remaining);
         double requestedX = dx / remaining * step;
         double requestedZ = dz / remaining * step;
         double beforeX = getX();
@@ -351,6 +413,29 @@ public final class RobotEntity extends PathfinderMob {
         }
     }
 
+    private void tickVertical() {
+        if (!jetpackEnabled || battery <= 1 || actionTicks > 40) {
+            finishAction(false);
+            return;
+        }
+        double remaining = targetY - getY();
+        if (Math.abs(remaining) <= 0.015D) {
+            finishAction(true);
+            return;
+        }
+        double step = Math.copySign(Math.min(0.10D, Math.abs(remaining)), remaining);
+        double beforeY = getY();
+        move(MoverType.SELF, new Vec3(0.0D, step, 0.0D));
+        double moved = getY() - beforeY;
+        if (Math.abs(moved - step) > 1.0E-4D) {
+            verticalVelocity = 0.0D;
+            finishAction(false);
+            return;
+        }
+        getEntityData().set(DATA_JUMPING, true);
+        if (Math.abs(targetY - getY()) <= 0.015D) finishAction(true);
+    }
+
     private void tickMine() {
         if (!(level() instanceof ServerLevel serverLevel) || miningTarget == null ||
                 level().getBlockState(miningTarget).isAir()) {
@@ -359,7 +444,7 @@ public final class RobotEntity extends PathfinderMob {
         }
 
         moveWithGravity(0.0D, 0.0D);
-        miningProgress = Math.min(1.0F, miningProgress + miningProgressPerTick);
+        miningProgress = Math.min(1.0F, miningProgress + miningProgressPerTick * getMiningSpeedMultiplier());
         int stage = Math.min(9, (int) (miningProgress * 10.0F));
         if (stage != lastMiningStage) {
             serverLevel.destroyBlockProgress(getId(), miningTarget, stage);
@@ -541,6 +626,65 @@ public final class RobotEntity extends PathfinderMob {
         return getEntityData().get(DATA_BATTERY);
     }
 
+    public boolean isJetpackEnabled() {
+        return getEntityData().get(DATA_JETPACK);
+    }
+
+    public boolean setJetpackEnabled(boolean enabled) {
+        if (level().isClientSide()) return false;
+        if (enabled && (!hasUpgrade(RobotUpgrade.JETPACK) || battery <= 1)) {
+            appendLog("[JETPACK] Mini jetpack upgrade required and battery must be above 1%.");
+            return false;
+        }
+        jetpackEnabled = enabled;
+        getEntityData().set(DATA_JETPACK, enabled);
+        if (!enabled) {
+            remoteDown = false;
+            if (!onGround() && verticalVelocity == 0.0D) verticalVelocity = -0.08D;
+        }
+        appendLog(enabled ? "[JETPACK] Activated." : "[JETPACK] Deactivated.");
+        return true;
+    }
+
+    public CompletableFuture<Boolean> beginVerticalMove(int direction) {
+        if ((direction != -1 && direction != 1) || !jetpackEnabled || battery <= 1) {
+            return CompletableFuture.completedFuture(false);
+        }
+        CompletableFuture<Boolean> future = beginAction(Action.VERTICAL);
+        if (future.isDone()) return future;
+        targetY = getY() + direction;
+        return future;
+    }
+
+    public boolean hasUpgrade(RobotUpgrade upgrade) {
+        if (upgrade == null) return false;
+        // The server owns the six ItemStack sockets; clients use the synchronized mask.
+        return level().isClientSide()
+                ? (getRobotUpgradeMask() & upgrade.maskBit()) != 0
+                : RobotUpgrade.hasUpgrade(upgrades, upgrade);
+    }
+
+    public int getBatteryCapacity() {
+        return hasUpgrade(RobotUpgrade.EXTENDED_BATTERY) ? 250 : 100;
+    }
+
+    public UUID getRobotOwner() {
+        return robotOwner;
+    }
+
+    public void setRobotOwner(UUID owner) {
+        if (!level().isClientSide()) robotOwner = owner;
+    }
+
+    public boolean canBeAccessedBy(UUID playerId) {
+        return !hasUpgrade(RobotUpgrade.SECURITY_LOCK) || robotOwner == null
+                || (playerId != null && playerId.equals(robotOwner));
+    }
+
+    public float getMiningSpeedMultiplier() {
+        return hasUpgrade(RobotUpgrade.TURBO_SERVOS) ? 1.5F : 1.0F;
+    }
+
     private void syncBatteryData() {
         if (!level().isClientSide() && getEntityData().get(DATA_BATTERY) != battery) {
             getEntityData().set(DATA_BATTERY, battery);
@@ -548,7 +692,7 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public void setBatteryLevel(int value) {
-        battery = Math.max(1, Math.min(100, value));
+        battery = Math.max(1, Math.min(getBatteryCapacity(), value));
         batteryDrainTicks = 0;
         chargeTicks = 0;
         syncBatteryData();
@@ -597,36 +741,52 @@ public final class RobotEntity extends PathfinderMob {
         BlockPos feetPos = blockPosition();
         BlockPos station = level().getBlockState(feetPos).is(ModBlocks.CHARGING_STATION)
                 ? feetPos : feetPos.below();
-        boolean poweredStation = onGround() && battery < 100
+        int capacity = getBatteryCapacity();
+        boolean poweredStation = onGround() && battery < capacity
                 && level().getBlockState(station).is(ModBlocks.CHARGING_STATION)
                 && !level().hasNeighborSignal(station);
+        boolean solarCharging = !poweredStation && hasUpgrade(RobotUpgrade.SOLAR_PANEL)
+                && battery < capacity && level().canSeeSky(blockPosition())
+                && level().getBrightness(LightLayer.SKY, blockPosition()) > 8;
         boolean wasCharging = getEntityData().get(DATA_CHARGING);
-        getEntityData().set(DATA_CHARGING, poweredStation);
+        getEntityData().set(DATA_CHARGING, poweredStation || solarCharging);
 
         if (poweredStation) {
             if (!wasCharging) {
                 playRobotSound(ModSounds.CHARGING, 0.8F, 1.0F);
-                appendLog("[POWER] Charging started. Battery " + battery + "%.");
+                appendLog("[POWER] Charging started. Battery " + battery + "/" + capacity + ".");
             }
             batteryDrainTicks = 0;
             if (++chargeTicks >= 20) {
                 chargeTicks = 0;
-                battery = Math.min(100, battery + 1);
-                if (battery == 100 || battery % 10 == 0) appendLog("[BATTERY] " + battery + "%");
+                battery = Math.min(capacity, battery + 1);
+                if (battery == capacity || battery % 10 == 0) appendLog("[BATTERY] " + battery + "/" + capacity);
+            }
+        } else if (solarCharging) {
+            if (!wasCharging) appendLog("[SOLAR] Solar charging started.");
+            batteryDrainTicks = 0;
+            if (++chargeTicks >= 1200) {
+                chargeTicks = 0;
+                battery = Math.min(capacity, battery + 1);
+                appendLog("[SOLAR] Battery " + battery + "/" + capacity);
             }
         } else {
             chargeTicks = 0;
-            if (wasCharging) appendLog("[POWER] Charging stopped. Battery " + battery + "%.");
-            if ((running || action != Action.NONE || robotRemoteController != null) && battery > 1 && ++batteryDrainTicks >= 1200) {
+            if (wasCharging) appendLog("[POWER] Charging stopped. Battery " + battery + "/" + capacity + ".");
+            if ((running || action != Action.NONE || robotRemoteController != null || jetpackEnabled)
+                    && battery > 1 && ++batteryDrainTicks >= (jetpackEnabled ? 100
+                        : (hasUpgrade(RobotUpgrade.TURBO_SERVOS) ? 600 : 1200))) {
                 batteryDrainTicks = 0;
                 battery--;
-                if (battery % 10 == 0) appendLog("[BATTERY] " + battery + "%");
+                if (battery % 10 == 0) appendLog("[BATTERY] " + battery + "/" + capacity);
                 if (battery == 1) {
                     appendLog("[POWER] Battery critically low. Recharge at a charging station.");
+                    if (jetpackEnabled) setJetpackEnabled(false);
                     cancelRobotAction();
                 }
             }
         }
+        if (battery > capacity) battery = capacity;
         syncBatteryData();
     }
 
@@ -745,8 +905,9 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     private void pickupNearbyItems() {
+        double pickupRadius = hasUpgrade(RobotUpgrade.MAGNET) ? 3.0D : 0.65D;
         for (ItemEntity itemEntity : level().getEntitiesOfClass(
-                ItemEntity.class, getBoundingBox().inflate(0.65D))) {
+                ItemEntity.class, getBoundingBox().inflate(pickupRadius))) {
             if (!itemEntity.isAlive() || itemEntity.getItem().isEmpty() || itemEntity.hasPickUpDelay()) continue;
             ItemStack offered = itemEntity.getItem();
 
@@ -1001,23 +1162,113 @@ public final class RobotEntity extends PathfinderMob {
         }
     }
 
+    /** Maintains a shared 3x3 forced-chunk area around this robot. */
+    private static long chunkKey(int x, int z) {
+        return ((long) z << 32) | (x & 0xFFFFFFFFL);
+    }
+
+    private void syncChunkAnchor() {
+        if (!(level() instanceof ServerLevel serverLevel)) return;
+        Set<Long> desired = new HashSet<>();
+        if (hasUpgrade(RobotUpgrade.CHUNK_ANCHOR)) {
+            int centerX = blockPosition().getX() >> 4;
+            int centerZ = blockPosition().getZ() >> 4;
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) desired.add(chunkKey(centerX + dx, centerZ + dz));
+            }
+        }
+
+        // Restore ownership from NBT first so a removed module also releases
+        // the previous forced set after a world restart.
+        for (long key : new HashSet<>(ownedAnchorChunks)) {
+            if (!registeredAnchorChunks.contains(key)) registerAnchorChunk(serverLevel, key, true);
+        }
+        for (long key : desired) {
+            if (!registeredAnchorChunks.contains(key)) {
+                registerAnchorChunk(serverLevel, key, ownedAnchorChunks.contains(key));
+            }
+        }
+        for (long key : new HashSet<>(registeredAnchorChunks)) {
+            if (!desired.contains(key)) unregisterAnchorChunk(serverLevel, key);
+        }
+
+        ownedAnchorChunks.clear();
+        synchronized (ANCHOR_CHUNK_REFERENCES) {
+            Map<Long, AnchorChunkRef> refs = ANCHOR_CHUNK_REFERENCES.get(serverLevel);
+            if (refs != null) {
+                for (long key : registeredAnchorChunks) {
+                    AnchorChunkRef ref = refs.get(key);
+                    if (ref != null && ref.forcedByRobot) ownedAnchorChunks.add(key);
+                }
+            }
+        }
+    }
+
+    private void registerAnchorChunk(ServerLevel serverLevel, long key, boolean persistedOwnership) {
+        synchronized (ANCHOR_CHUNK_REFERENCES) {
+            Map<Long, AnchorChunkRef> refs = ANCHOR_CHUNK_REFERENCES.computeIfAbsent(
+                    serverLevel, ignored -> new java.util.HashMap<>());
+            AnchorChunkRef ref = refs.get(key);
+            if (ref == null) {
+                boolean alreadyForced = serverLevel.getChunkSource().getForceLoadedChunks().contains(key);
+                boolean forcedByRobot = persistedOwnership || !alreadyForced;
+                if (!alreadyForced) {
+                    serverLevel.getChunkSource().updateChunkForced(
+                            new ChunkPos((int) key, (int) (key >> 32)), true);
+                }
+                refs.put(key, new AnchorChunkRef(forcedByRobot));
+            } else {
+                ref.references++;
+            }
+            registeredAnchorChunks.add(key);
+        }
+    }
+
+    private void unregisterAnchorChunk(ServerLevel serverLevel, long key) {
+        synchronized (ANCHOR_CHUNK_REFERENCES) {
+            Map<Long, AnchorChunkRef> refs = ANCHOR_CHUNK_REFERENCES.get(serverLevel);
+            if (refs == null) {
+                registeredAnchorChunks.remove(key);
+                return;
+            }
+            AnchorChunkRef ref = refs.get(key);
+            if (ref != null && --ref.references <= 0) {
+                refs.remove(key);
+                if (ref.forcedByRobot) {
+                    serverLevel.getChunkSource().updateChunkForced(
+                            new ChunkPos((int) key, (int) (key >> 32)), false);
+                }
+            }
+            if (refs.isEmpty()) ANCHOR_CHUNK_REFERENCES.remove(serverLevel);
+            registeredAnchorChunks.remove(key);
+        }
+    }
+
+    private void releaseChunkAnchors() {
+        if (!(level() instanceof ServerLevel serverLevel)) return;
+        for (long key : new HashSet<>(registeredAnchorChunks)) unregisterAnchorChunk(serverLevel, key);
+        ownedAnchorChunks.clear();
+    }
+
+    /** Releases anchor tickets when the robot is actually removed from the world. */
+    public void releaseChunkAnchorsForRemoval() {
+        releaseChunkAnchors();
+    }
+
     private void updateComputerLink() {
         if (!(level() instanceof ServerLevel serverLevel)) return;
-        BlockPos origin = blockPosition();
+        double range = hasUpgrade(RobotUpgrade.ANTENNA) ? 35.0D : 3.0D;
+        double rangeSquared = range * range;
         BlockPos nearest = null;
-        double nearestDistance = 9.0001D;
-        for (int dx = -3; dx <= 3; dx++) {
-            for (int dy = -3; dy <= 3; dy++) {
-                for (int dz = -3; dz <= 3; dz++) {
-                    BlockPos candidate = origin.offset(dx, dy, dz);
-                    if (!serverLevel.hasChunkAt(candidate) ||
-                            !(serverLevel.getBlockEntity(candidate) instanceof dev.silverwall.programmablerobot.block.ComputerBlockEntity)) continue;
-                    double distance = Vec3.atCenterOf(candidate).distanceToSqr(position());
-                    if (distance <= 9.0D && distance < nearestDistance) {
-                        nearest = candidate.immutable();
-                        nearestDistance = distance;
-                    }
-                }
+        double nearestDistance = rangeSquared + 1.0E-4D;
+        for (BlockPos candidate : dev.silverwall.programmablerobot.block.ComputerBlockEntity
+                .getLoadedComputerPositions(serverLevel)) {
+            if (!serverLevel.hasChunkAt(candidate) ||
+                    !(serverLevel.getBlockEntity(candidate) instanceof dev.silverwall.programmablerobot.block.ComputerBlockEntity)) continue;
+            double distance = Vec3.atCenterOf(candidate).distanceToSqr(position());
+            if (distance <= rangeSquared && distance < nearestDistance) {
+                nearest = candidate.immutable();
+                nearestDistance = distance;
             }
         }
         setLinkedComputerPos(nearest);
@@ -1026,7 +1277,9 @@ public final class RobotEntity extends PathfinderMob {
     @Override
     public boolean hurtServer(ServerLevel serverLevel, DamageSource source, float amount) {
         boolean wasAlive = isAlive();
-        boolean hurt = super.hurtServer(serverLevel, source, amount);
+        float adjustedAmount = hasUpgrade(RobotUpgrade.ARMOR_PLATING) ? amount * 0.70F : amount;
+        boolean hurt = super.hurtServer(serverLevel, source, adjustedAmount);
+        if (hurt && wasAlive && !isAlive()) releaseChunkAnchors();
         if (hurt && wasAlive && !isAlive() &&
                 (source.getEntity() instanceof RobotEntity || robotAttackCreditTicks > 0)) {
             ItemEntity dropped = new ItemEntity(serverLevel, getX(), getY() + 0.25D, getZ(),
@@ -1060,7 +1313,7 @@ public final class RobotEntity extends PathfinderMob {
 
     /** Allows only one player to operate this entity's inventory menu at a time. */
     public synchronized boolean tryAcquireRobotMenu(UUID playerId) {
-        if (playerId == null || !isAlive() || robotPickupOwner != null) return false;
+        if (playerId == null || !isAlive() || robotPickupOwner != null || !canBeAccessedBy(playerId)) return false;
         if (robotMenuOwner != null && !robotMenuOwner.equals(playerId)) return false;
         if (robotRemoteController != null && !robotRemoteController.equals(playerId)) return false;
         robotMenuOwner = playerId;
@@ -1068,7 +1321,8 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public synchronized boolean isRobotMenuOwner(UUID playerId) {
-        return playerId != null && playerId.equals(robotMenuOwner) && robotPickupOwner == null;
+        return playerId != null && playerId.equals(robotMenuOwner) && robotPickupOwner == null
+                && canBeAccessedBy(playerId);
     }
 
     public synchronized void releaseRobotMenu(UUID playerId) {
@@ -1089,7 +1343,7 @@ public final class RobotEntity extends PathfinderMob {
 
     /** Grants an exclusive remote-control lease without deleting or moving the robot. */
     public synchronized boolean tryAcquireRemoteControl(UUID playerId) {
-        if (playerId == null || !isAlive() || robotPickupOwner != null) return false;
+        if (playerId == null || !isAlive() || robotPickupOwner != null || !canBeAccessedBy(playerId)) return false;
         if (robotRemoteController != null && !robotRemoteController.equals(playerId)) return false;
         if (robotMenuOwner != null && !robotMenuOwner.equals(playerId)) return false;
         if (action != Action.NONE) cancelRobotAction();
@@ -1104,7 +1358,7 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public synchronized boolean canAcquireRemoteControl(UUID playerId) {
-        return playerId != null && isAlive() && robotPickupOwner == null
+        return playerId != null && isAlive() && canBeAccessedBy(playerId) && robotPickupOwner == null
                 && (robotRemoteController == null || robotRemoteController.equals(playerId))
                 && (robotMenuOwner == null || robotMenuOwner.equals(playerId));
     }
@@ -1123,6 +1377,7 @@ public final class RobotEntity extends PathfinderMob {
             remoteForward = 0.0F;
             remoteStrafe = 0.0F;
             remoteJump = false;
+            remoteDown = false;
             remoteJumpWasDown = false;
             remoteInputTicks = 0;
             getEntityData().set(DATA_WALKING, false);
@@ -1142,6 +1397,45 @@ public final class RobotEntity extends PathfinderMob {
 
     public NonNullList<ItemStack> getRobotUpgrades() {
         return upgrades;
+    }
+
+    /** The server-synchronized bit mask used by the client renderer for installed modules. */
+    public int getRobotUpgradeMask() {
+        return getEntityData().get(DATA_UPGRADE_MASK);
+    }
+
+    public void setRobotUpgrade(int slot, ItemStack stack) {
+        if (slot < 0 || slot >= upgrades.size()) return;
+        ItemStack safe = stack == null || stack.isEmpty() ? ItemStack.EMPTY : stack.copyWithCount(1);
+        upgrades.set(slot, safe);
+        if (!hasUpgrade(RobotUpgrade.JETPACK) && jetpackEnabled) setJetpackEnabled(false);
+        battery = Math.min(battery, getBatteryCapacity());
+        syncBatteryData();
+        syncRobotUpgradeMask();
+    }
+
+    private void syncRobotUpgradeMask() {
+        if (level().isClientSide()) return;
+        int mask = RobotUpgrade.maskOf(upgrades);
+        if (getEntityData().get(DATA_UPGRADE_MASK) != mask) getEntityData().set(DATA_UPGRADE_MASK, mask);
+    }
+
+    public String getRobotColor() {
+        return getEntityData().get(DATA_ROBOT_COLOR);
+    }
+
+    public void setRobotColor(String color) {
+        if (level().isClientSide()) return;
+        String safe = normalizeRobotColor(color);
+        if (!safe.equals(getEntityData().get(DATA_ROBOT_COLOR))) getEntityData().set(DATA_ROBOT_COLOR, safe);
+    }
+
+    public static String normalizeRobotColor(String color) {
+        return color != null && ROBOT_COLORS.contains(color) ? color : DEFAULT_ROBOT_COLOR;
+    }
+
+    public static boolean isSupportedRobotColor(String color) {
+        return color != null && ROBOT_COLORS.contains(color);
     }
 
     public ItemStack getRobotHand() {
@@ -1174,6 +1468,9 @@ public final class RobotEntity extends PathfinderMob {
         output.putString("main_py", mainPy);
         output.putString("robot_logs", logs);
         output.putInt("robot_battery", battery);
+        output.putString("robot_color", getRobotColor());
+        if (robotOwner != null) output.putString("robot_owner", robotOwner.toString());
+        output.putString("robot_anchor_chunks", GSON.toJson(ownedAnchorChunks));
         output.putString("robot_program_files", GSON.toJson(programFiles));
         output.putString("robot_program_directories", GSON.toJson(programDirectories));
         output.putBoolean("has_linked_computer", linkedComputerPos != null);
@@ -1201,8 +1498,17 @@ public final class RobotEntity extends PathfinderMob {
         if (getCustomName() == null) setRobotName(createGeneratedRobotName());
         mainPy = input.getStringOr("main_py", mainPy);
         logs = input.getStringOr("robot_logs", logs);
-        battery = Math.max(1, Math.min(100, input.getIntOr("robot_battery", 100)));
-        syncBatteryData();
+        battery = Math.max(1, Math.min(250, input.getIntOr("robot_battery", 100)));
+        setRobotColor(input.getStringOr("robot_color", DEFAULT_ROBOT_COLOR));
+        String ownerValue = input.getStringOr("robot_owner", "");
+        try { robotOwner = ownerValue.isBlank() ? null : UUID.fromString(ownerValue); }
+        catch (IllegalArgumentException ignored) { robotOwner = null; }
+        ownedAnchorChunks.clear();
+        try {
+            Set<Long> saved = GSON.fromJson(input.getStringOr("robot_anchor_chunks", "[]"),
+                    new TypeToken<Set<Long>>() {}.getType());
+            if (saved != null) ownedAnchorChunks.addAll(saved);
+        } catch (RuntimeException ignored) { }
         programFiles.clear();
         String savedFiles = input.getStringOr("robot_program_files", "");
         try {
@@ -1242,13 +1548,18 @@ public final class RobotEntity extends PathfinderMob {
             ItemStack restored = input.read("robot_upgrade_slot_" + slot, ItemStack.CODEC).orElse(fallback);
             upgrades.set(slot, restored.isEmpty() ? ItemStack.EMPTY : restored.copyWithCount(1));
         }
+        syncRobotUpgradeMask();
+        battery = Math.max(1, Math.min(getBatteryCapacity(), battery));
+        syncBatteryData();
     }
 
     public ItemStack createPortableRobotStack() {
-        return dev.silverwall.programmablerobot.item.RobotItem.createStack(
+        ItemStack portable = dev.silverwall.programmablerobot.item.RobotItem.createStack(
                 mainPy, logs, getCustomName() == null ? null : getCustomName().getString(),
                 getProgramFiles(), inventory, getRobotHand(), level().registryAccess(),
-                getProgramDirectories(), getBatteryLevel(), upgrades);
+                getProgramDirectories(), getBatteryLevel(), upgrades, getRobotColor());
+        dev.silverwall.programmablerobot.item.RobotItem.setRobotOwner(portable, robotOwner);
+        return portable;
     }
 
     @Override

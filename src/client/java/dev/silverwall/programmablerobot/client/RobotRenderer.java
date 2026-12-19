@@ -9,9 +9,6 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.resources.Identifier;
 
 public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderState, RobotModel> {
-    private static final Identifier TEXTURE =
-            Identifier.fromNamespaceAndPath("programmable_robot", "textures/entity/robot.png");
-
     public RobotRenderer(EntityRendererProvider.Context context) {
         super(context, new RobotModel(context.bakeLayer(ProgrammableRobotClient.ROBOT_LAYER)), 0.9F);
         this.addLayer(new RobotHeldItemLayer(this));
@@ -23,6 +20,8 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
     @Override
     public void extractRenderState(RobotEntity entity, RobotRenderState state, float partialTick) {
         super.extractRenderState(entity, state, partialTick);
+        state.upgradeMask = entity.getRobotUpgradeMask();
+        state.robotColor = entity.getRobotColor();
 
         // The item layer applies its own tool grip in the right_item bone's local space.
         state.rightHandItemStack = entity.getRobotHand().copy();
@@ -65,5 +64,12 @@ public final class RobotRenderer extends MobRenderer<RobotEntity, RobotRenderSta
     }
 
     @Override
-    public Identifier getTextureLocation(RobotRenderState state) { return TEXTURE; }
+    public Identifier getTextureLocation(RobotRenderState state) {
+        String color = RobotEntity.normalizeRobotColor(state.robotColor);
+        String suffix = "light_blue".equals(color) ? "" : "_" + color;
+        return Identifier.fromNamespaceAndPath(
+                "programmable_robot",
+                "textures/entity/robot/industrial_service_robot" + suffix + ".png"
+        );
+    }
 }

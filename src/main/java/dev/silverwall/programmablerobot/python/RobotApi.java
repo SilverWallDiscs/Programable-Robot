@@ -3,6 +3,7 @@ package dev.silverwall.programmablerobot.python;
 import com.google.gson.Gson;
 import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
+import dev.silverwall.programmablerobot.registry.ModBlocks;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -18,6 +19,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
@@ -78,6 +81,21 @@ public final class RobotApi {
     }
 
     @HostAccess.Export
+    public boolean jetpack(boolean enabled) {
+        return onServer(() -> robot.setJetpackEnabled(enabled));
+    }
+
+    @HostAccess.Export
+    public boolean up() {
+        return awaitAction(onServer(() -> robot.beginVerticalMove(1)));
+    }
+
+    @HostAccess.Export
+    public boolean down() {
+        return awaitAction(onServer(() -> robot.beginVerticalMove(-1)));
+    }
+
+    @HostAccess.Export
     public boolean walk_force() {
         return walk_force("forward");
     }
@@ -124,7 +142,9 @@ public final class RobotApi {
     @HostAccess.Export
     public String looking(int distance) {
         return onServer(() -> {
-            int safeDistance = Math.max(1, Math.min(32, distance));
+            int safeDistance = Math.max(1, Math.min(
+                    robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.LONG_ARM) ? 64 : 32,
+                    distance));
             LivingEntity target = traceLivingTarget(safeDistance);
             if (target != null) {
                 return BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString();
@@ -138,7 +158,7 @@ public final class RobotApi {
     @HostAccess.Export
     public boolean hit() {
         return onServer(() -> {
-            LivingEntity target = traceLivingTarget(5.0D);
+            LivingEntity target = traceLivingTarget(robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.LONG_ARM) ? 10.0D : 5.0D);
             if (target == null) return false;
 
             FakePlayer fakePlayer = FakePlayer.get(level);
@@ -155,7 +175,7 @@ public final class RobotApi {
 
     /** Direct server-thread attack used by the Stasis Pod controller. */
     public boolean remoteAttackEntity() {
-        LivingEntity target = traceLivingTarget(5.0D);
+        LivingEntity target = traceLivingTarget(robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.LONG_ARM) ? 10.0D : 5.0D);
         if (target == null) return false;
 
         FakePlayer fakePlayer = FakePlayer.get(level);
@@ -172,7 +192,7 @@ public final class RobotApi {
     /** Starts real block mining without scheduling a nested server-thread task. */
     public boolean remoteStartMining() {
         if (robot.isMining()) return true;
-        BlockHitResult sight = traceLooking(6.0D);
+        BlockHitResult sight = traceLooking(getMiningReach());
         if (sight == null) return false;
 
         BlockPos target = sight.getBlockPos();
@@ -215,7 +235,7 @@ public final class RobotApi {
     @HostAccess.Export
     public boolean break_block() {
         CompletableFuture<Boolean> action = onServer(() -> {
-            BlockHitResult sight = traceLooking(6.0D);
+            BlockHitResult sight = traceLooking(getMiningReach());
             if (sight == null) return CompletableFuture.completedFuture(false);
             BlockPos target = sight.getBlockPos();
             BlockState state = level.getBlockState(target);
@@ -463,11 +483,15 @@ public final class RobotApi {
     @HostAccess.Export
     public String scanEntitiesJson(int radius) {
         return onServer(() -> {
-            double safeRadius = Math.max(1.0D, Math.min(32.0D, radius));
+            double safeRadius = Math.max(1.0D, Math.min(
+                    robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.SCANNER) ? 64.0D : 32.0D,
+                    radius));
             AABB area = robot.getBoundingBox().inflate(safeRadius);
             List<Map<String, Object>> found = new ArrayList<>();
+            int maximumResults = robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.SCANNER) ? 256 : 64;
             for (Entity entity : level.getEntitiesOfClass(Entity.class, area,
-                    candidate -> candidate != robot && candidate.isAlive() && !candidate.isRemoved())) {
+                    candidate -> candidate != robot && candidate.isAlive() && !candidate.isRemoved()).stream()
+                    .limit(maximumResults).toList()) {
                 Map<String, Object> info = new LinkedHashMap<>();
                 info.put("type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
                 info.put("name", entity.getName().getString());
@@ -486,6 +510,107 @@ public final class RobotApi {
     }
 
     @HostAccess.Export
+    public String scanBlocksJson(String blockId, int radius) {
+        return onServer(() -> {
+            if (!robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.SCANNER)
+                    || blockId == null || blockId.isBlank()) return "[]";
+            String wanted = blockId.strip().toLowerCase(Locale.ROOT);
+            if (!wanted.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) return "[]";
+            int safeRadius = Math.max(1, Math.min(32, radius));
+            List<Map<String, Object>> found = new ArrayList<>();
+            BlockPos origin = robot.blockPosition();
+            int radiusSquared = safeRadius * safeRadius;
+            // Search only loaded chunks and return at most 32 matches to bound server work.
+            for (int dx = -safeRadius; dx <= safeRadius && found.size() < 32; dx++) {
+                for (int dy = -safeRadius; dy <= safeRadius && found.size() < 32; dy++) {
+                    for (int dz = -safeRadius; dz <= safeRadius && found.size() < 32; dz++) {
+                        if (dx * dx + dy * dy + dz * dz > radiusSquared) continue;
+                        BlockPos pos = origin.offset(dx, dy, dz);
+                        if (!level.hasChunkAt(pos)) continue;
+                        String foundId = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString();
+                        if (!wanted.equals(foundId)) continue;
+                        Map<String, Object> entry = new LinkedHashMap<>();
+                        entry.put("x", pos.getX());
+                        entry.put("y", pos.getY());
+                        entry.put("z", pos.getZ());
+                        entry.put("distance", Math.sqrt(dx * dx + dy * dy + dz * dz));
+                        found.add(entry);
+                    }
+                }
+            }
+            return new Gson().toJson(found);
+        });
+    }
+
+    @HostAccess.Export
+    public boolean harvest() {
+        if (!robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.FARMING_MODULE)) return false;
+        return onServer(() -> {
+            BlockHitResult hit = traceLooking(6.0D);
+            if (hit == null) return false;
+            BlockPos cropPos = hit.getBlockPos();
+            BlockState state = level.getBlockState(cropPos);
+            if (!(state.getBlock() instanceof CropBlock crop) || !crop.isMaxAge(state)) return false;
+
+            String seedId = switch (BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString()) {
+                case "minecraft:wheat" -> "minecraft:wheat_seeds";
+                case "minecraft:carrots" -> "minecraft:carrot";
+                case "minecraft:potatoes" -> "minecraft:potato";
+                case "minecraft:beetroots" -> "minecraft:beetroot_seeds";
+                default -> null;
+            };
+            FakePlayer fakePlayer = FakePlayer.get(level);
+            fakePlayer.setPos(robot.getX(), robot.getY(), robot.getZ());
+            fakePlayer.setYRot(robot.getYRot());
+            fakePlayer.setXRot(robot.getXRot());
+            boolean harvested = level.destroyBlock(cropPos, true, fakePlayer);
+            if (!harvested) return false;
+            if (seedId != null) tryPlantSeed(cropPos.below(), seedId);
+            robot.appendLog("[FARM] Harvested " + BuiltInRegistries.BLOCK.getKey(state.getBlock()));
+            return true;
+        });
+    }
+
+    @HostAccess.Export
+    public boolean plant(String itemName) {
+        if (!robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.FARMING_MODULE)
+                || itemName == null || itemName.isBlank()) return false;
+        return onServer(() -> {
+            BlockHitResult hit = traceLooking(6.0D);
+            if (hit == null) return false;
+            BlockPos target = hit.getBlockPos();
+            BlockPos farmland = level.getBlockState(target).is(Blocks.FARMLAND) ? target
+                    : (level.getBlockState(target.below()).is(Blocks.FARMLAND) ? target.below() : null);
+            return farmland != null && tryPlantSeed(farmland, itemName);
+        });
+    }
+
+    private boolean tryPlantSeed(BlockPos farmland, String itemName) {
+        if (!level.getBlockState(farmland).is(Blocks.FARMLAND)
+                || !level.getBlockState(farmland.above()).isAir()) return false;
+        boolean fromHand = matches(robot.getRobotHand(), itemName);
+        int inventorySlot = fromHand ? -1 : findRobotItem(itemName);
+        if (!fromHand && inventorySlot < 0) return false;
+        ItemStack source = fromHand ? robot.getRobotHand().copy()
+                : robot.getRobotInventory().get(inventorySlot).copy();
+        FakePlayer fakePlayer = FakePlayer.get(level);
+        fakePlayer.setPos(robot.getX(), robot.getY(), robot.getZ());
+        fakePlayer.setYRot(robot.getYRot());
+        fakePlayer.setXRot(robot.getXRot());
+        fakePlayer.setItemInHand(InteractionHand.MAIN_HAND, source);
+        BlockHitResult hit = new BlockHitResult(
+                Vec3.atCenterOf(farmland).add(0.0D, 0.5D, 0.0D),
+                Direction.UP, farmland, false);
+        InteractionResult result = fakePlayer.getItemInHand(InteractionHand.MAIN_HAND)
+                .useOn(new UseOnContext(fakePlayer, InteractionHand.MAIN_HAND, hit));
+        if (!result.consumesAction()) return false;
+        ItemStack remaining = fakePlayer.getItemInHand(InteractionHand.MAIN_HAND).copy();
+        if (fromHand) robot.setRobotHand(remaining);
+        else robot.getRobotInventory().set(inventorySlot, remaining);
+        return true;
+    }
+
+    @HostAccess.Export
     public boolean moveTo(int x, int y, int z) {
         BlockPos goal = new BlockPos(x, y, z);
         List<Direction> path = onServer(() -> findSafePath(goal));
@@ -498,6 +623,34 @@ public final class RobotApi {
             if (!awaitAction(action)) return false;
         }
         return true;
+    }
+
+    @HostAccess.Export
+    public boolean home() {
+        if (!robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.HOME_BEACON)) return false;
+        BlockPos station = onServer(this::findNearestChargingStation);
+        return station != null && moveTo(station.getX(), station.getY(), station.getZ());
+    }
+
+    private BlockPos findNearestChargingStation() {
+        BlockPos origin = robot.blockPosition();
+        BlockPos nearest = null;
+        double nearestDistance = Double.POSITIVE_INFINITY;
+        for (int dx = -64; dx <= 64; dx++) {
+            for (int dz = -64; dz <= 64; dz++) {
+                if (dx * dx + dz * dz > 64 * 64) continue;
+                BlockPos candidate = origin.offset(dx, 0, dz);
+                if (!level.hasChunkAt(candidate)
+                        || !level.getBlockState(candidate).is(ModBlocks.CHARGING_STATION)
+                        || !isSafeStandingPosition(candidate)) continue;
+                double distance = robot.distanceToSqr(Vec3.atCenterOf(candidate));
+                if (distance < nearestDistance) {
+                    nearest = candidate.immutable();
+                    nearestDistance = distance;
+                }
+            }
+        }
+        return nearest;
     }
 
     private List<Direction> findSafePath(BlockPos goal) {
@@ -816,6 +969,15 @@ public final class RobotApi {
         }
     }
 
+    /**
+     * Applies the configured delay between user Python source lines.
+     * This is called from the dedicated Python worker, not from the server tick.
+     */
+    @HostAccess.Export
+    public void throttleExecutionStep() {
+        RobotExecutionConfig.pauseForLine();
+    }
+
     @HostAccess.Export
     public String name() {
         return onServer(robot::getRobotName);
@@ -873,6 +1035,10 @@ public final class RobotApi {
      */
     private Vec3 robotEyePosition() {
         return robot.position().add(0.0D, Math.max(0.1D, robot.getBbHeight() * 0.82D), 0.0D);
+    }
+
+    private double getMiningReach() {
+        return robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.LONG_ARM) ? 12.0D : 6.0D;
     }
 
     private BlockHitResult traceLooking(double range) {
@@ -1014,11 +1180,17 @@ public final class RobotApi {
 
     @HostAccess.Export
     public String wget(String url, String path) {
+        if (!robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.NETWORK_MODULE)) {
+            return "Network module required";
+        }
         return downloadAndSave(url, path);
     }
 
     @HostAccess.Export
     public String pastebin(String pasteId, String path) {
+        if (!robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.NETWORK_MODULE)) {
+            return "Network module required";
+        }
         if (pasteId == null || pasteId.isBlank()) return "Pastebin ID is required";
         String id = pasteId.strip();
         try {

@@ -38,8 +38,10 @@ public final class RobotNetworking {
             String file = payload.file();
 
             if (action.equals("open")) {
-                if (file.equals("config/info.txt")) {
-                    send(player, level, computer, file, computer.readFile(file), "COMPUTER CONFIG");
+                if (file.startsWith("help/")) {
+                    String helpContent = computer.readFile(file);
+                    send(player, level, computer, file, helpContent,
+                            helpContent == null ? "HELP DOCUMENT NOT FOUND" : "COMPUTER HELP");
                     return;
                 }
                 RobotRoute route = resolveRoute(level, pos, file);
@@ -124,7 +126,7 @@ public final class RobotNetworking {
                 requested.startsWith("/") || requested.contains("\\\\") ||
                 requested.contains("..") || requested.contains(":")) return null;
         String path = requested.strip();
-        if (file && !path.endsWith(".py") && !path.endsWith(".txt")) path += ".py";
+        if (file && !path.endsWith(".py") && !path.endsWith(".txt") && !path.endsWith(".rtf")) path += ".py";
         return path;
     }
 
@@ -161,9 +163,11 @@ public final class RobotNetworking {
         }
         Vec3 center = Vec3.atCenterOf(computerPos);
         RobotEntity robot = level.getEntitiesOfClass(
-                        RobotEntity.class, new AABB(computerPos).inflate(3.0D),
+                        RobotEntity.class, new AABB(computerPos).inflate(35.0D),
                         candidate -> candidate.getUUID().equals(uuid) &&
-                                candidate.position().distanceToSqr(center) <= 9.0D)
+                                candidate.position().distanceToSqr(center) <=
+                                        (candidate.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)
+                                                ? 35.0D * 35.0D : 3.0D * 3.0D))
                 .stream().findFirst().orElse(null);
         if (robot == null) return null;
         robot.setLinkedComputerPos(computerPos);

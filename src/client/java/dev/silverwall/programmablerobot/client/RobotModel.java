@@ -13,6 +13,7 @@ import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.util.Mth;
+import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -40,6 +41,7 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
     private static final List<String> RIGHT_HAND_PATH = findGroupPath("right_hand");
     private static final List<String> RIGHT_TOOL_PATH = findGroupPath("right_tool");
     private static final Map<String, AnimationClip> CLIPS = loadClips();
+    private static final Map<String, List<String>> UPGRADE_GROUPS = loadUpgradeGroups();
 
     private record Vector(float x, float y, float z) {
         static Vector from(JsonArray array) {
@@ -71,6 +73,7 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
     private final Map<String, Transform> baseTransforms = new HashMap<>();
     private final Map<String, ModelPart> bonesByName = new HashMap<>();
     private final Map<String, Transform> baseTransformsByName = new HashMap<>();
+    private final Map<String, List<ModelPart>> upgradeParts = new LinkedHashMap<>();
 
     public RobotModel(ModelPart root) {
         super(root);
@@ -85,6 +88,16 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
             String groupName = GROUPS.get(entry.getKey()).get("name").getAsString();
             bonesByName.put(groupName, part);
             baseTransformsByName.put(groupName, base);
+        }
+        for (RobotUpgrade upgrade : RobotUpgrade.values()) {
+            List<ModelPart> parts = new ArrayList<>();
+            for (String groupName : UPGRADE_GROUPS.get(upgrade.id())) {
+                ModelPart part = bonesByName.get(groupName);
+                if (part == null) throw new IllegalStateException("Upgrade model group is missing: " + groupName);
+                part.visible = false;
+                parts.add(part);
+            }
+            upgradeParts.put(upgrade.id(), List.copyOf(parts));
         }
     }
 
@@ -213,6 +226,7 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
 
     @Override
     public void setupAnim(RobotRenderState state) {
+        applyUpgradeVisibility(state.upgradeMask);
         for (Map.Entry<String, Transform> entry : baseTransforms.entrySet()) {
             ModelPart part = bones.get(entry.getKey());
             Transform base = entry.getValue();
@@ -251,6 +265,13 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
                 part.y = base.y() - value.y();
                 part.z = base.z() + value.z();
             }
+        }
+    }
+
+    private void applyUpgradeVisibility(int installedMask) {
+        for (RobotUpgrade upgrade : RobotUpgrade.values()) {
+            boolean installed = (installedMask & upgrade.maskBit()) != 0;
+            for (ModelPart part : upgradeParts.get(upgrade.id())) part.visible = installed;
         }
     }
 
@@ -330,7 +351,7 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
         String base = "/assets/programmable_robot/robot_model_data_";
         StringBuilder encoded = new StringBuilder(25_000);
         try {
-            for (int index = 0; index < 16; index++) {
+            for (int index = 0; index < 64; index++) {
                 String resource = base + index + ".b64";
                 try (InputStream stream = RobotModel.class.getResourceAsStream(resource)) {
                     if (stream == null) {
@@ -344,6 +365,30 @@ public final class RobotModel extends EntityModel<RobotRenderState> {
             try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(compressed));
                  InputStreamReader reader = new InputStreamReader(gzip, StandardCharsets.UTF_8)) {
                 return JsonParser.parseReader(reader).getAsJsonObject();
+            }
+        } catch (IOException exception) {
+            throw new ExceptionInInitializerError(exception);
+        }
+    }
+
+    private static Map<String, List<String>> loadUpgradeGroups() {
+        String resource = "/assets/programmable_robot/blockbench/upgrade_manifest.json";
+        try (InputStream stream = RobotModel.class.getResourceAsStream(resource)) {
+            if (stream == null) throw new IllegalStateException("Missing robot upgrade manifest: " + resource);
+            try (InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                JsonObject manifest = JsonParser.parseReader(reader).getAsJsonObject();
+                Map<String, List<String>> result = new LinkedHashMap<>();
+                for (RobotUpgrade upgrade : RobotUpgrade.values()) {
+                    JsonObject definition = manifest.getAsJsonObject(upgrade.id());
+                    if (definition == null || !definition.has("groups")) {
+                        throw new IllegalStateException("Upgrade manifest entry is missing: " + upgrade.id());
+                    }
+                    List<String> groupNames = new ArrayList<>();
+                    for (JsonElement element : definition.getAsJsonArray("groups")) groupNames.add(element.getAsString());
+                    if (groupNames.isEmpty()) throw new IllegalStateException("Upgrade has no model groups: " + upgrade.id());
+                    result.put(upgrade.id(), List.copyOf(groupNames));
+                }
+                return Map.copyOf(result);
             }
         } catch (IOException exception) {
             throw new ExceptionInInitializerError(exception);

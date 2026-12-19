@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ESE",
+    "CRC",
+    " C "
+  ],
+  "key": {
+    "E": "minecraft:echo_shard",
+    "S": "minecraft:calibrated_sculk_sensor",
+    "C": "minecraft:copper_ingot",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "programmable_robot:upgrade_network_module",
+    "count": 1
+  }
+}

@@ -1,0 +1,26 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 EXAMPLE 01 // SHORT PATROL\par
+\cf6\b0\ul0 Requires: no upgrades. The robot needs open space.\par
+\par
+\cf7\b\ul0 name("Scout")\par
+\cf7\b\ul0 print("Starting patrol:", name())\par
+\par
+\cf7\b\ul0 for step in range(4):\par
+\cf7\b\ul0     moved = move("forward")\par
+\cf7\b\ul0     print("Step", step + 1, "success:", moved)\par
+\cf7\b\ul0     if not moved:\par
+\cf7\b\ul0         print("Path blocked; stopping patrol")\par
+\cf7\b\ul0         break\par
+\cf7\b\ul0     sleep(0.3)\par
+\par
+\cf7\b\ul0 look("east")\par
+\cf7\b\ul0 print("Ahead:", looking(8))\par
+\cf7\b\ul0 log("Patrol finished")\par
+\par
+\cf4\b\ul0 WHAT TO NOTICE\par
+\cf1\b0\ul0 - move() returns a boolean, so the loop stops on failure.\par
+\cf1\b0\ul0 - sleep() gives the server time between actions.\par
+\cf1\b0\ul0 - print() and log() appear in logs/latest.log.\par
+\par
+}

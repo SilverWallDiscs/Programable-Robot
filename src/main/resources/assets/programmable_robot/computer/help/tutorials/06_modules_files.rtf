@@ -1,0 +1,36 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 TUTORIAL 06 // FILES AND PYTHON MODULES\par
+\cf1\b0\ul0 Goal: split a large program into reusable files.\par
+\par
+\cf3\b\ul STEP 1 - CREATE A MODULE\par
+\cf1\b0\ul0 In the robot folder, open modules/ and create:\par
+\cf4\b\ul0 modules/routes.py\par
+\par
+\cf1\b0\ul0 Add this function:\par
+\cf7\b\ul0 def step_forward():\par
+\cf7\b\ul0     if can_move("forward"):\par
+\cf7\b\ul0         return move("forward")\par
+\cf7\b\ul0     return False\par
+\par
+\cf3\b\ul STEP 2 - IMPORT IT\par
+\cf1\b0\ul0 Open main.py and write:\par
+\cf7\b\ul0 import routes\par
+\cf7\b\ul0 if routes.step_forward():\par
+\cf7\b\ul0     print("Step completed")\par
+\par
+\cf3\b\ul STEP 3 - READ A TEXT FILE\par
+\cf7\b\ul0 settings = read_file("config/settings.rtf")\par
+\cf7\b\ul0 if settings is not None:\par
+\cf7\b\ul0     print(settings)\par
+\cf1\b0\ul0 read_file() reads robot-owned text files; it does not edit them.\par
+\par
+\cf3\b\ul STEP 4 - SAVE AND CHECK\par
+\cf1\b0\ul0 Save both files, then RUN main.py.\par
+\cf1\b0\ul0 Review logs/latest.log for output or import errors.\par
+\par
+\cf4\b\ul0 IMPORTANT\par
+\cf1\b0\ul0 The module loader searches modules/name.py, then name.py in root.\par
+\cf1\b0\ul0 Do not include the .py extension in import statements.\par
+\par
+}

@@ -1,0 +1,56 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 +======================================================================+\par
+\cf2\b0\ul0 |                       FILES AND OUTPUT                                |\par
+\cf2\b0\ul0 +======================================================================+\par
+\par
+\cf3\b\ul  read_file(path)\par
+\cf7\b\ul0  source = read_file("config/settings.rtf")\par
+\cf1\b0\ul0 Reads a text file from the robot's own workspace.\par
+\cf1\b0\ul0 Paths are relative to the robot folder; do not start with a slash.\par
+\cf1\b0\ul0 Returns file contents, or None when the file does not exist.\par
+\cf1\b0\ul0 The computer's built-in help files are not robot program files.\par
+\par
+\cf3\b\ul  import module_name\par
+\cf7\b\ul0  import routes\par
+\cf1\b0\ul0 Imports modules/routes.py, or routes.py from the robot root.\par
+\cf1\b0\ul0 Create and save your module before importing it.\par
+\par
+\cf3\b\ul  print(*values)\par
+\cf7\b\ul0  print("Battery:", battery())\par
+\cf1\b0\ul0 Python print output is written to logs/latest.log.\par
+\cf1\b0\ul0 It does not send a public chat message.\par
+\par
+\cf3\b\ul  log(message)\par
+\cf7\b\ul0  log("Reached the storage room")\par
+\cf1\b0\ul0 Adds an informational entry to latest.log and the server log.\par
+\par
+\cf3\b\ul  say(message)\par
+\cf7\b\ul0  say("I am back at the base!")\par
+\cf1\b0\ul0 Broadcasts a message to server chat and records it in the log.\par
+\par
+\cf3\b\ul  name() / name(new_name)\par
+\cf7\b\ul0  current_name = name()\par
+\cf7\b\ul0  name("Scout")\par
+\cf1\b0\ul0 Reads or changes the robot's name and Explorer folder label.\par
+\par
+\cf3\b\ul  sleep(seconds)\par
+\cf7\b\ul0  sleep(0.2)\par
+\cf1\b0\ul0 Pauses the program for 0-30 seconds. Use short pauses in loops.\par
+\par
+\cf8\b\ul0 NETWORK DOWNLOADS - NETWORK MODULE REQUIRED\par
+\cf3\b\ul  wget(url, path="main.py")\par
+\cf7\b\ul0  wget("https://example.org/tool.py", "modules/tool.py")\par
+\cf1\b0\ul0 Downloads public HTTPS text, maximum 32 KB. Private/local\par
+\cf1\b0\ul0 addresses are blocked. Only text content is accepted.\par
+\par
+\cf3\b\ul  pastebin(paste_id_or_url, path="main.py")\par
+\cf7\b\ul0  pastebin("AbC1234", "modules/tool.py")\par
+\cf1\b0\ul0 Downloads a Pastebin raw paste by ID or pastebin.com URL only.\par
+\cf1\b0\ul0 The same 32 KB public HTTPS restrictions apply.\par
+\par
+\cf8\b\ul0 IMPORTANT\par
+\cf1\b0\ul0 Use read_file() to read; edit and save files in the computer UI.\par
+\cf1\b0\ul0 Downloads and imports work inside the robot's own workspace only.\par
+\par
+}

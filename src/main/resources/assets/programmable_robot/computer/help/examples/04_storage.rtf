@@ -1,0 +1,22 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 EXAMPLE 04 // MOVE ITEMS FROM A CHEST\par
+\cf6\b0\ul0 Requires: a chest/container directly in front of the robot.\par
+\par
+\cf7\b\ul0 name("Quartermaster")\par
+\cf7\b\ul0 look("north")\par
+\cf7\b\ul0 print("Before:", inv("minecraft:iron_ingot"))\par
+\par
+\cf7\b\ul0 received = transfer("minecraft:iron_ingot", "r", 16)\par
+\cf7\b\ul0 print("Moved from chest to robot:", received)\par
+\cf7\b\ul0 print("After:", inv("minecraft:iron_ingot"))\par
+\par
+\cf7\b\ul0 look("east")\par
+\cf7\b\ul0 sent = transfer("minecraft:cobblestone", "s", 32)\par
+\cf7\b\ul0 print("Moved from robot to chest:", sent)\par
+\par
+\cf4\b\ul0 DIRECTION KEY\par
+\cf4\b\ul0 "r" \cf6\b0\ul0 Container -> robot.\par
+\cf4\b\ul0 "s" \cf6\b0\ul0 Robot -> container.\par
+\par
+}

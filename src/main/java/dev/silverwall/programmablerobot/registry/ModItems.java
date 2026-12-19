@@ -5,6 +5,7 @@ import dev.silverwall.programmablerobot.item.RobotItem;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -53,6 +54,31 @@ public final class ModItems {
                     .jukeboxPlayable(WINDING_THE_RAM_KEY)
                     .setId(ResourceKey.create(Registries.ITEM, ProgrammableRobot.id("music_disc_winding_the_ram"))))
     );
+
+    // Upgrade modules are unstackable: each socket stores exactly one module.
+    public static final Item UPGRADE_ANTENNA = registerUpgrade("upgrade_antenna");
+    public static final Item UPGRADE_JETPACK = registerUpgrade("upgrade_jetpack");
+    public static final Item UPGRADE_EXTENDED_BATTERY = registerUpgrade("upgrade_extended_battery");
+    public static final Item UPGRADE_SOLAR_PANEL = registerUpgrade("upgrade_solar_panel");
+    public static final Item UPGRADE_TURBO_SERVOS = registerUpgrade("upgrade_turbo_servos");
+    public static final Item UPGRADE_SCANNER = registerUpgrade("upgrade_scanner");
+    public static final Item UPGRADE_NETWORK_MODULE = registerUpgrade("upgrade_network_module");
+    public static final Item UPGRADE_ARMOR_PLATING = registerUpgrade("upgrade_armor_plating");
+    public static final Item UPGRADE_MAGNET = registerUpgrade("upgrade_magnet");
+    public static final Item UPGRADE_SECURITY_LOCK = registerUpgrade("upgrade_security_lock");
+    public static final Item UPGRADE_THERMAL_VISOR = registerUpgrade("upgrade_thermal_visor");
+    public static final Item UPGRADE_FARMING_MODULE = registerUpgrade("upgrade_farming_module");
+    public static final Item UPGRADE_CHUNK_ANCHOR = registerUpgrade("upgrade_chunk_anchor");
+    public static final Item UPGRADE_LONG_ARM = registerUpgrade("upgrade_long_arm");
+    public static final Item UPGRADE_HOME_BEACON = registerUpgrade("upgrade_home_beacon");
+
+    private static Item registerUpgrade(String path) {
+        Identifier id = ProgrammableRobot.id(path);
+        Item item = new Item(new Item.Properties()
+                .stacksTo(1)
+                .setId(ResourceKey.create(Registries.ITEM, id)));
+        return Registry.register(BuiltInRegistries.ITEM, id, item);
+    }
 
     private ModItems() {}
 

@@ -1,0 +1,54 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 +======================================================================+\par
+\cf2\b0\ul0 |                    INVENTORY AND ITEM COMMANDS                        |\par
+\cf2\b0\ul0 +======================================================================+\par
+\par
+\cf3\b\ul  inv()\par
+\cf7\b\ul0  items = inv()\par
+\cf1\b0\ul0 Returns a list describing occupied inventory slots.\par
+\par
+\cf3\b\ul  inv(item_name)\par
+\cf7\b\ul0  stone_count = inv("minecraft:stone")\par
+\cf1\b0\ul0 Returns the total count in inventory and hand.\par
+\par
+\cf3\b\ul  has(item_name=None) / has_item(item_name=None)\par
+\cf7\b\ul0  has("minecraft:iron_ingot")\par
+\cf7\b\ul0  has_item("iron_pickaxe")\par
+\cf1\b0\ul0 With an item name, returns True if a matching item exists.\par
+\cf1\b0\ul0 Without an argument, reports whether hand or inventory has any item.\par
+\par
+\cf3\b\ul  has_items()\par
+\cf7\b\ul0  if has_items():\par
+\cf7\b\ul0      print("Storage is not empty")\par
+\cf1\b0\ul0 Returns True when hand or inventory contains an item.\par
+\par
+\cf3\b\ul  equip(item_name)\par
+\cf7\b\ul0  equip("minecraft:iron_pickaxe")\par
+\cf1\b0\ul0 Swaps the matching inventory stack with the held stack.\par
+\par
+\cf3\b\ul  drop()\par
+\cf7\b\ul0  drop()\par
+\cf1\b0\ul0 Drops the entire stack currently held in the hand.\par
+\par
+\cf3\b\ul  drop(item_name, amount=64)\par
+\cf7\b\ul0  drop("minecraft:cobblestone", 16)\par
+\cf1\b0\ul0 Drops up to the requested amount. Amount is clamped to 1-64.\par
+\cf1\b0\ul0 Returns the amount dropped.\par
+\par
+\cf3\b\ul  transfer(item_name, direction, amount)\par
+\cf7\b\ul0  transfer("minecraft:iron_ingot", "r", 16)\par
+\cf7\b\ul0  transfer("minecraft:iron_ingot", "s", 32)\par
+\cf1\b0\ul0 Moves items between the robot and a container directly ahead.\par
+\cf4\b\ul0 "r" \cf6\b0\ul0 means container -> robot.\par
+\cf4\b\ul0 "s" \cf6\b0\ul0 means robot -> container.\par
+\cf1\b0\ul0 Returns the number of items moved.\par
+\par
+\cf7\b\ul0  ITEM MATCHING\par
+\cf1\b0\ul0 Use a full ID such as minecraft:stone, or short path stone.\par
+\cf1\b0\ul0 The robot checks its hand and inventory when matching an item.\par
+\par
+\cf8\b\ul0 TIP: \cf6\b0\ul0 Check inv() before and after a transfer. Keep open slots\par
+\cf6\b0\ul0 available so the robot can collect mined or harvested items.\par
+\par
+}
