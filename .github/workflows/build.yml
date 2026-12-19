@@ -1106,7 +1106,7 @@ jobs:
           assert "Action.VERTICAL" in entity and "beginVerticalMove(int direction)" in entity
           assert "case VERTICAL -> tickVertical()" in entity and "move(MoverType.SELF, new Vec3(0.0D, step, 0.0D))" in entity
           assert "if (jetpackEnabled && battery > 1)" in entity
-          assert "(jetpackEnabled ? 100 : 1200)" in entity and "if (jetpackEnabled) setJetpackEnabled(false)" in entity
+          assert "jetpackEnabled ? 100" in entity and "RobotUpgrade.TURBO_SERVOS) ? 600 : 1200" in entity and "if (jetpackEnabled) setJetpackEnabled(false)" in entity
           assert "ParticleTypes.SOUL_FIRE_FLAME" in entity
           assert "public boolean jetpack(boolean enabled)" in api and "public boolean up()" in api and "public boolean down()" in api
           assert "jetpack = robot.jetpack" in runtime and "up = robot.up" in runtime and "down = robot.down" in runtime
