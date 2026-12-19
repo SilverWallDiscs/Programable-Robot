@@ -61,6 +61,11 @@ public final class RobOSScreen extends Screen {
     private double dragMouseX, dragMouseY;
     private boolean startMenuOpen;
     private boolean desktopContextMenu;
+    private boolean workspaceContextMenu;
+    private int workspaceContextMenuX, workspaceContextMenuY;
+    private String workspaceContextWindowId;
+    private String workspaceContextRobotRoot;
+    private String workspaceContextFile;
     private MultiLineEditBox editorWidget;
     private String editorWidgetWindowId;
     private String lastEditorValue = "";
@@ -303,6 +308,7 @@ public final class RobOSScreen extends Screen {
         }
         if (startMenuOpen) drawStartMenu(graphics);
         if (desktopContextMenu) drawDesktopContextMenu(graphics);
+        if (workspaceContextMenu) drawWorkspaceContextMenu(graphics);
         super.extractRenderState(graphics);
         graphics.pose().popMatrix();
     }
@@ -471,6 +477,41 @@ public final class RobOSScreen extends Screen {
         }
     }
 
+
+    private boolean robotFileExists(String robotRoot, String relativePath) {
+        String expectedPath = robotRoot + "/" + relativePath;
+        for (String line : entriesText.split("\\R")) {
+            String[] parts = line.split("\\|", 3);
+            if (parts.length >= 2 && parts[0].equals("F") && parts[1].equals(expectedPath)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void editPythonWithRobOSFlow(String robotRoot, String pythonFile) {
+        if (robotRoot == null || pythonFile == null ||
+                !pythonFile.startsWith(robotRoot + "/") || !pythonFile.toLowerCase(java.util.Locale.ROOT).endsWith(".py")) {
+            status = "INVALID PYTHON FILE";
+            return;
+        }
+        String relativePython = pythonFile.substring(robotRoot.length() + 1);
+        String pairedFlow = relativePython.substring(0, relativePython.length() - 3) + ".rflow";
+        if (robotFileExists(robotRoot, pairedFlow)) {
+            requestFile(robotRoot, pairedFlow);
+            return;
+        }
+        if (pendingOpenFile != null) {
+            status = "WAITING FOR FILE SYSTEM";
+            return;
+        }
+        pendingRobotRoot = robotRoot;
+        pendingOpenFile = robotRoot + "/" + pairedFlow;
+        status = "CREATING " + pairedFlow;
+        ClientPlayNetworking.send(new ComputerActionPayload(
+                computerPos, "create_file", pendingOpenFile, ""
+        ));
+    }
 
     private void createFlowFile(RobOSWindow workspace) {
         if (workspace.robotRoot == null || pendingOpenFile != null) return;
@@ -870,6 +911,7 @@ public final class RobOSScreen extends Screen {
             existing.content = content;
             if (existing.type == RobOSWindow.Type.FLOW) {
                 if (!existing.flowDirty) existing.flowGraph = RobOSFlowGraph.parse(content);
+                existing.flowDirty = existing.flowDirty || content == null || content.isBlank();
             } else {
                 existing.editorCode = content;
                 existing.lastSentCode = content;
@@ -887,8 +929,9 @@ public final class RobOSScreen extends Screen {
         window.editorCode = content;
         window.lastSentCode = content;
         window.flowGraph = type == RobOSWindow.Type.FLOW ? RobOSFlowGraph.parse(content) : null;
-        window.flowDirty = false;
-        window.status = newStatus == null ? "READY" : newStatus;
+        window.flowDirty = type == RobOSWindow.Type.FLOW && (content == null || content.isBlank());
+        window.status = window.flowDirty ? "NEW WORKFLOW · UNSAVED"
+                : newStatus == null ? "READY" : newStatus;
         focusWindow(window);
         refreshEditorWidget();
     }
@@ -1093,6 +1136,25 @@ public final class RobOSScreen extends Screen {
         boolean left = button == InputConstants.MOUSE_BUTTON_LEFT;
         boolean right = button == InputConstants.MOUSE_BUTTON_RIGHT;
 
+        if (workspaceContextMenu && left) {
+            int menuX = workspaceContextMenuX, menuY = workspaceContextMenuY;
+            if (inside(mx, my, menuX, menuY, 190, 64)) {
+                String robotRoot = workspaceContextRobotRoot;
+                String targetFile = workspaceContextFile;
+                boolean openPython = inside(mx, my, menuX + 5, menuY + 20, 180, 20);
+                boolean editFlow = inside(mx, my, menuX + 5, menuY + 41, 180, 19);
+                workspaceContextMenu = false;
+                if (openPython && robotRoot != null && targetFile != null &&
+                        targetFile.startsWith(robotRoot + "/")) {
+                    requestFile(robotRoot, targetFile.substring(robotRoot.length() + 1));
+                } else if (editFlow) {
+                    editPythonWithRobOSFlow(robotRoot, targetFile);
+                }
+                return true;
+            }
+            workspaceContextMenu = false;
+        }
+
         if (startMenuOpen && left) {
             int menuX = 8, menuY = height - TASKBAR_HEIGHT - 158;
             if (inside(mx, my, menuX, menuY, 178, 152)) {
@@ -1203,6 +1265,20 @@ public final class RobOSScreen extends Screen {
                     if (inside(mx, my, window.x + 8, fy - 2, window.width - 16, 16)) {
                         FileInfo file = files.get(i);
                         window.selectedFile = file.path();
+                        if (right) {
+                            if (!file.directory() && file.name().toLowerCase(java.util.Locale.ROOT).endsWith(".py")) {
+                                workspaceContextMenu = true;
+                                workspaceContextWindowId = window.id;
+                                workspaceContextRobotRoot = window.robotRoot;
+                                workspaceContextFile = file.path();
+                                workspaceContextMenuX = Math.max(4, Math.min((int) mx, width - 194));
+                                workspaceContextMenuY = Math.max(28,
+                                        Math.min((int) my, height - TASKBAR_HEIGHT - 68));
+                                startMenuOpen = false;
+                                desktopContextMenu = false;
+                            }
+                            return true;
+                        }
                         if (doubleClick) {
                             if (file.directory()) {
                                 String prefix = window.robotRoot + "/";
@@ -1419,9 +1495,10 @@ public final class RobOSScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         if (isBooting()) return true;
         if (event.isEscape()) {
-            if (startMenuOpen || desktopContextMenu) {
+            if (startMenuOpen || desktopContextMenu || workspaceContextMenu) {
                 startMenuOpen = false;
                 desktopContextMenu = false;
+                workspaceContextMenu = false;
             } else if (focusedWindow() != null) {
                 minimizeWindow(focusedWindow());
             } else {
@@ -1443,6 +1520,21 @@ public final class RobOSScreen extends Screen {
             graphics.fill(x + 6, iy - 4, x + 172, iy + 21, 0xFF132B40);
             graphics.text(font, items[i], x + 14, iy + 3, RobOSTheme.TEXT, false);
         }
+    }
+
+    private void drawWorkspaceContextMenu(GuiGraphicsExtractor graphics) {
+        int x = workspaceContextMenuX, y = workspaceContextMenuY;
+        graphics.fill(x - 2, y - 2, x + 192, y + 66, 0xB0000000);
+        graphics.fill(x, y, x + 190, y + 64, 0xF00B1C2B);
+        graphics.fill(x, y, x + 190, y + 1, RobOSTheme.CYAN);
+        graphics.fill(x, y + 18, x + 190, y + 19, RobOSTheme.BORDER);
+        graphics.text(font, "PYTHON FILE", x + 9, y + 6, RobOSTheme.MUTED, false);
+
+        graphics.fill(x + 5, y + 21, x + 185, y + 40, 0xFF142F44);
+        graphics.text(font, "OPEN WITH PYTHON", x + 12, y + 27, RobOSTheme.TEXT, false);
+        graphics.fill(x + 5, y + 42, x + 185, y + 61, 0xFF142F44);
+        graphics.fill(x + 5, y + 42, x + 7, y + 61, RobOSTheme.CYAN);
+        graphics.text(font, "EDIT WITH ROBOS FLOW", x + 12, y + 48, RobOSTheme.CYAN, false);
     }
 
     private void drawDesktopContextMenu(GuiGraphicsExtractor graphics) {
