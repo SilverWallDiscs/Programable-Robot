@@ -824,6 +824,58 @@ jobs:
           print(f"MODEL_TEXTURES_OK models=2 faces={total_faces} pngs={len(checked) + 1}")
           PY
 
+      - name: Verify robot remote HUD textures and rendering rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+
+          root = Path("src/main/resources/assets/programmable_robot/hud")
+          atlas = root / "robot_hud_atlas.png"
+          grain = root / "static_grain.png"
+          generator = root / "generate_hud.py"
+          assert atlas.is_file() and grain.is_file() and generator.is_file(), "Missing supplied robot HUD assets"
+
+          def verify_png(path):
+              raw = path.read_bytes()
+              assert raw.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])), f"Invalid PNG: {path}"
+              width, height = struct.unpack(">II", raw[16:24])
+              bit_depth, color_type = raw[24], raw[25]
+              assert (width, height, bit_depth, color_type) == (256, 256, 8, 6), (
+                  f"HUD PNG must be 256x256 RGBA8: {path} ({width}x{height}, depth={bit_depth}, type={color_type})"
+              )
+              return raw
+
+          verify_png(atlas)
+          verify_png(grain)
+          script = generator.read_text(encoding="utf-8")
+          for name, coords in {
+              "corner_top_left": "0, 0, 32, 32",
+              "corner_top_right": "34, 0, 32, 32",
+              "corner_bottom_left": "68, 0, 32, 32",
+              "corner_bottom_right": "102, 0, 32, 32",
+              "reticle": "0, 36, w, h",
+              "status_bar_frame": "68, 36, 72, 12",
+              "status_bar_fill": "68, 50, 68, 8",
+              "deco_servo_bars": "68, 64, 56, 20",
+              "deco_side_ruler": "148, 36, 16, 64",
+          }.items():
+              assert name in script, f"HUD generator is missing atlas piece {name}"
+          client_root = Path("src/client/java/dev/silverwall/programmablerobot/client")
+          hud = (client_root / "StasisPodHud.java").read_text(encoding="utf-8")
+          pod = (client_root / "StasisPodClient.java").read_text(encoding="utf-8")
+          assert 'hud/robot_hud_atlas.png' in hud and 'hud/static_grain.png' in hud
+          assert 'VanillaHudElements.CROSSHAIR' in hud
+          assert 'getDistanceToPod(RobotEntity robot)' in pod
+          assert 'distance < 30.0D' in hud and 'distance - 30.0D' in hud
+          assert '0.99F - progress * 0.79F' in hud
+          assert 'y += ATLAS_SIZE' in hud and 'x += ATLAS_SIZE' in hud, "Static grain must be tiled, not stretched"
+          assert all(token in hud for token in ('68, 36, 72, 12', '68, 50', '68, 64, 56, 20', '148, 36, 16, 64'))
+          print("ROBOT_REMOTE_HUD_OK atlas=256x256 grain=256x256 tiled=true static=30-40_blocks opacity=99-20 hud=always_while_piloting")
+          PY
+
       - name: Build shaded mod JAR
         shell: bash
         run: |

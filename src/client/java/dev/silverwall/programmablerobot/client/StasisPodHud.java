@@ -8,28 +8,28 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
-/** Compact robot health, battery and one-slot equipment HUD. */
+/** Robot telemetry HUD and distance-dependent analog static while remotely piloting. */
 public final class StasisPodHud {
-    private static final Identifier HEART_CONTAINER =
-            Identifier.fromNamespaceAndPath("minecraft", "hud/heart/container");
-    private static final Identifier HEART_FULL =
-            Identifier.fromNamespaceAndPath("minecraft", "hud/heart/full");
-    private static final Identifier HEART_HALF =
-            Identifier.fromNamespaceAndPath("minecraft", "hud/heart/half");
+    private static final int ATLAS_SIZE = 256;
+    private static final Identifier HUD_ATLAS =
+            Identifier.fromNamespaceAndPath("programmable_robot", "hud/robot_hud_atlas.png");
+    private static final Identifier STATIC_GRAIN =
+            Identifier.fromNamespaceAndPath("programmable_robot", "hud/static_grain.png");
 
     private StasisPodHud() { }
 
     public static void register() {
-        // Hide only the vanilla survival bars that the robot HUD replaces. The
-        // original HUD elements remain intact and are restored outside the link.
+        // The robot replaces the player's survival interface while piloting.
         hideVanillaWhenPiloting(VanillaHudElements.HEALTH_BAR);
         hideVanillaWhenPiloting(VanillaHudElements.ARMOR_BAR);
         hideVanillaWhenPiloting(VanillaHudElements.FOOD_BAR);
         hideVanillaWhenPiloting(VanillaHudElements.AIR_BAR);
         hideVanillaWhenPiloting(VanillaHudElements.MOUNT_HEALTH);
         hideVanillaWhenPiloting(VanillaHudElements.HOTBAR);
+        hideVanillaWhenPiloting(VanillaHudElements.CROSSHAIR);
         HudElementRegistry.addLast(ProgrammableRobot.id("stasis_pod_hud"), StasisPodHud::render);
     }
 
@@ -43,51 +43,114 @@ public final class StasisPodHud {
 
     private static void render(GuiGraphicsExtractor graphics) {
         Minecraft client = Minecraft.getInstance();
-        if (!StasisPodClient.isRemoteControl() || client.level == null) return;
+        if (!StasisPodClient.isRemoteControl() || StasisPodClient.isTransitionActive()
+                || client.level == null) return;
         if (!(client.level.getEntity(StasisPodClient.getRemoteRobotId()) instanceof RobotEntity robot)) return;
 
         int screenWidth = graphics.guiWidth();
         int screenHeight = graphics.guiHeight();
-        int battery = Math.max(0, Math.min(100, robot.getBatteryLevel()));
+        double podDistance = StasisPodClient.getDistanceToPod(robot);
 
-        // Battery telemetry is compact and transparent; no full-width backing strip.
-        int batteryX = screenWidth / 2 + 36;
-        int batteryY = screenHeight - 38;
-        graphics.text(client.font, "BAT " + battery + "%", batteryX, batteryY - 1, 0xFFE4F5F8);
-        graphics.fill(batteryX, batteryY + 11, batteryX + 58, batteryY + 16, 0x99293B47);
-        int batteryWidth = 58 * battery / 100;
-        if (batteryWidth > 0) {
-            graphics.fill(batteryX, batteryY + 11, batteryX + batteryWidth, batteryY + 16,
-                    battery <= 20 ? 0xFFFF5B62 : 0xFF43D9E8);
-        }
+        // The signal noise is drawn first, so the HUD stays crisp above it.
+        renderStaticGrain(graphics, screenWidth, screenHeight, podDistance);
+        renderFrame(graphics, screenWidth, screenHeight);
+        renderTelemetry(graphics, client, robot, screenWidth, screenHeight, podDistance);
+    }
 
-        // Draw robot health with the same heart sprites as the vanilla HUD.
-        float maximumHealth = Math.max(1.0F, robot.getMaxHealth());
-        float health = Math.max(0.0F, Math.min(maximumHealth, robot.getHealth()));
-        int heartCount = Math.min(20, (int) Math.ceil(maximumHealth / 2.0F));
-        int heartX = screenWidth / 2 - 91;
-        int heartY = screenHeight - 39;
-        for (int i = 0; i < heartCount; i++) {
-            int x = heartX + i * 8;
-            graphics.blitSprite(GuiPipeline.TEXTURED, HEART_CONTAINER, x, heartY, 9, 9);
-            float remaining = health - i * 2.0F;
-            if (remaining >= 2.0F) {
-                graphics.blitSprite(GuiPipeline.TEXTURED, HEART_FULL, x, heartY, 9, 9);
-            } else if (remaining >= 1.0F) {
-                graphics.blitSprite(GuiPipeline.TEXTURED, HEART_HALF, x, heartY, 9, 9);
+    /**
+     * No static inside 30 blocks. It fades from 99% texture opacity at 30 blocks
+     * to 20% at 40 blocks; the pod tether still enforces the 40-block limit.
+     */
+    private static void renderStaticGrain(GuiGraphicsExtractor graphics, int width, int height,
+                                          double distance) {
+        if (!Double.isFinite(distance) || distance < 30.0D) return;
+
+        float progress = Mth.clamp((float) ((distance - 30.0D) / 10.0D), 0.0F, 1.0F);
+        float opacity = 0.99F - progress * 0.79F;
+        int alpha = Mth.clamp(Math.round(opacity * 255.0F), 0, 255);
+        int color = (alpha << 24) | 0x00FFFFFF;
+
+        // Draw the 256x256 grain as a real repeating tile, cropping only the
+        // final row/column so the source texels are never stretched.
+        for (int y = 0; y < height; y += ATLAS_SIZE) {
+            int tileHeight = Math.min(ATLAS_SIZE, height - y);
+            for (int x = 0; x < width; x += ATLAS_SIZE) {
+                int tileWidth = Math.min(ATLAS_SIZE, width - x);
+                graphics.blit(GuiPipeline.TEXTURED, STATIC_GRAIN,
+                        x, y, 0.0F, 0.0F,
+                        tileWidth, tileHeight, tileWidth, tileHeight,
+                        ATLAS_SIZE, ATLAS_SIZE, color);
             }
         }
+    }
 
-        // One equipment slot, matching the robot's single held-hand slot.
-        int slotX = screenWidth / 2 - 12;
-        int slotY = screenHeight - 28;
-        graphics.fill(slotX - 3, slotY - 3, slotX + 21, slotY + 21, 0xFF05090D);
-        graphics.fill(slotX - 2, slotY - 2, slotX + 20, slotY + 20, 0xFF8FA4AE);
-        graphics.fill(slotX - 1, slotY - 1, slotX + 19, slotY + 19, 0xFF182832);
+    private static void renderFrame(GuiGraphicsExtractor graphics, int width, int height) {
+        // Four independent corner brackets.
+        blitAtlas(graphics, 0, 0, 32, 32, 8, 8);
+        blitAtlas(graphics, 34, 0, 32, 32, width - 40, 8);
+        blitAtlas(graphics, 68, 0, 32, 32, 8, height - 40);
+        blitAtlas(graphics, 102, 0, 32, 32, width - 40, height - 40);
+
+        // Segmented ring and pentagon replace the vanilla crosshair.
+        blitAtlas(graphics, 0, 36, 64, 64, width / 2 - 32, height / 2 - 32);
+
+        // Mechanical monitoring decorations on the upper-right and right edge.
+        blitAtlas(graphics, 68, 64, 56, 20, width - 88, 48);
+        blitAtlas(graphics, 148, 36, 16, 64, width - 28, height / 2 - 32);
+    }
+
+    private static void renderTelemetry(GuiGraphicsExtractor graphics, Minecraft client,
+                                        RobotEntity robot, int width, int height, double podDistance) {
+        int battery = Mth.clamp(robot.getBatteryLevel(), 0, 100);
+        float maxHealth = Math.max(1.0F, robot.getMaxHealth());
+        float health = Mth.clamp(robot.getHealth(), 0.0F, maxHealth);
+        float healthPercent = health / maxHealth;
+
+        drawBar(graphics, client, "BATTERY", battery + "%", battery / 100.0F, 42, 48);
+        drawBar(graphics, client, "HULL", Math.round(health) + "/" + Math.round(maxHealth),
+                healthPercent, 42, 84);
+
+        int servoX = width - 88;
+        graphics.text(client.font, "SERVO MONITOR", servoX, 34, 0xFFD2ECFF);
+        graphics.text(client.font, "ALL SYSTEMS", servoX, 72, 0xFF75BFFF);
+
+        String linkText = "POD LINK  " + Math.round(podDistance) + "m";
+        graphics.text(client.font, linkText, 42, height - 34, 0xFFB7DFFF);
+
+        // One compact equipment window for the robot's active hand slot.
+        int slotX = width / 2 - 12;
+        int slotY = height - 34;
+        graphics.fill(slotX - 3, slotY - 3, slotX + 21, slotY + 21, 0xCC06111B);
+        graphics.fill(slotX - 2, slotY - 2, slotX + 20, slotY + 20, 0xFF329FFF);
+        graphics.fill(slotX - 1, slotY - 1, slotX + 19, slotY + 19, 0xFF0D1C2A);
         ItemStack hand = robot.getRobotHand();
         if (!hand.isEmpty()) {
             graphics.item(hand, slotX + 1, slotY + 1);
             graphics.itemDecorations(client.font, hand, slotX + 1, slotY + 1);
         }
+    }
+
+    private static void drawBar(GuiGraphicsExtractor graphics, Minecraft client, String label,
+                                String value, float progress, int x, int y) {
+        graphics.text(client.font, label, x, y - 12, 0xFFD2ECFF);
+        int valueX = x + 72 - client.font.width(value);
+        graphics.text(client.font, value, valueX, y - 12, 0xFF75BFFF);
+        blitAtlas(graphics, 68, 36, 72, 12, x, y);
+
+        int fillWidth = Math.round(68.0F * Mth.clamp(progress, 0.0F, 1.0F));
+        if (fillWidth > 0) {
+            graphics.blit(GuiPipeline.TEXTURED, HUD_ATLAS,
+                    x + 2, y + 2, 68.0F, 50.0F,
+                    fillWidth, 8, fillWidth, 8,
+                    ATLAS_SIZE, ATLAS_SIZE, 0xFFFFFFFF);
+        }
+    }
+
+    private static void blitAtlas(GuiGraphicsExtractor graphics, int u, int v, int sourceWidth,
+                                  int sourceHeight, int x, int y) {
+        graphics.blit(GuiPipeline.TEXTURED, HUD_ATLAS,
+                x, y, (float) u, (float) v,
+                sourceWidth, sourceHeight, sourceWidth, sourceHeight,
+                ATLAS_SIZE, ATLAS_SIZE, 0xFFFFFFFF);
     }
 }

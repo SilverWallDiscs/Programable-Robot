@@ -385,6 +385,16 @@ public final class StasisPodClient {
         if (client.getCameraEntity() != robot) client.setCameraEntity(robot);
     }
 
+    /** Distance from the controlled robot to the occupied pod, in world blocks. */
+    public static double getDistanceToPod(RobotEntity robot) {
+        if (podPos == null) return Double.POSITIVE_INFINITY;
+        return Math.sqrt(robot.distanceToSqr(
+                podPos.getX() + 0.5D,
+                podPos.getY() + 0.5D,
+                podPos.getZ() + 0.5D
+        ));
+    }
+
     public static boolean isPodSession() { return podSession; }
     public static boolean isRemoteControl() { return remoteControl; }
     public static boolean isTransitionActive() { return transitionActive; }
