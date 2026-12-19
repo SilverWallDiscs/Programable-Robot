@@ -73,7 +73,7 @@ def extract_texture(model: dict[str, Any], output: Path) -> None:
     if not match:
         raise ValueError("The first Blockbench texture is not an embedded base64 image.")
     raw = base64.b64decode(match.group(1), validate=True)
-    texture_path = output / "textures" / "entity" / "robot" / "industrial_service_robot.png
+    texture_path = output / "textures" / "entity" / "robot" / "industrial_service_robot.png"
     texture_path.parent.mkdir(parents=True, exist_ok=True)
     texture_path.write_bytes(raw)
     print(f"Texture: {texture_path} ({len(raw)} bytes)")
