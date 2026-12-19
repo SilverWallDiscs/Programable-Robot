@@ -2025,37 +2025,6 @@ public final class RobOSScreen extends Screen {
         }
     }
 
-    private void drawContextMenu(GuiGraphicsExtractor graphics) {
-        int x = contextMenuX, y = contextMenuY;
-        graphics.fill(x - 2, y - 2, x + contextMenuWidth + 2,
-                y + contextMenuHeight + 2, 0xB0000000);
-        graphics.fill(x, y, x + contextMenuWidth, y + contextMenuHeight, 0xF00B1C2B);
-        graphics.fill(x, y, x + contextMenuWidth, y + 1, RobOSTheme.CYAN);
-        graphics.text(font, shorten(contextMenuTitle, contextMenuWidth - 18),
-                x + 9, y + 7, RobOSTheme.CYAN, false);
-        graphics.fill(x + 5, y + 19, x + contextMenuWidth - 5, y + 20, RobOSTheme.BORDER);
-        for (int i = 0; i < contextMenuLabels.size(); i++) {
-            int iy = y + 22 + i * 21;
-            graphics.fill(x + 4, iy, x + contextMenuWidth - 4, iy + 20, 0xFF142F44);
-            graphics.text(font, shorten(contextMenuLabels.get(i), contextMenuWidth - 22),
-                    x + 11, iy + 6, RobOSTheme.TEXT, false);
-        }
-    }
-
-    private void drawNameDialog(GuiGraphicsExtractor graphics) {
-        int x = width / 2 - 132, y = height / 2 - 58;
-        graphics.fill(0, 0, width, height, 0x99000000);
-        graphics.fill(x - 2, y - 2, x + 264, y + 126, 0xB0000000);
-        graphics.fill(x, y, x + 260, y + 122, 0xF00B1C2B);
-        graphics.fill(x, y, x + 260, y + 2, RobOSTheme.CYAN);
-        graphics.text(font, nameDialogType.equals("folder") ? "CREATE FOLDER" : "CREATE FILE",
-                x + 12, y + 12, RobOSTheme.CYAN, false);
-        graphics.text(font, "Name (extension optional)", x + 12, y + 39, RobOSTheme.MUTED, false);
-        drawActionButton(graphics, x + 118, y + 87, 62, "CANCEL", RobOSTheme.AMBER);
-        drawActionButton(graphics, x + 186, y + 87, 62, "CREATE", RobOSTheme.GREEN);
-    }
-
-
     private void drawRobotAvatar(GuiGraphicsExtractor graphics, int x, int y, int accent, int extra) {
         int scale = 1 + extra;
         graphics.fill(x + 12 * scale, y, x + 18 * scale, y + 5 * scale, accent);
