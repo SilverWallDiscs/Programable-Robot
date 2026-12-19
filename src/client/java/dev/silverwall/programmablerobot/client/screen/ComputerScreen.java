@@ -65,6 +65,14 @@ public final class ComputerScreen extends Screen {
         this.status = status == null ? "UNKNOWN" : status;
         this.entriesText = entries == null ? "" : entries;
         expanded.addAll(List.of("", "help"));
+        if (this.currentFile.startsWith("@")) {
+            int slash = this.currentFile.indexOf('/');
+            if (slash > 1) {
+                String robotRoot = this.currentFile.substring(0, slash);
+                expanded.add(robotRoot);
+                selectedPath = robotRoot;
+            }
+        }
         parseEntries();
     }
 
