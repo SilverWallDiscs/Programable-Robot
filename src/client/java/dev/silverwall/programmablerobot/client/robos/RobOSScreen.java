@@ -143,6 +143,10 @@ public final class RobOSScreen extends Screen {
                 } else {
                     window.status = "LOCAL CHANGES";
                 }
+            } else if (window.type == RobOSWindow.Type.FLOW) {
+                window.content = content == null ? "" : content;
+                window.flowDirty = false;
+                window.status = newStatus == null ? "SAVED" : newStatus;
             } else {
                 window.content = content == null ? "" : content;
                 window.status = newStatus == null ? window.status : newStatus;
@@ -210,8 +214,24 @@ public final class RobOSScreen extends Screen {
         icons.add(new DesktopIcon(id, label, type, root, color, safeX, safeY));
     }
 
+    private double uiCoordinateScale() {
+        double guiScale = Math.max(1.0D, Minecraft.getInstance().getWindow().getGuiScale());
+        // The complete desktop uses one virtual coordinate system.
+        // GUI 2 matches GUI 1; GUI 3 is just slightly larger.
+        return guiScale >= 3.0D ? guiScale / 1.08D : guiScale;
+    }
+
+    private MouseButtonEvent toUiEvent(MouseButtonEvent event) {
+        double scale = uiCoordinateScale();
+        return new MouseButtonEvent(event.x() * scale, event.y() * scale, event.buttonInfo());
+    }
+
     @Override
     protected void init() {
+        double scale = uiCoordinateScale();
+        width = Math.max(1, (int) Math.round(Minecraft.getInstance().getWindow().getGuiScaledWidth() * scale));
+        height = Math.max(1, (int) Math.round(Minecraft.getInstance().getWindow().getGuiScaledHeight() * scale));
+        rebuildDesktopIcons();
         refreshEditorWidget();
     }
 
@@ -245,8 +265,11 @@ public final class RobOSScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
+        graphics.pose().pushMatrix();
+        graphics.pose().scale((float) (1.0D / uiCoordinateScale()), (float) (1.0D / uiCoordinateScale()));
         if (isBooting()) {
             drawBootScreen(graphics);
+            graphics.pose().popMatrix();
             return;
         }
         drawDesktop(graphics);
@@ -267,6 +290,7 @@ public final class RobOSScreen extends Screen {
         if (startMenuOpen) drawStartMenu(graphics);
         if (desktopContextMenu) drawDesktopContextMenu(graphics);
         super.extractRenderState(graphics);
+        graphics.pose().popMatrix();
     }
 
     private void drawBootScreen(GuiGraphicsExtractor graphics) {
@@ -410,6 +434,7 @@ public final class RobOSScreen extends Screen {
         switch (window.type) {
             case WORKSPACE -> drawWorkspace(graphics, window);
             case EDITOR -> drawEditorFrame(graphics, window);
+            case FLOW -> drawFlowEditor(graphics, window);
             case LOGS -> drawLogs(graphics, window);
             case FILE_VIEWER -> drawFileViewer(graphics, window);
             case TERMINAL -> drawTerminal(graphics, window);
@@ -432,12 +457,234 @@ public final class RobOSScreen extends Screen {
         }
     }
 
+
+    private void createFlowFile(RobOSWindow workspace) {
+        if (workspace.robotRoot == null || pendingOpenFile != null) return;
+        String base = workspace.currentDirectory.isEmpty() ? "" : workspace.currentDirectory + "/";
+        String relative = base + "workflow.rflow";
+        int suffix = 2;
+        while (entriesText.contains(workspace.robotRoot + "/" + relative + "|") ||
+                entriesText.contains(workspace.robotRoot + "/" + relative + "\n")) {
+            relative = base + "workflow-" + suffix++ + ".rflow";
+        }
+        pendingRobotRoot = workspace.robotRoot;
+        pendingOpenFile = workspace.robotRoot + "/" + relative;
+        status = "CREATING " + relative;
+        ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "create_file", pendingOpenFile, ""));
+    }
+
+    private void saveFlowWindow(RobOSWindow window) {
+        if (window == null || window.type != RobOSWindow.Type.FLOW ||
+                window.flowGraph == null || !window.flowDirty || window.filePath.isBlank()) return;
+        String serialized = window.flowGraph.serialize();
+        if (serialized.length() > 32_768) {
+            window.status = "WORKFLOW TOO LARGE";
+            return;
+        }
+        window.content = serialized;
+        window.flowDirty = false;
+        window.status = "SAVING WORKFLOW...";
+        sendAction("save", window, serialized);
+    }
+
+    private void runFlowWindow(RobOSWindow window) {
+        if (window == null || window.type != RobOSWindow.Type.FLOW || window.flowGraph == null) return;
+        String generated;
+        try {
+            generated = window.flowGraph.generatePython();
+        } catch (IllegalStateException exception) {
+            window.status = exception.getMessage();
+            return;
+        }
+        saveFlowWindow(window);
+        window.status = "STARTING WORKFLOW...";
+        ClientPlayNetworking.send(new ComputerActionPayload(
+                computerPos, "run", window.robotRoot + "/main.py", generated
+        ));
+    }
+
+    private boolean handleFlowEditorClick(RobOSWindow window, double mx, double my) {
+        if (window.flowGraph == null) window.flowGraph = RobOSFlowGraph.createDefault();
+        int actionY = window.y + window.height - 26;
+        if (inside(mx, my, window.x + 10, actionY, 48, 18)) {
+            saveFlowWindow(window);
+            if (!window.flowDirty) window.status = "WORKFLOW SAVED";
+            return true;
+        }
+        if (inside(mx, my, window.x + 64, actionY, 48, 18)) {
+            runFlowWindow(window);
+            return true;
+        }
+        if (inside(mx, my, window.x + 118, actionY, 48, 18)) {
+            ClientPlayNetworking.send(new ComputerActionPayload(
+                    computerPos, "stop", window.robotRoot + "/main.py", ""
+            ));
+            window.status = "STOP REQUESTED";
+            return true;
+        }
+        if (inside(mx, my, window.x + 172, actionY, 48, 18)) {
+            if (window.selectedFlowNodeId != null && window.flowGraph.remove(window.selectedFlowNodeId)) {
+                window.selectedFlowNodeId = null;
+                window.flowDirty = true;
+                window.status = "NODE REMOVED";
+            }
+            return true;
+        }
+
+        String[] palette = {"MOVE", "WAIT", "BREAK", "LOOK", "USE", "SAY"};
+        for (int i = 0; i < palette.length; i++) {
+            int py = window.y + 61 + i * 27;
+            if (inside(mx, my, window.x + 9, py, 84, 21)) {
+                int index = window.flowGraph.nodes().size() - 1;
+                int canvasWidth = Math.max(120, window.width - 112);
+                int nodeX = Math.min(canvasWidth - RobOSFlowGraph.NODE_WIDTH - 6, 16 + (index % 2) * 148);
+                int nodeY = 16 + (index / 2) * 82;
+                RobOSFlowGraph.Node added = window.flowGraph.addNode(palette[i], nodeX, nodeY);
+                window.selectedFlowNodeId = added.id;
+                window.flowDirty = true;
+                window.status = palette[i] + " NODE ADDED";
+                return true;
+            }
+        }
+
+        int canvasX = window.x + 102, canvasY = window.y + 58;
+        int canvasWidth = Math.max(100, window.width - 112);
+        int canvasHeight = Math.max(80, window.height - 94);
+        if (!inside(mx, my, canvasX, canvasY, canvasWidth, canvasHeight)) return true;
+        int localX = (int) mx - canvasX, localY = (int) my - canvasY;
+        RobOSFlowGraph.Node node = window.flowGraph.nodeAt(localX, localY);
+        if (node == null) {
+            window.selectedFlowNodeId = null;
+            window.connectingFlowNodeId = null;
+            return true;
+        }
+        if (localX <= node.x + 15 && localY >= node.y + 19 && localY <= node.y + 43) {
+            if (window.connectingFlowNodeId != null) {
+                if (window.flowGraph.connect(window.connectingFlowNodeId, node.id)) {
+                    window.flowDirty = true;
+                    window.status = "NODES CONNECTED";
+                } else window.status = "INVALID CONNECTION";
+                window.connectingFlowNodeId = null;
+            }
+            window.selectedFlowNodeId = node.id;
+            return true;
+        }
+        if (localX >= node.x + RobOSFlowGraph.NODE_WIDTH - 16 &&
+                localY >= node.y + 19 && localY <= node.y + 43) {
+            window.connectingFlowNodeId = node.id;
+            window.selectedFlowNodeId = node.id;
+            window.status = "SELECT AN INPUT PORT";
+            return true;
+        }
+        window.selectedFlowNodeId = node.id;
+        if (localY >= node.y + 34) {
+            window.flowGraph.cycleValue(node.id);
+            window.flowDirty = true;
+            window.status = "NODE PROPERTY CHANGED";
+            return true;
+        }
+        window.draggingFlowNodeId = node.id;
+        window.flowDragOffsetX = localX - node.x;
+        window.flowDragOffsetY = localY - node.y;
+        draggingFlowNodeWindowId = window.id;
+        return true;
+    }
+
+    private void drawFlowEditor(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        if (window.flowGraph == null) window.flowGraph = RobOSFlowGraph.createDefault();
+        int x = window.x, y = window.y;
+        graphics.text(font, window.filePath, x + 12, y + 36, RobOSTheme.CYAN, false);
+        graphics.text(font, "VISUAL ROBOT WORKFLOW",
+                Math.max(x + 12, x + window.width - font.width("VISUAL ROBOT WORKFLOW") - 12),
+                y + 36, RobOSTheme.MUTED, false);
+
+        String[] palette = {"MOVE", "WAIT", "BREAK", "LOOK", "USE", "SAY"};
+        for (int i = 0; i < palette.length; i++) {
+            int py = y + 61 + i * 27;
+            graphics.fill(x + 9, py, x + 93, py + 21, 0xFF10283B);
+            graphics.fill(x + 9, py, x + 10, py + 21, flowAccent(palette[i]));
+            graphics.text(font, "+  " + palette[i], x + 16, py + 7, RobOSTheme.TEXT, false);
+        }
+        graphics.text(font, "ADD NODE", x + 10, y + 47, RobOSTheme.MUTED, false);
+
+        int canvasX = x + 102, canvasY = y + 58;
+        int canvasRight = x + window.width - 10, canvasBottom = y + window.height - 36;
+        graphics.fill(canvasX, canvasY, canvasRight, canvasBottom, 0xFF06121D);
+        graphics.fill(canvasX, canvasY, canvasRight, canvasY + 1, RobOSTheme.BORDER);
+        graphics.fill(canvasX, canvasBottom - 1, canvasRight, canvasBottom, RobOSTheme.BORDER);
+        for (int gx = canvasX + 12; gx < canvasRight; gx += 18) {
+            for (int gy = canvasY + 12; gy < canvasBottom; gy += 18) {
+                graphics.fill(gx, gy, gx + 1, gy + 1, 0xFF244052);
+            }
+        }
+        for (RobOSFlowGraph.Node source : window.flowGraph.nodes()) {
+            RobOSFlowGraph.Node target = window.flowGraph.find(source.nextId);
+            if (target == null) continue;
+            drawFlowWire(graphics, canvasX + source.x + RobOSFlowGraph.NODE_WIDTH - 2,
+                    canvasY + source.y + 31, canvasX + target.x + 2,
+                    canvasY + target.y + 31, RobOSTheme.CYAN_DIM);
+        }
+        for (RobOSFlowGraph.Node node : window.flowGraph.nodes()) {
+            int nx = canvasX + node.x, ny = canvasY + node.y;
+            int accent = flowAccent(node.type);
+            boolean selected = node.id.equals(window.selectedFlowNodeId);
+            graphics.fill(nx - 2, ny - 2, nx + RobOSFlowGraph.NODE_WIDTH + 2,
+                    ny + RobOSFlowGraph.NODE_HEIGHT + 2, selected ? 0xA040CDE8 : 0x90000000);
+            graphics.fill(nx, ny, nx + RobOSFlowGraph.NODE_WIDTH, ny + RobOSFlowGraph.NODE_HEIGHT, 0xFF10273A);
+            graphics.fill(nx, ny, nx + RobOSFlowGraph.NODE_WIDTH, ny + 2, selected ? RobOSTheme.CYAN : accent);
+            graphics.fill(nx, ny + 2, nx + RobOSFlowGraph.NODE_WIDTH, ny + 21, 0xFF18364C);
+            graphics.text(font, node.type, nx + 10, ny + 7, accent, false);
+            graphics.fill(nx + 10, ny + 24, nx + RobOSFlowGraph.NODE_WIDTH - 9, ny + 25, RobOSTheme.BORDER);
+            String property = node.type.equals("WAIT") ? node.value + " sec" : node.value;
+            if (property.isBlank()) property = "Click to configure";
+            graphics.text(font, shorten(property, RobOSFlowGraph.NODE_WIDTH - 18), nx + 10, ny + 39,
+                    RobOSTheme.TEXT, false);
+            graphics.fill(nx + 1, ny + 26, nx + 8, ny + 36, 0xFF071521);
+            graphics.fill(nx + RobOSFlowGraph.NODE_WIDTH - 8, ny + 26,
+                    nx + RobOSFlowGraph.NODE_WIDTH - 1, ny + 36, 0xFF071521);
+            graphics.fill(nx + 3, ny + 29, nx + 6, ny + 33, RobOSTheme.CYAN);
+            graphics.fill(nx + RobOSFlowGraph.NODE_WIDTH - 6, ny + 29,
+                    nx + RobOSFlowGraph.NODE_WIDTH - 3, ny + 33, RobOSTheme.CYAN);
+        }
+        int actionY = y + window.height - 26;
+        drawActionButton(graphics, x + 10, actionY, 48, "SAVE", RobOSTheme.CYAN_DIM);
+        drawActionButton(graphics, x + 64, actionY, 48, "RUN", RobOSTheme.GREEN);
+        drawActionButton(graphics, x + 118, actionY, 48, "STOP", RobOSTheme.AMBER);
+        drawActionButton(graphics, x + 172, actionY, 48, "DELETE", RobOSTheme.RED);
+        String hint = window.connectingFlowNodeId == null
+                ? "DRAG NODES · CLICK OUTPUT THEN INPUT TO CONNECT · CLICK VALUE TO CHANGE"
+                : "CONNECTING FROM " + window.connectingFlowNodeId + " · CLICK AN INPUT PORT";
+        graphics.text(font, shorten(hint, window.width - 250), x + 232, actionY + 5, RobOSTheme.MUTED, false);
+        String state = window.flowDirty ? "UNSAVED" : window.status;
+        graphics.text(font, shorten(state, window.width - 24), x + 12, y + window.height - 42,
+                state.startsWith("ERROR") ? RobOSTheme.RED : RobOSTheme.MUTED, false);
+    }
+
+    private void drawFlowWire(GuiGraphicsExtractor graphics, int x1, int y1, int x2, int y2, int color) {
+        int middle = (x1 + x2) / 2;
+        graphics.fill(Math.min(x1, middle), y1 - 1, Math.max(x1, middle) + 1, y1 + 2, color);
+        graphics.fill(middle - 1, Math.min(y1, y2), middle + 2, Math.max(y1, y2) + 1, color);
+        graphics.fill(Math.min(middle, x2), y2 - 1, Math.max(middle, x2) + 1, y2 + 2, color);
+    }
+
+    private int flowAccent(String type) {
+        return switch (type) {
+            case "START" -> RobOSTheme.GREEN;
+            case "MOVE" -> RobOSTheme.CYAN;
+            case "WAIT" -> RobOSTheme.AMBER;
+            case "BREAK" -> RobOSTheme.RED;
+            case "LOOK" -> 0xFFB58BFF;
+            case "USE" -> 0xFFFF9E70;
+            case "SAY" -> 0xFF79D6A6;
+            default -> RobOSTheme.TEXT;
+        };
+    }
+
     private void drawWorkspace(GuiGraphicsExtractor graphics, RobOSWindow window) {
         int x = window.x + 12, y = window.y + 37, right = window.x + window.width - 12;
         graphics.text(font, window.currentDirectory.isEmpty() ? window.robotName : window.robotName + " / " + window.currentDirectory,
                 x, y, RobOSTheme.CYAN, false);
-        graphics.text(font, "DOUBLE CLICK TO OPEN", Math.max(x, right - font.width("DOUBLE CLICK TO OPEN")),
-                y, RobOSTheme.MUTED, false);
+        drawActionButton(graphics, right - 76, y - 4, 76, "NEW FLOW", RobOSTheme.CYAN_DIM);
         graphics.fill(x, y + 15, right, y + 16, RobOSTheme.BORDER);
         if (!window.currentDirectory.isEmpty()) {
             graphics.text(font, "←  ..", x, y + 22, RobOSTheme.AMBER, false);
@@ -457,9 +704,10 @@ public final class RobOSScreen extends Screen {
                 graphics.fill(x - 3, fy - 2, right, fy + 13, 0xFF1B5366);
             }
             String glyph = file.directory() ? "▣" : file.name().endsWith(".py") ? "PY" :
-                    file.name().endsWith(".log") ? "LOG" : "TXT";
+                    file.name().endsWith(".rflow") ? "FLOW" : file.name().endsWith(".log") ? "LOG" : "TXT";
             int color = file.directory() ? RobOSTheme.AMBER :
-                    file.name().endsWith(".py") ? RobOSTheme.CYAN : RobOSTheme.TEXT;
+                    (file.name().endsWith(".py") || file.name().endsWith(".rflow"))
+                            ? RobOSTheme.CYAN : RobOSTheme.TEXT;
             graphics.text(font, glyph + "   " + file.name(), x + 4, fy, color, false);
         }
         if (files.isEmpty()) {
@@ -599,6 +847,7 @@ public final class RobOSScreen extends Screen {
         RobOSWindow.Type type;
         if (file.endsWith("/logs/latest.log")) type = RobOSWindow.Type.LOGS;
         else if (file.endsWith(".py")) type = RobOSWindow.Type.EDITOR;
+        else if (file.endsWith(".rflow")) type = RobOSWindow.Type.FLOW;
         else type = RobOSWindow.Type.FILE_VIEWER;
 
         RobOSWindow existing = windows.stream()
@@ -619,6 +868,8 @@ public final class RobOSScreen extends Screen {
         window.content = content;
         window.editorCode = content;
         window.lastSentCode = content;
+        window.flowGraph = type == RobOSWindow.Type.FLOW ? RobOSFlowGraph.parse(content) : null;
+        window.flowDirty = false;
         window.status = newStatus == null ? "READY" : newStatus;
         focusWindow(window);
         refreshEditorWidget();
@@ -681,17 +932,22 @@ public final class RobOSScreen extends Screen {
     }
 
     private RobOSWindow createWindow(RobOSWindow.Type type, String title, String robotRoot) {
-        // Keep windows at a similar physical size across Minecraft GUI scales.
-        // GUI scale 2 halves the available logical resolution; scale 3 is intentionally
-        // allowed to be slightly larger than scale 2.
-        double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
-        double scaleThreeBoost = guiScale >= 3.0 ? 1.12 : 1.0;
-        int baseWidth = type == RobOSWindow.Type.EDITOR ? 530 : 460;
-        int baseHeight = type == RobOSWindow.Type.EDITOR ? 360 : 300;
-        int w = Math.min(baseWidth, Math.max(210,
-                Math.min(width - 26, (int) Math.round(width * 0.28 * scaleThreeBoost))));
-        int h = Math.min(baseHeight, Math.max(160,
-                Math.min(height - TASKBAR_HEIGHT - 30, (int) Math.round(height * 0.34 * scaleThreeBoost))));
+        int baseWidth = type == RobOSWindow.Type.FLOW ? 760
+                : type == RobOSWindow.Type.EDITOR ? 530 : 460;
+        int baseHeight = type == RobOSWindow.Type.FLOW ? 520
+                : type == RobOSWindow.Type.EDITOR ? 360 : 300;
+        int w;
+        int h;
+        if (type == RobOSWindow.Type.FLOW) {
+            w = Math.min(width - 26, Math.max(360, (int) Math.round(width * 0.76)));
+            h = Math.min(height - TASKBAR_HEIGHT - 30,
+                    Math.max(280, (int) Math.round(height * 0.72)));
+        } else {
+            w = Math.min(baseWidth, Math.max(210,
+                    Math.min(width - 26, (int) Math.round(width * 0.28))));
+            h = Math.min(baseHeight, Math.max(160,
+                    Math.min(height - TASKBAR_HEIGHT - 30, (int) Math.round(height * 0.34))));
+        }
         int offset = (windows.size() % 5) * 18;
         int maxX = Math.max(8, width - w - 8);
         int maxY = Math.max(30, height - TASKBAR_HEIGHT - h - 6);
@@ -777,6 +1033,7 @@ public final class RobOSScreen extends Screen {
             editorWidget = null;
             editorWidgetWindowId = null;
         }
+        saveFlowWindow(window);
         windows.remove(window);
         focusedWindowId = windows.stream().filter(w -> !w.minimized)
                 .max(Comparator.comparingInt(w -> w.z)).map(w -> w.id).orElse(null);
@@ -791,6 +1048,7 @@ public final class RobOSScreen extends Screen {
             editorWidget = null;
             editorWidgetWindowId = null;
         }
+        saveFlowWindow(window);
         window.minimized = true;
         focusedWindowId = windows.stream().filter(w -> !w.minimized)
                 .max(Comparator.comparingInt(w -> w.z)).map(w -> w.id).orElse(null);
@@ -808,7 +1066,8 @@ public final class RobOSScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (isBooting()) return true;
-        double mx = event.x(), my = event.y();
+        MouseButtonEvent uiEvent = toUiEvent(event);
+        double mx = uiEvent.x(), my = uiEvent.y();
         int button = event.buttonInfo().button();
         boolean left = button == InputConstants.MOUSE_BUTTON_LEFT;
         boolean right = button == InputConstants.MOUSE_BUTTON_RIGHT;
@@ -897,10 +1156,17 @@ public final class RobOSScreen extends Screen {
                     return true;
                 }
                 if (inside(mx, my, window.x + 8, window.y + 52, window.width - 16, window.height - 88)) {
-                    return super.mouseClicked(event, doubleClick);
+                    return super.mouseClicked(uiEvent, doubleClick);
                 }
             }
+            if (window.type == RobOSWindow.Type.FLOW) {
+                return handleFlowEditorClick(window, mx, my);
+            }
             if (window.type == RobOSWindow.Type.WORKSPACE) {
+                if (inside(mx, my, window.x + window.width - 88, window.y + 33, 80, 21)) {
+                    createFlowFile(window);
+                    return true;
+                }
                 int contentY = window.y + 60;
                 if (!window.currentDirectory.isEmpty() &&
                         inside(mx, my, window.x + 8, window.y + 54, 54, 18)) {
@@ -967,13 +1233,14 @@ public final class RobOSScreen extends Screen {
             selectedIconId = null;
             return true;
         }
-        return super.mouseClicked(event, doubleClick);
+        return super.mouseClicked(uiEvent, doubleClick);
     }
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        double mouseX = event.x();
-        double mouseY = event.y();
+        MouseButtonEvent uiEvent = toUiEvent(event);
+        double mouseX = uiEvent.x();
+        double mouseY = uiEvent.y();
         if (draggingWindowId != null) {
             RobOSWindow window = findWindow(draggingWindowId);
             if (window != null) {
@@ -983,6 +1250,24 @@ public final class RobOSScreen extends Screen {
                 if (editorWidget != null && window.id.equals(editorWidgetWindowId)) {
                     editorWidget.setX(window.x + 10);
                     editorWidget.setY(window.y + 55);
+                }
+            }
+            return true;
+        }
+        if (draggingFlowNodeWindowId != null) {
+            RobOSWindow flowWindow = findWindow(draggingFlowNodeWindowId);
+            if (flowWindow != null && flowWindow.flowGraph != null) {
+                RobOSFlowGraph.Node node = flowWindow.flowGraph.find(flowWindow.draggingFlowNodeId);
+                if (node != null) {
+                    int canvasX = flowWindow.x + 102;
+                    int canvasY = flowWindow.y + 58;
+                    int canvasWidth = Math.max(100, flowWindow.width - 112);
+                    int canvasHeight = Math.max(80, flowWindow.height - 94);
+                    node.x = Math.max(4, Math.min(canvasWidth - RobOSFlowGraph.NODE_WIDTH - 4,
+                            (int) mouseX - canvasX - flowWindow.flowDragOffsetX));
+                    node.y = Math.max(4, Math.min(canvasHeight - RobOSFlowGraph.NODE_HEIGHT - 4,
+                            (int) mouseY - canvasY - flowWindow.flowDragOffsetY));
+                    flowWindow.flowDirty = true;
                 }
             }
             return true;
@@ -1001,13 +1286,14 @@ public final class RobOSScreen extends Screen {
             dragMouseY = mouseY;
             return true;
         }
-        return super.mouseDragged(event, dragX, dragY);
+        return super.mouseDragged(uiEvent, dragX * uiCoordinateScale(), dragY * uiCoordinateScale());
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        double mouseX = event.x();
-        double mouseY = event.y();
+        MouseButtonEvent uiEvent = toUiEvent(event);
+        double mouseX = uiEvent.x();
+        double mouseY = uiEvent.y();
         int button = event.buttonInfo().button();
         if (draggingFilePath != null) {
             RobOSWindow sourceWindow = findWindow(draggingFileWindowId);
@@ -1049,7 +1335,8 @@ public final class RobOSScreen extends Screen {
         draggingIconId = null;
         draggingFileWindowId = null;
         draggingFilePath = null;
-        return super.mouseReleased(event);
+        draggingFlowNodeWindowId = null;
+        return super.mouseReleased(uiEvent);
     }
 
     private FileInfo fileAt(RobOSWindow window, double mouseX, double mouseY) {
@@ -1089,6 +1376,8 @@ public final class RobOSScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        mouseX *= uiCoordinateScale();
+        mouseY *= uiCoordinateScale();
         for (RobOSWindow window : windows) {
             if (window.minimized || !inside(mouseX, mouseY, window.x, window.y, window.width, window.height)) continue;
             if (window.type == RobOSWindow.Type.FILE_VIEWER || window.type == RobOSWindow.Type.WORKSPACE) {

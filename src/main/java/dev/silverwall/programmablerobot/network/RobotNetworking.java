@@ -139,7 +139,8 @@ public final class RobotNetworking {
                 requested.startsWith("/") || requested.contains("\\\\") ||
                 requested.contains("..") || requested.contains(":")) return null;
         String path = requested.strip();
-        if (file && !path.endsWith(".py") && !path.endsWith(".txt") && !path.endsWith(".rtf")) path += ".py";
+        if (file && !path.endsWith(".py") && !path.endsWith(".txt") &&
+                !path.endsWith(".rtf") && !path.endsWith(".rflow")) path += ".py";
         return path;
     }
 

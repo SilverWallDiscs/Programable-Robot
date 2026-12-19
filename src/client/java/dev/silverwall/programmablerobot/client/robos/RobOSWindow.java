@@ -2,7 +2,7 @@ package dev.silverwall.programmablerobot.client.robos;
 
 /** Mutable state for a window managed by the RobOS desktop. */
 final class RobOSWindow {
-    enum Type { WORKSPACE, EDITOR, LOGS, FILE_VIEWER, TERMINAL, SYSTEM, HUB }
+    enum Type { WORKSPACE, EDITOR, FLOW, LOGS, FILE_VIEWER, TERMINAL, SYSTEM, HUB }
 
     final String id;
     final Type type;
@@ -22,6 +22,12 @@ final class RobOSWindow {
     String status = "READY";
     int autoSaveTicks;
     int scrollLine;
+    RobOSFlowGraph flowGraph;
+    String selectedFlowNodeId;
+    String connectingFlowNodeId;
+    String draggingFlowNodeId;
+    int flowDragOffsetX, flowDragOffsetY;
+    boolean flowDirty;
 
     RobOSWindow(String id, Type type, String title, int x, int y, int width, int height,
                 int z, String robotRoot) {
