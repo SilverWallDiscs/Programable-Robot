@@ -449,6 +449,15 @@ jobs:
           assert "containerInput == ContainerInput.THROW" in menu and "robot.getLookAngle().scale(0.8D)" in menu, (
               "Remote inventory hotkeys must affect the robot's own slots and drop at the robot, never at the pod occupant"
           )
+          assert "slotIndex == -999 && containerInput == ContainerInput.PICKUP" in menu, (
+              "Dragging the cursor stack outside the remote inventory must be handled separately from player.drop"
+          )
+          outside_drop = menu.split("slotIndex == -999 && containerInput == ContainerInput.PICKUP", 1)[1].split("containerInput == ContainerInput.THROW", 1)[0]
+          assert "getCarried()" in outside_drop and "setCarried(" in outside_drop
+          assert "new ItemEntity(" in outside_drop and "serverLevel.addFreshEntity(dropped)" in outside_drop
+          assert "player.drop(" not in outside_drop, (
+              "Outside drops from the remote inventory must spawn beside the robot, not through the pod occupant"
+          )
           assert "options.keyInventory.setKey" not in client and "remoteInventoryKey" not in client, (
               "Vanilla inventory E must never be unbound or replaced with a second key mapping"
           )

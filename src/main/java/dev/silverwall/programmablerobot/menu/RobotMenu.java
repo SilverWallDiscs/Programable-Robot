@@ -134,6 +134,36 @@ public final class RobotMenu extends AbstractContainerMenu {
     public void clicked(int slotIndex, int buttonNum, ContainerInput containerInput, Player player) {
         if (remoteMode && containerInput == ContainerInput.SWAP) return;
 
+        // Releasing a carried stack outside the remote inventory normally calls
+        // player.drop(), which belongs to the real player standing in the pod.
+        // Consume that click here and spawn the item beside the robot instead.
+        if (remoteMode && slotIndex == -999 && containerInput == ContainerInput.PICKUP) {
+            if (robot == null || (buttonNum != 0 && buttonNum != 1)
+                    || !(robot.level() instanceof ServerLevel serverLevel)) return;
+
+            ItemStack carried = getCarried();
+            if (carried.isEmpty()) return;
+
+            ItemStack droppedStack;
+            if (buttonNum == 0) {
+                droppedStack = carried.copy();
+                setCarried(ItemStack.EMPTY);
+            } else {
+                droppedStack = carried.split(1);
+                setCarried(carried.isEmpty() ? ItemStack.EMPTY : carried);
+            }
+
+            if (!droppedStack.isEmpty()) {
+                var dropPosition = robot.position().add(robot.getLookAngle().scale(0.8D)).add(0.0D, 0.35D, 0.0D);
+                ItemEntity dropped = new ItemEntity(
+                        serverLevel, dropPosition.x, dropPosition.y, dropPosition.z, droppedStack
+                );
+                dropped.setDefaultPickUpDelay();
+                serverLevel.addFreshEntity(dropped);
+            }
+            return;
+        }
+
         if (remoteMode && containerInput == ContainerInput.THROW) {
             if (robot == null || slotIndex < 0 || slotIndex >= ROBOT_STORAGE_SIZE
                     || !(robot.level() instanceof ServerLevel serverLevel)) return;
