@@ -438,7 +438,7 @@ public final class ComputerScreen extends Screen {
             status = "NO PYTHON CODE FOUND";
             return;
         }
-        Minecraft.getInstance().keyboardHandler.setClipboard(String.join("\\n", code));
+        Minecraft.getInstance().keyboardHandler.setClipboard(String.join("\n", code));
         status = "PYTHON CODE COPIED";
     }
 
