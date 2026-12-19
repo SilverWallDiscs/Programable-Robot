@@ -43,7 +43,7 @@
 
 §e[08] ARMOR PLATING
 §aEffect: §fReduces incoming damage by 30% (takes 70% of normal damage).
-§fMaterials: iron ingots, chains and diamonds.
+§fMaterials: iron ingots, iron chains and diamonds.
 
 §e[09] MAGNET
 §aEffect: §fAutomatically picks up dropped items from a 3-block radius

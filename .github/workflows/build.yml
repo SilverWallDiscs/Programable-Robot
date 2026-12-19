@@ -1300,11 +1300,20 @@ jobs:
               assert len(recipe["pattern"]) == 3 and all(len(row) == 3 for row in recipe["pattern"])
               used = {symbol for row in recipe["pattern"] for symbol in row if symbol != " "}
               assert used == set(recipe["key"]), f"Recipe pattern/key mismatch: {name}"
+          armor = json.loads((recipes / "upgrade_armor_plating.json").read_text(encoding="utf-8"))
+          assert "minecraft:iron_chain" in armor["key"].values(), "Armor Plating must use the 26.4 iron_chain item ID"
+          assert "minecraft:chain" not in armor["key"].values(), "The legacy minecraft:chain item ID was removed"
+          all_ingredients = {
+              ingredient
+              for name in names
+              for ingredient in json.loads((recipes / f"upgrade_{name}.json").read_text(encoding="utf-8"))["key"].values()
+          }
+          assert "minecraft:chain" not in all_ingredients, "No upgrade recipe may use the removed chain item ID"
           network = json.loads((recipes / "upgrade_network_module.json").read_text(encoding="utf-8"))
           assert "minecraft:calibrated_sculk_sensor" in network["key"].values()
           assert "minecraft:echo_shard" in network["key"].values()
           print("ROBOT_PORTABLE_ITEM_OK custom_name=true color_component=true selectable_sprites=16")
-          print("ROBOT_UPGRADE_RECIPES_OK shaped=15 network_module=calibrated_sculk_sensor+echo_shard")
+          print("ROBOT_UPGRADE_RECIPES_OK shaped=15 network_module=calibrated_sculk_sensor+echo_shard armor_plating=iron_chain")
           PY
 
       - name: Build shaded mod JAR
