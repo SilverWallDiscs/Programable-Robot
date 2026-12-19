@@ -88,11 +88,31 @@ public final class ComputerScreen extends Screen {
     }
 
     private List<Entry> visibleEntries() {
-        List<Entry> result = new ArrayList<>();
+        // The server sends a flat list of paths. Render it as a real tree:
+        // each folder is followed immediately by its children, recursively.
+        java.util.Map<String, List<Entry>> children = new java.util.HashMap<>();
         for (Entry entry : entries) {
-            if (entry.parent().isEmpty() || expanded.contains(entry.parent())) result.add(entry);
+            children.computeIfAbsent(entry.parent(), ignored -> new ArrayList<>()).add(entry);
         }
+        Comparator<Entry> siblingOrder = Comparator
+                .comparing(Entry::directory, Comparator.reverseOrder())
+                .thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(Entry::path, String.CASE_INSENSITIVE_ORDER);
+        children.values().forEach(list -> list.sort(siblingOrder));
+
+        List<Entry> result = new ArrayList<>();
+        appendVisibleChildren("", children, result);
         return result;
+    }
+
+    private void appendVisibleChildren(String parent, java.util.Map<String, List<Entry>> children,
+                                       List<Entry> result) {
+        for (Entry entry : children.getOrDefault(parent, List.of())) {
+            result.add(entry);
+            if (entry.directory() && expanded.contains(entry.path())) {
+                appendVisibleChildren(entry.path(), children, result);
+            }
+        }
     }
 
     private int maxExplorerRows() {
@@ -383,6 +403,45 @@ public final class ComputerScreen extends Screen {
         status = "LOG COPIED TO CLIPBOARD";
     }
 
+    private static String richLineText(List<RichTextRun> runs) {
+        StringBuilder text = new StringBuilder();
+        for (RichTextRun run : runs) text.append(run.text());
+        return text.toString();
+    }
+
+    private static boolean looksLikePythonCode(String line) {
+        String value = line.stripLeading();
+        if (value.isEmpty()) return false;
+        return value.startsWith("#") || value.startsWith(">>>") ||
+                value.matches("(?s)^(def|class|if|elif|else|for|while|try|except|finally|with|import|from|return|print|pass|break|continue|raise|assert|async|await)\\b.*") ||
+                value.matches("(?s)^[A-Za-z_][A-Za-z0-9_.]*\\s*(=|\\+=|-=|\\*=|\\() .*") ||
+                (line.length() > value.length() && value.matches(".*[()=:].*"));
+    }
+
+    private void copyRtfCode() {
+        if (!currentFile.startsWith("help/")) return;
+        List<String> code = new ArrayList<>();
+        boolean inCodeBlock = false;
+        for (List<RichTextRun> runs : richLines) {
+            String line = richLineText(runs);
+            if (looksLikePythonCode(line)) {
+                inCodeBlock = true;
+                code.add(line);
+            } else if (inCodeBlock && line.isBlank()) {
+                code.add("");
+            } else {
+                inCodeBlock = false;
+            }
+        }
+        while (!code.isEmpty() && code.get(code.size() - 1).isBlank()) code.remove(code.size() - 1);
+        if (code.isEmpty()) {
+            status = "NO PYTHON CODE FOUND";
+            return;
+        }
+        Minecraft.getInstance().keyboardHandler.setClipboard(String.join("\\n", code));
+        status = "PYTHON CODE COPIED";
+    }
+
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double mouseX = event.x();
@@ -437,6 +496,11 @@ public final class ComputerScreen extends Screen {
         if (leftClick && currentFile.endsWith("logs/latest.log") &&
                 inside(mouseX, mouseY, panelX + panelWidth - 94, panelY + 42, 80, 23)) {
             copyLog();
+            return true;
+        }
+        if (leftClick && currentFile.startsWith("help/") &&
+                inside(mouseX, mouseY, panelX + panelWidth - 102, panelY + 42, 90, 23)) {
+            copyRtfCode();
             return true;
         }
 
@@ -520,6 +584,10 @@ public final class ComputerScreen extends Screen {
         }
         if (event.isCopy() && currentFile.endsWith("logs/latest.log")) {
             copyLog();
+            return true;
+        }
+        if (event.isCopy() && currentFile.startsWith("help/")) {
+            copyRtfCode();
             return true;
         }
         return super.keyPressed(event);
@@ -622,6 +690,9 @@ public final class ComputerScreen extends Screen {
             if (currentFile.endsWith("logs/latest.log")) {
                 graphics.fill(panelX + panelWidth - 92, panelY + 42, panelX + panelWidth - 12, panelY + 64, 0xFF26394B);
                 graphics.text(font, "COPY LOG", panelX + panelWidth - 82, panelY + 49, 0xFF79C0FF, false);
+            } else if (currentFile.startsWith("help/")) {
+                graphics.fill(panelX + panelWidth - 102, panelY + 42, panelX + panelWidth - 12, panelY + 64, 0xFF26394B);
+                graphics.text(font, "COPY CODE", panelX + panelWidth - 94, panelY + 49, 0xFF79C0FF, false);
             }
 
             String[] lines = source.split("\\R", -1);
@@ -639,7 +710,11 @@ public final class ComputerScreen extends Screen {
                 String line = lines[i];
                 int lineY = viewY + (i - readOnlyScrollLine) * 10;
                 if (currentFile.startsWith("help/")) {
-                    if (i < richLines.size()) drawRichTextLine(graphics, richLines.get(i), viewX, lineY);
+                    if (i < richLines.size()) {
+                        String richLine = richLineText(richLines.get(i));
+                        if (looksLikePythonCode(richLine)) drawPythonLine(graphics, richLine, viewX, lineY);
+                        else drawRichTextLine(graphics, richLines.get(i), viewX, lineY);
+                    }
                 } else {
                     if (line.length() > 100) line = line.substring(0, 97) + "...";
                     graphics.text(font, line, viewX, lineY, 0xFFB7C5D3, false);
