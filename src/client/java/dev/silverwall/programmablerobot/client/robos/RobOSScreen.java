@@ -57,6 +57,7 @@ public final class RobOSScreen extends Screen {
     private String draggingIconId;
     private String draggingFileWindowId;
     private String draggingFilePath;
+    private String draggingFlowNodeWindowId;
     private double dragMouseX, dragMouseY;
     private boolean startMenuOpen;
     private boolean desktopContextMenu;
