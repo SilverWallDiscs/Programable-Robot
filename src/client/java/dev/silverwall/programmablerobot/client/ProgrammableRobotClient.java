@@ -99,9 +99,7 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
             context.client().execute(() -> {
                 if (activeRobOSScreen != null && activeRobOSScreen.belongsTo(payload.pos())) {
                     if (activeRobOSScreen.matchesPendingOpen(payload.pos(), payload.file())) {
-                        RobOSScreen previous = activeRobOSScreen;
                         activeRobOSScreen = null;
-                        previous.markWorkspaceLaunched();
                         ComputerScreen next = new ComputerScreen(
                                 payload.pos(), payload.file(), payload.content(), payload.status(), payload.entries()
                         );
