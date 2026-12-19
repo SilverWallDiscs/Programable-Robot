@@ -72,6 +72,7 @@ public final class FlowSerializer {
             throw new IllegalArgumentException("Serialized workflow exceeds the uncompressed size limit");
         }
         validateConnections(workflow);
+        validateFrames(workflow);
         return result;
     }
 

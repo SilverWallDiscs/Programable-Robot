@@ -104,10 +104,10 @@ class FlowModelTest {
     void migrationAcceptsWindowsLineEndingsAndDoesNotReserveMalformedNodeIds() {
         String value = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString("hello".getBytes(StandardCharsets.UTF_8));
-        String old = "ROBOS_FLOW|1\\r\\n"
-                + "NODE|node-2|MOVE|bad-x|0||\\r\\n"
-                + "NODE|node-1|START|10|20||node-2\\r\\n"
-                + "NODE|node-2|SAY|30|40|" + value + "|\\r\\n";
+        String old = "ROBOS_FLOW|1\r\n"
+                + "NODE|node-2|MOVE|bad-x|0||\r\n"
+                + "NODE|node-1|START|10|20||node-2\r\n"
+                + "NODE|node-2|SAY|30|40|" + value + "|\r\n";
 
         Workflow migrated = FlowSerializer.deserialize(old);
         assertEquals(2, migrated.nodes().size());
@@ -136,6 +136,14 @@ class FlowModelTest {
                 List.of("kept", "removed")));
         workflow.removeNode("removed");
         assertEquals(List.of("kept"), workflow.frames().get(0).nodeIds());
+    }
+
+    @Test
+    void serializerRejectsFramesWithMissingNodes() {
+        Workflow workflow = new Workflow("frames", "Invalid frame");
+        workflow.addFrame(new Frame("frame", "Missing member", 0, 0, 100, 100, 0xFF123456,
+                List.of("missing-node")));
+        assertThrows(IllegalArgumentException.class, () -> FlowSerializer.serialize(workflow));
     }
 
     @Test
