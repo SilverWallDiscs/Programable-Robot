@@ -136,8 +136,9 @@ public final class StasisPodBlock extends BaseEntityBlock {
      * Steve_Position locator after the pod's horizontal model rotation.
      */
     public static float getOccupantYaw(Direction facing) {
-        float yaw = facing.toYRot() - 90.0F;
-        return facing.getAxis() == Direction.Axis.X ? yaw + 180.0F : yaw;
+        // Reverse the previous mapping uniformly. All four pod facings must
+        // rotate the occupant by the same half-turn, not only EAST/WEST.
+        return facing.toYRot() - 90.0F + 180.0F;
     }
 
     public StasisPodBlock(Properties properties) {
