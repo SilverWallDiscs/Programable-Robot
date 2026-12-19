@@ -1,0 +1,94 @@
+package dev.silverwall.programmablerobot.flow.registry;
+
+import dev.silverwall.programmablerobot.flow.docs.FlowNodeDocumentation;
+import dev.silverwall.programmablerobot.flow.model.Port;
+import dev.silverwall.programmablerobot.flow.registry.builtin.BuiltInFlowNodes;
+import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class FlowNodeRegistryTest {
+    @Test
+    void builtInRegistryContainsEveryLegacyNodeOnce() {
+        FlowNodeRegistry registry = FlowNodeRegistry.builtIns();
+        assertEquals(7, registry.size());
+        assertEquals(Set.of("START", "MOVE", "WAIT", "BREAK", "LOOK", "USE", "SAY"),
+                Set.copyOf(registry.ids()));
+        assertEquals("legacy.move", registry.require("MOVE").compilerKey());
+        assertEquals(FlowNodeCategory.TRIGGER, registry.require("START").category());
+        assertEquals("next", registry.require("START").ports().get(0).id());
+    }
+
+    @Test
+    void typedParametersValidateTheirValuesAndLimits() {
+        FlowNodeType move = FlowNodeRegistry.builtIns().require("MOVE");
+        FlowParameterDefinition direction = move.findParameter("direction");
+        assertNotNull(direction);
+        assertTrue(direction.isValid("forward"));
+        assertTrue(direction.isValid("west"));
+        assertFalse(direction.isValid("up"));
+        assertTrue(direction.validationError("up").orElseThrow().contains("expected one of"));
+
+        FlowParameterDefinition wait = FlowNodeRegistry.builtIns().require("WAIT").findParameter("seconds");
+        assertTrue(wait.isValid("1.25"));
+        assertTrue(wait.isValid("0"));
+        assertFalse(wait.isValid("-0.1"));
+        assertFalse(wait.isValid("31"));
+        assertFalse(wait.isValid("NaN"));
+
+        FlowParameterDefinition message = FlowNodeRegistry.builtIns().require("SAY").findParameter("message");
+        assertTrue(message.isValid("hello"));
+        assertFalse(message.isValid("  "));
+    }
+
+    @Test
+    void registryRejectsDuplicateIdsWithoutReplacingExistingDefinitions() {
+        FlowNodeRegistry registry = FlowNodeRegistry.empty();
+        BuiltInFlowNodes.registerAll(registry);
+        FlowNodeType original = registry.require("MOVE");
+        assertThrows(IllegalArgumentException.class, () -> registry.register(original));
+        assertSame(original, registry.require("MOVE"));
+    }
+
+    @Test
+    void oneAdditionalDefinitionCanBeRegisteredWithoutChangingTheRegistry() {
+        FlowNodeRegistry registry = FlowNodeRegistry.empty();
+        registry.register(() -> new FlowNodeType("TEST_EXTENSION", FlowNodeCategory.DATA,
+                "Test extension", "box", "Test summary", "Test tooltip",
+                List.of(Port.dataOutput("value", "Value", dev.silverwall.programmablerobot.flow.model.FlowDataType.STRING)),
+                List.of(FlowParameterDefinition.string("text", "Text", true, "test", "Test text.")),
+                Set.of("long_arm"), "test.extension"));
+        assertEquals("test.extension", registry.require("TEST_EXTENSION").compilerKey());
+        assertEquals(Set.of("long_arm"), registry.require("TEST_EXTENSION").requiredUpgrades());
+    }
+
+    @Test
+    void upgradeRequirementsUseRealRobotUpgradeIds() {
+        Set<String> available = java.util.Arrays.stream(RobotUpgrade.values())
+                .map(RobotUpgrade::id).collect(java.util.stream.Collectors.toSet());
+        for (FlowNodeType type : FlowNodeRegistry.builtIns().all()) {
+            assertTrue(available.containsAll(type.requiredUpgrades()),
+                    () -> type.id() + " declares an unknown upgrade id");
+        }
+        assertTrue(available.contains("long_arm"));
+        assertTrue(available.contains("scanner"));
+        assertTrue(available.contains("farming_module"));
+        assertTrue(available.contains("home_beacon"));
+        assertTrue(available.contains("network_module"));
+        assertTrue(available.contains("jetpack"));
+    }
+
+    @Test
+    void generatedNodeDocumentationMatchesTheCommittedFile() throws Exception {
+        String generated = FlowNodeDocumentation.renderMarkdown(FlowNodeRegistry.builtIns());
+        assertEquals(generated, Files.readString(Path.of("docs/flow/nodes.md"), StandardCharsets.UTF_8));
+    }
+}

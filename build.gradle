@@ -110,4 +110,24 @@ shadowJar {
 
 tasks.named("test") { useJUnitPlatform() }
 
+tasks.register("generateFlowNodeDocs", JavaExec) {
+    group = "documentation"
+    description = "Generates docs/flow/nodes.md from the registered RobOS Flow node definitions."
+    dependsOn tasks.named("classes")
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = "dev.silverwall.programmablerobot.flow.docs.FlowNodeDocsGenerator"
+    args file("docs/flow/nodes.md").absolutePath
+}
+
+tasks.register("verifyFlowNodeDocs", JavaExec) {
+    group = "verification"
+    description = "Checks that docs/flow/nodes.md matches the current Flow node registry."
+    dependsOn tasks.named("classes")
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = "dev.silverwall.programmablerobot.flow.docs.FlowNodeDocsGenerator"
+    args "--check", file("docs/flow/nodes.md").absolutePath
+}
+
+tasks.named("check") { dependsOn tasks.named("verifyFlowNodeDocs") }
+
 tasks.named("build") { dependsOn tasks.named("shadowJar") }

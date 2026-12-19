@@ -15,8 +15,10 @@
 - [x] Confirm GitHub Actions build and tests.
 
 ## Phase 2 — Node SDK and registry
-- [ ] Add FlowNodeType, FlowNodeRegistry, typed parameters and upgrade metadata.
-- [ ] Generate docs/flow/nodes.md from the registry.
+- [x] Add FlowNodeType, FlowNodeRegistry, typed parameters and upgrade metadata.
+- [x] Register the seven legacy node types through one definition class and one registration line each.
+- [x] Add a compiler dispatch key to every node definition for Phase 3.
+- [x] Generate docs/flow/nodes.md from the registry and verify it during Gradle check.
 
 ## Phase 3 — Validator and compiler
 - [ ] Validate required ports, types, cycles, orphan nodes and execution limits.
