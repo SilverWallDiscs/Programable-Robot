@@ -749,9 +749,6 @@ jobs:
           assert "help/commands" in computer_guide and "help/examples" in computer_guide
           assert "help/tutorials" in computer_guide and "getResourceAsStream" in computer_guide
           computer_networking = (root / "network/RobotNetworking.java").read_text(encoding="utf-8")
-          assert "HELP_DIRECTORIES" in computer_guide and "HELP_FILES" in computer_guide
-          assert "help/commands" in computer_guide and "help/examples" in computer_guide
-          assert "help/tutorials" in computer_guide and "getResourceAsStream" in computer_guide
           assert "drawRichTextLine" in computer_screen and "parseRtfDocument" in computer_screen
           assert "explorerScrollRow" in computer_screen and "maxExplorerScrollRow" in computer_screen
           assert "thenComparing(Entry::directory, Comparator.reverseOrder())" in computer_screen

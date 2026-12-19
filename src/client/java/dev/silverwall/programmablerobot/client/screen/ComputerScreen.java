@@ -59,7 +59,7 @@ public final class ComputerScreen extends Screen {
     public ComputerScreen(BlockPos computerPos, String file, String content, String status, String entries) {
         super(Component.literal("Programmable Robot"));
         this.computerPos = computerPos;
-        this.currentFile = file == null ? "help/info.txt" : file;
+        this.currentFile = file == null ? "help/info.rtf" : file;
         this.source = content == null ? "" : content;
         this.richLines = parseRtfDocument(this.source);
         this.status = status == null ? "UNKNOWN" : status;
@@ -83,7 +83,7 @@ public final class ComputerScreen extends Screen {
                 .thenComparing(Entry::path, String.CASE_INSENSITIVE_ORDER));
         if (entries.isEmpty()) {
             entries.add(new Entry(true, "help", null));
-            entries.add(new Entry(false, "help/info.txt", null));
+            entries.add(new Entry(false, "help/info.rtf", null));
         }
     }
 
@@ -118,7 +118,7 @@ public final class ComputerScreen extends Screen {
             int slash = path.indexOf('/');
             if (slash > 0) return path.substring(0, slash) + "/main.py";
         }
-        return "help/info.txt";
+        return "help/info.rtf";
     }
     private boolean isPythonFile() { return currentFile != null && currentFile.toLowerCase().endsWith(".py"); }
 
