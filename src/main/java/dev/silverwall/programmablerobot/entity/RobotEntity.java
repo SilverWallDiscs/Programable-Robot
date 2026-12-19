@@ -949,10 +949,12 @@ public final class RobotEntity extends PathfinderMob {
             for (Map.Entry<String, String> entry : source.entrySet()) {
                 String rawPath = entry.getKey();
                 String value = entry.getValue();
-                if (rawPath == null || value == null || value.length() > 32_768) continue;
+                if (rawPath == null || value == null) continue;
                 String path = normalizeProgramPath(rawPath);
-                if (path == null || path.equals("info.txt") || path.equals("logs/latest.log")) continue;
-                if (programFiles.size() >= 64 || total + value.length() > 262_144) break;
+                int maxLength = path != null && path.endsWith(".rflow") ? 1_048_576 : 32_768;
+                if (path == null || value.length() > maxLength
+                        || path.equals("info.txt") || path.equals("logs/latest.log")) continue;
+                if (programFiles.size() >= 64 || total + value.length() > 2_097_152) break;
                 programFiles.put(path, value);
                 addParentDirectories(path);
                 total += value.length();
@@ -997,12 +999,13 @@ public final class RobotEntity extends PathfinderMob {
 
     public synchronized boolean saveProgramFile(String rawPath, String value) {
         String path = normalizeProgramPath(rawPath);
+        int maxLength = path != null && path.endsWith(".rflow") ? 1_048_576 : 32_768;
         if (path == null || path.equals("logs/latest.log") || value == null ||
-                value.length() > 32_768) return false;
+                value.length() > maxLength) return false;
         int total = getProgramFiles().values().stream().mapToInt(String::length).sum();
         String old = programFiles.get(path);
         total -= old == null ? 0 : old.length();
-        if (total + value.length() > 262_144) return false;
+        if (total + value.length() > 2_097_152) return false;
         addParentDirectories(path);
         programFiles.put(path, value);
         if (path.equals("main.py")) mainPy = value;

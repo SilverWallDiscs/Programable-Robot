@@ -28,6 +28,8 @@ dependencies {
     // GraalPy delegates Python regular-expression execution to the Truffle regex language.
     // Include it explicitly in the shaded runtime so Context can resolve language id "regex".
     shadow "org.graalvm.regex:regex:${project.graalpy_version}"
+    testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.11.4"
 }
 
 processResources {
@@ -105,5 +107,7 @@ shadowJar {
     // Keep versioned Truffle classes and service descriptors in the shaded jar.
     exclude "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA"
 }
+
+tasks.named("test") { useJUnitPlatform() }
 
 tasks.named("build") { dependsOn tasks.named("shadowJar") }

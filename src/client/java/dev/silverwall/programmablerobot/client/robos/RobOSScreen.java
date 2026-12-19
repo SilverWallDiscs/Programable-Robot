@@ -179,9 +179,11 @@ public final class RobOSScreen extends Screen {
                 }
             } else if (window.type == RobOSWindow.Type.FLOW) {
                 window.content = content == null ? "" : content;
-                if (!window.flowDirty) window.flowGraph = RobOSFlowGraph.parse(window.content);
-                window.flowDirty = false;
-                window.status = newStatus == null ? "SAVED" : newStatus;
+                if (!window.flowDirty) {
+                    window.flowGraph = RobOSFlowGraph.parse(window.content);
+                    window.flowDirty = window.flowGraph.migratedFromV1();
+                }
+                window.status = window.flowDirty ? "MIGRATING V1 WORKFLOW..." : (newStatus == null ? "SAVED" : newStatus);
             } else {
                 window.content = content == null ? "" : content;
                 window.status = newStatus == null ? window.status : newStatus;
@@ -919,7 +921,7 @@ public final class RobOSScreen extends Screen {
         if (window == null || window.type != RobOSWindow.Type.FLOW ||
                 window.flowGraph == null || !window.flowDirty || window.filePath.isBlank()) return;
         String serialized = window.flowGraph.serialize();
-        if (serialized.length() > 32_768) {
+        if (serialized.length() > 1_048_576) {
             window.status = "WORKFLOW TOO LARGE";
             return;
         }
@@ -1337,7 +1339,10 @@ public final class RobOSScreen extends Screen {
         if (existing != null) {
             existing.content = content;
             if (existing.type == RobOSWindow.Type.FLOW) {
-                if (!existing.flowDirty) existing.flowGraph = RobOSFlowGraph.parse(content);
+                if (!existing.flowDirty) {
+                    existing.flowGraph = RobOSFlowGraph.parse(content);
+                    existing.flowDirty = existing.flowGraph.migratedFromV1();
+                }
                 existing.flowDirty = existing.flowDirty || content == null || content.isBlank();
             } else {
                 existing.editorCode = content;
@@ -1357,7 +1362,8 @@ public final class RobOSScreen extends Screen {
         window.editorCode = content;
         window.lastSentCode = content;
         window.flowGraph = type == RobOSWindow.Type.FLOW ? RobOSFlowGraph.parse(content) : null;
-        window.flowDirty = type == RobOSWindow.Type.FLOW && (content == null || content.isBlank());
+        window.flowDirty = type == RobOSWindow.Type.FLOW && (content == null || content.isBlank()
+                || window.flowGraph.migratedFromV1());
         window.status = window.flowDirty ? "NEW WORKFLOW · UNSAVED"
                 : newStatus == null ? "READY" : newStatus;
         focusWindow(window);

@@ -60,7 +60,8 @@ public final class RobotNetworking {
 
             if (action.equals("save")) {
                 RobotRoute route = resolveRoute(level, pos, file);
-                if (route == null || payload.code().length() > 32_768 ||
+                if (route == null || payload.code().length() >
+                        (route.path().endsWith(".rflow") ? 1_048_576 : 32_768) ||
                         !route.robot().saveProgramFile(route.path(), payload.code())) return;
                 send(player, level, computer, file, route.robot().getProgramFile(route.path()), status(route.robot()));
                 if (route.path().endsWith(".py")) {
