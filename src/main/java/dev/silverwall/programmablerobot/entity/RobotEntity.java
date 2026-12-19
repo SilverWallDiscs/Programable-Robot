@@ -23,6 +23,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -722,7 +723,8 @@ public final class RobotEntity extends PathfinderMob {
                 && level().getBlockState(station).is(ModBlocks.CHARGING_STATION)
                 && !level().hasNeighborSignal(station);
         boolean solarCharging = !poweredStation && hasUpgrade(RobotUpgrade.SOLAR_PANEL)
-                && battery < capacity && level().isDay() && level().canSeeSky(blockPosition());
+                && battery < capacity && level().canSeeSky(blockPosition())
+                && level().getBrightness(LightLayer.SKY, blockPosition()) > 8;
         boolean wasCharging = getEntityData().get(DATA_CHARGING);
         getEntityData().set(DATA_CHARGING, poweredStation || solarCharging);
 

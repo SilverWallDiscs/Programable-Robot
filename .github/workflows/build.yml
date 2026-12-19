@@ -1037,7 +1037,7 @@ jobs:
           assert "hasUpgrade(RobotUpgrade.EXTENDED_BATTERY) ? 250 : 100" in entity
           assert "getBatteryCapacity()" in menu and "clientInfo[2]" in menu
           assert "robot_battery_capacity" in item and "Math.min(batteryCapacity, battery)" in item
-          assert "battery < capacity" in entity and "level().isDay()" in entity and "level().canSeeSky" in entity
+          assert "battery < capacity" in entity and "LightLayer.SKY" in entity and "level().canSeeSky" in entity
           assert "getMiningSpeedMultiplier()" in entity and "RobotUpgrade.TURBO_SERVOS" in entity
           assert "pickupRadius = hasUpgrade(RobotUpgrade.MAGNET) ? 3.0D : 0.65D" in entity
           assert "RobotUpgrade.ARMOR_PLATING) ? amount * 0.70F" in entity
@@ -1067,7 +1067,9 @@ jobs:
           menu = (root / "menu/RobotMenu.java").read_text(encoding="utf-8")
 
           assert "LOADED_COMPUTERS" in computer and "getLoadedComputerPositions" in computer
-          assert "public void onLoad()" in computer and "public void setRemoved()" in computer
+          initializer = Path("src/main/java/dev/silverwall/programmablerobot/ProgrammableRobot.java").read_text(encoding="utf-8")
+          assert "registerLoadedComputer" in computer and "unregisterLoadedComputer" in computer
+          assert "ServerBlockEntityEvents.BLOCK_ENTITY_LOAD" in initializer and "ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD" in initializer
           assert "robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)" in computer
           assert "getLoadedComputerPositions(serverLevel)" in entity
           assert "hasUpgrade(RobotUpgrade.ANTENNA) ? 35.0D : 3.0D" in entity

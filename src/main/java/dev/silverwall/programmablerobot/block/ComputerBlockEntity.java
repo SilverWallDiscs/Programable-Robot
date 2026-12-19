@@ -158,28 +158,25 @@ public final class ComputerBlockEntity extends BlockEntity {
         super(ModBlockEntities.COMPUTER, pos, state);
     }
 
-    @Override
-    public void onLoad() {
-        super.onLoad();
-        if (level instanceof ServerLevel serverLevel) {
-            synchronized (LOADED_COMPUTERS) {
-                LOADED_COMPUTERS.computeIfAbsent(serverLevel, ignored -> new HashSet<>())
-                        .add(worldPosition.immutable());
+    public static void registerLoadedComputer(ServerLevel level, BlockPos pos) {
+        synchronized (LOADED_COMPUTERS) {
+            LOADED_COMPUTERS.computeIfAbsent(level, ignored -> new HashSet<>()).add(pos.immutable());
+        }
+    }
+
+    public static void unregisterLoadedComputer(ServerLevel level, BlockPos pos) {
+        synchronized (LOADED_COMPUTERS) {
+            Set<BlockPos> positions = LOADED_COMPUTERS.get(level);
+            if (positions != null) {
+                positions.remove(pos);
+                if (positions.isEmpty()) LOADED_COMPUTERS.remove(level);
             }
         }
     }
 
     @Override
     public void setRemoved() {
-        if (level instanceof ServerLevel serverLevel) {
-            synchronized (LOADED_COMPUTERS) {
-                Set<BlockPos> positions = LOADED_COMPUTERS.get(serverLevel);
-                if (positions != null) {
-                    positions.remove(worldPosition);
-                    if (positions.isEmpty()) LOADED_COMPUTERS.remove(serverLevel);
-                }
-            }
-        }
+        if (level instanceof ServerLevel serverLevel) unregisterLoadedComputer(serverLevel, worldPosition);
         super.setRemoved();
     }
 

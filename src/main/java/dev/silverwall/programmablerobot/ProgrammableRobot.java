@@ -11,6 +11,7 @@ import dev.silverwall.programmablerobot.registry.ModItems;
 import dev.silverwall.programmablerobot.registry.ModMenus;
 import dev.silverwall.programmablerobot.registry.ModSounds;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -30,6 +31,18 @@ public final class ProgrammableRobot implements ModInitializer {
         ModBlocks.register();
         ModSounds.register();
         ModBlockEntities.register();
+        ServerBlockEntityEvents.BLOCK_ENTITY_LOAD.register((blockEntity, level) -> {
+            if (blockEntity instanceof dev.silverwall.programmablerobot.block.ComputerBlockEntity) {
+                dev.silverwall.programmablerobot.block.ComputerBlockEntity.registerLoadedComputer(
+                        level, blockEntity.getBlockPos());
+            }
+        });
+        ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD.register((blockEntity, level) -> {
+            if (blockEntity instanceof dev.silverwall.programmablerobot.block.ComputerBlockEntity) {
+                dev.silverwall.programmablerobot.block.ComputerBlockEntity.unregisterLoadedComputer(
+                        level, blockEntity.getBlockPos());
+            }
+        });
         ModItems.register();
         ModItemGroups.register();
         ModEntities.register();
