@@ -1,0 +1,52 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 +======================================================================+\par
+\cf2\b0\ul0 |                   COMMANDS THAT NEED UPGRADES                         |\par
+\cf2\b0\ul0 +======================================================================+\par
+\par
+\cf3\b\ul  MINI JETPACK\par
+\cf7\b\ul0  jetpack(True)\par
+\cf7\b\ul0  up()\par
+\cf7\b\ul0  down()\par
+\cf7\b\ul0  jetpack(False)\par
+\cf1\b0\ul0 Required for vertical movement. Battery must be above 1%.\par
+\par
+\cf3\b\ul  SCANNER\par
+\cf7\b\ul0  scan_blocks("minecraft:diamond_ore", 24)\par
+\cf1\b0\ul0 Unlocks block-ID scans and increases scan_entities() range/results.\par
+\par
+\cf3\b\ul  NETWORK MODULE\par
+\cf7\b\ul0  wget("https://example.org/file.py", "main.py")\par
+\cf7\b\ul0  pastebin("PASTE_ID", "main.py")\par
+\cf1\b0\ul0 Required for public HTTPS text downloads, maximum 32 KB.\par
+\par
+\cf3\b\ul  FARMING MODULE\par
+\cf7\b\ul0  harvest()\par
+\cf7\b\ul0  plant("minecraft:wheat_seeds")\par
+\cf1\b0\ul0 Required for supported crop harvest/plant actions.\par
+\par
+\cf3\b\ul  LONG ARM\par
+\cf7\b\ul0  looking(50)\par
+\cf7\b\ul0  break_block()\par
+\cf7\b\ul0  hit()\par
+\cf1\b0\ul0 Raises sight reach to 64, mining reach to 12 and attack reach to 10.\par
+\par
+\cf3\b\ul  HOME BEACON\par
+\cf7\b\ul0  home()\par
+\cf1\b0\ul0 Finds a nearby Charging Station and attempts a safe route.\par
+\par
+\cf3\b\ul  OTHER PASSIVE MODULES\par
+\cf1\b0\ul0 ANTENNA: greater computer and Stasis Pod connection range.\par
+\cf1\b0\ul0 EXTENDED BATTERY: 250 battery points maximum.\par
+\cf1\b0\ul0 SOLAR PANEL: slow daylight recharge when sky is visible.\par
+\cf1\b0\ul0 TURBO SERVOS: faster movement with higher active battery drain.\par
+\cf1\b0\ul0 ARMOR PLATING: 30% less incoming damage.\par
+\cf1\b0\ul0 MAGNET: picks up dropped items from farther away.\par
+\cf1\b0\ul0 SECURITY LOCK: first user becomes owner; only owner can access.\par
+\cf1\b0\ul0 THERMAL VISOR: outlines nearby living entities while remotely piloting.\par
+\cf1\b0\ul0 CHUNK ANCHOR: keeps a 3x3 chunk area around the robot loaded.\par
+\par
+\cf8\b\ul0 A command returning False may mean its module is missing, the target\par
+\cf8\b\ul0 is out of reach, the path is blocked, or the battery is low.\par
+\par
+}

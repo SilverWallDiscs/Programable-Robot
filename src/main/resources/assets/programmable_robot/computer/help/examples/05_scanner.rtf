@@ -1,0 +1,23 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 EXAMPLE 05 // SURVEY THE AREA\par
+\cf6\b0\ul0 Requires: SCANNER for scan_blocks(); scan_entities works without it.\par
+\par
+\cf7\b\ul0 name("Surveyor")\par
+\cf7\b\ul0 nearby = scan_entities(12)\par
+\cf7\b\ul0 print("Entity count:", len(nearby))\par
+\cf7\b\ul0 for entity in nearby:\par
+\cf7\b\ul0     print(entity["type"], entity["name"], entity["distance"])\par
+\cf7\b\ul0 \par
+\cf7\b\ul0 print("Blocks around me:", surround())\par
+\cf7\b\ul0 \par
+\cf7\b\ul0 # Use this block scan only after installing SCANNER:\par
+\cf7\b\ul0 # ores = scan_blocks("minecraft:diamond_ore", 24)\par
+\cf7\b\ul0 # print("Ore matches:", len(ores))\par
+\par
+\cf4\b\ul0 WHAT TO NOTICE\par
+\cf1\b0\ul0 - scan_entities() returns dictionaries with names and coordinates.\par
+\cf1\b0\ul0 - scan_blocks() checks loaded chunks and returns up to 32 matches.\par
+\cf1\b0\ul0 - Use exact namespaced block IDs.\par
+\par
+}

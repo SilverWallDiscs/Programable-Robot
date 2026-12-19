@@ -1,0 +1,25 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 EXAMPLE 03 // HARVEST AND PLANT\par
+\cf6\b0\ul0 Requires: FARMING MODULE and mature supported crops.\par
+\par
+\cf7\b\ul0 name("Farmer")\par
+\cf7\b\ul0 look("north")\par
+\cf7\b\ul0 if harvest():\par
+\cf7\b\ul0     print("Harvested a crop")\par
+\cf7\b\ul0 else:\par
+\cf7\b\ul0     print("No mature supported crop in sight")\par
+\par
+\cf7\b\ul0 if has("minecraft:wheat_seeds"):\par
+\cf7\b\ul0     planted = plant("minecraft:wheat_seeds")\par
+\cf7\b\ul0     print("Plant attempt:", planted)\par
+\cf7\b\ul0 else:\par
+\cf7\b\ul0     print("No wheat seeds available")\par
+\par
+\cf7\b\ul0 log("Farm pass completed")\par
+\par
+\cf4\b\ul0 SUPPORTED CROPS\par
+\cf1\b0\ul0 Wheat, carrots, potatoes and beetroot.\par
+\cf1\b0\ul0 Harvest may replant the matching crop automatically when possible.\par
+\par
+}
