@@ -12,6 +12,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -123,6 +124,37 @@ public final class RobotMenu extends AbstractContainerMenu {
 
     public boolean isRemoteMode() {
         return remoteMode;
+    }
+
+    /**
+     * The remote menu has no player inventory slots. Number keys must never swap
+     * a robot slot with the hidden player's hotbar; Q must drop from the robot.
+     */
+    @Override
+    public void clicked(int slotIndex, int buttonNum, ContainerInput containerInput, Player player) {
+        if (remoteMode && containerInput == ContainerInput.SWAP) return;
+
+        if (remoteMode && containerInput == ContainerInput.THROW) {
+            if (robot == null || slotIndex < 0 || slotIndex >= ROBOT_STORAGE_SIZE
+                    || !(robot.level() instanceof ServerLevel serverLevel)) return;
+
+            Slot slot = slots.get(slotIndex);
+            if (!slot.hasItem() || !slot.mayPickup(player)) return;
+
+            int amount = buttonNum == 0 ? 1 : slot.getItem().getCount();
+            ItemStack droppedStack = slot.safeTake(amount, Integer.MAX_VALUE, player);
+            if (!droppedStack.isEmpty()) {
+                var dropPosition = robot.position().add(robot.getLookAngle().scale(0.8D)).add(0.0D, 0.35D, 0.0D);
+                ItemEntity dropped = new ItemEntity(
+                        serverLevel, dropPosition.x, dropPosition.y, dropPosition.z, droppedStack
+                );
+                dropped.setDefaultPickUpDelay();
+                serverLevel.addFreshEntity(dropped);
+            }
+            return;
+        }
+
+        super.clicked(slotIndex, buttonNum, containerInput, player);
     }
 
     public boolean isRobotRunning() {

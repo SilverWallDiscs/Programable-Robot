@@ -7,7 +7,9 @@
     "StasisPodClipContextAccessor",
     "StasisPodExtendedRaycastMixin",
     "StasisPodCollisionMixin",
-    "StasisPodInteractionRangeMixin"
+    "StasisPodInteractionRangeMixin",
+    "StasisPodItemPickupMixin",
+    "StasisPodPlayerDropMixin"
   ],
   "client": [
     "client.StasisPodCameraMixin",

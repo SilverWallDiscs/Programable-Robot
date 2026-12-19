@@ -134,6 +134,11 @@ public final class StasisPodSessions {
                 session.level == robot.level() && robot.isRemoteControlledBy(player.getUUID());
     }
 
+    /** True while the player's body is reserved by a Stasis Pod session. */
+    public static boolean isPlayerInSession(Player player) {
+        return player != null && SESSIONS.containsKey(player.getUUID());
+    }
+
     public static void handleAction(ServerPlayer player, BlockPos pos, String action, int robotEntityId) {
         Session session = SESSIONS.get(player.getUUID());
         if (session == null || !session.podPos.equals(pos) || session.level != player.level() ||
