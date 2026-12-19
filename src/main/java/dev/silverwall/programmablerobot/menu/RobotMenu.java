@@ -144,23 +144,12 @@ public final class RobotMenu extends AbstractContainerMenu {
             ItemStack carried = getCarried();
             if (carried.isEmpty()) return;
 
-            ItemStack droppedStack;
-            if (buttonNum == 0) {
-                droppedStack = carried.copy();
-                setCarried(ItemStack.EMPTY);
-            } else {
-                droppedStack = carried.split(1);
-                setCarried(carried.isEmpty() ? ItemStack.EMPTY : carried);
-            }
+            ItemStack droppedStack = buttonNum == 0 ? carried.copy() : carried.copyWithCount(1);
+            ItemStack remainingStack = buttonNum == 0 ? ItemStack.EMPTY : carried.copy();
+            if (buttonNum == 1) remainingStack.shrink(1);
 
-            if (!droppedStack.isEmpty()) {
-                var dropPosition = robot.position().add(robot.getLookAngle().scale(0.8D)).add(0.0D, 0.35D, 0.0D);
-                ItemEntity dropped = new ItemEntity(
-                        serverLevel, dropPosition.x, dropPosition.y, dropPosition.z, droppedStack
-                );
-                dropped.setDefaultPickUpDelay();
-                serverLevel.addFreshEntity(dropped);
-            }
+            if (!dropFromRobot(droppedStack)) return;
+            setCarried(remainingStack);
             return;
         }
 
@@ -172,19 +161,26 @@ public final class RobotMenu extends AbstractContainerMenu {
             if (!slot.hasItem() || !slot.mayPickup(player)) return;
 
             int amount = buttonNum == 0 ? 1 : slot.getItem().getCount();
-            ItemStack droppedStack = slot.safeTake(amount, Integer.MAX_VALUE, player);
-            if (!droppedStack.isEmpty()) {
-                var dropPosition = robot.position().add(robot.getLookAngle().scale(0.8D)).add(0.0D, 0.35D, 0.0D);
-                ItemEntity dropped = new ItemEntity(
-                        serverLevel, dropPosition.x, dropPosition.y, dropPosition.z, droppedStack
-                );
-                dropped.setDefaultPickUpDelay();
-                serverLevel.addFreshEntity(dropped);
-            }
+            ItemStack droppedStack = slot.getItem().copyWithCount(amount);
+            if (!dropFromRobot(droppedStack)) return;
+            slot.safeTake(amount, Integer.MAX_VALUE, player);
             return;
         }
 
         super.clicked(slotIndex, buttonNum, containerInput, player);
+    }
+
+    /**
+     * Creates a vanilla-style thrown item using the robot's eye position and
+     * look rotation, rather than the pod occupant's frozen player body.
+     */
+    private boolean dropFromRobot(ItemStack stack) {
+        if (robot == null || stack.isEmpty() || !(robot.level() instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+
+        ItemEntity dropped = robot.createItemStackToDrop(stack, false, true);
+        return dropped != null && serverLevel.addFreshEntity(dropped);
     }
 
     public boolean isRobotRunning() {
@@ -267,6 +263,14 @@ public final class RobotMenu extends AbstractContainerMenu {
 
     @Override
     public void removed(Player player) {
+        // Vanilla returns a carried stack to the real player's inventory when a
+        // menu closes. In remote mode, throw it from the robot before that happens.
+        if (remoteMode && player instanceof ServerPlayer) {
+            ItemStack carried = getCarried();
+            if (!carried.isEmpty() && dropFromRobot(carried.copy())) {
+                setCarried(ItemStack.EMPTY);
+            }
+        }
         super.removed(player);
         if (robot != null) robot.releaseRobotMenu(player.getUUID());
     }
