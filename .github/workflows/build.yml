@@ -285,8 +285,9 @@ jobs:
           connect_flow = sessions.split("private static void connect(ServerPlayer player", 1)[1].split("private static boolean openRemoteContainer", 1)[0]
           assert "player.setCamera(robot)" not in connect_flow, "Connecting must not switch the server camera before the white flash"
           control_flow = sessions.split("public static void handleControl", 1)[1].split("public static void returnToPod", 1)[0]
-          assert "if (!session.cameraHandoffComplete)" in control_flow and "player.setCamera(robot)" in control_flow
-          assert "session.cameraHandoffComplete = false" in sessions and "private boolean cameraHandoffComplete" in sessions
+          assert "player.setCamera(robot)" not in control_flow, "Remote control must never move the server player to the robot"
+          assert "client.setCameraEntity(robot)" in client, "The local client must own the remote camera target"
+          assert "payload.toggleJetpack()" in control_flow and "session.previousJetpackToggle" in control_flow
           assert "robot.getBatteryLevel() * 20.0F / robot.getBatteryCapacity()" in sessions and "restoreFood(player, session)" in sessions, "Robot battery must scale to the installed capacity and restore food on exit"
           assert "Pose.STANDING" in sessions and "Pose.SLEEPING" not in sessions, "Player body must remain standing"
           assert "setRemoteControlInput" in sessions and "robot.beginWalkForce" not in sessions, "Remote movement must be continuous"
@@ -1089,6 +1090,40 @@ jobs:
           print("ROBOT_SECURITY_LOCK_OK persistent_owner=true portable_owner=true menu_and_control_protected=true")
           PY
 
+      - name: Verify Stasis Pod entity isolation and client teardown
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          sessions = Path("src/main/java/dev/silverwall/programmablerobot/remote/StasisPodSessions.java").read_text(encoding="utf-8")
+          client = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodClient.java").read_text(encoding="utf-8")
+          mixins = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodPlayerTurnMixin.java").read_text(encoding="utf-8")
+          keyboard = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodKeyboardInputMixin.java").read_text(encoding="utf-8")
+
+          assert "player.setCamera(robot)" not in sessions, "Server player must never be camera-teleported to robot"
+          assert "positionBody(player, session, session.robotEntityId < 0)" in sessions, "Player body must remain anchored to pod"
+          assert "client.setCameraEntity(robot)" in client, "Remote camera must remain client-side"
+          assert "ClientPlayConnectionEvents.DISCONNECT.register" in client
+          assert "cleanupLocalSession(client)" in client
+          assert "client.player == null || client.level == null" in client
+          cleanup = client.split("private static void cleanupLocalSession", 1)[1].split("private static void endLocalPodSession", 1)[0]
+          for state in ("podSession = false", "remoteControl = false", "transitionActive = false",
+                        "remoteRobotId = -1", "pendingInventoryOpen = false",
+                        "localBodyStateSaved = false", "sessionPlayer = null", "podPos = null",
+                        "remoteCameraRotationInitialized = false", "THERMAL_HIGHLIGHTED.clear()"):
+              assert state in cleanup, f"Missing client teardown state: {state}"
+          assert "body.noPhysics = previousNoPhysics" in cleanup
+          assert "body.setNoGravity(previousNoGravity)" in cleanup
+          assert "body.setPose(previousPlayerPose)" in cleanup
+          assert "client.options.setCameraType(previousCameraType)" in cleanup
+          assert "StasisPodClient.isPodSession()" in mixins and "ci.cancel()" in mixins
+          assert "this.keyPresses = Input.EMPTY" in keyboard and "this.moveVector = Vec2.ZERO" in keyboard
+          print("STASIS_POD_ISOLATION_OK server_player_position=pod client_camera=robot")
+          print("STASIS_POD_CLIENT_TEARDOWN_OK disconnect=registered null_world=guarded idempotent=true")
+          PY
+
       - name: Verify jetpack physics, Python API and remote controls
         shell: bash
         run: |
@@ -1116,6 +1151,11 @@ jobs:
           assert "private static final int DOWN = 128" in sessions and "| DOWN" in sessions
           assert "setRemoteControlInput(forward, strafe, jumpPressed, downPressed)" in sessions
           assert "private static final int DOWN = 128" in client and "keyShift.isDown()" in client
+          assert "KeyMappingHelper.registerKeyMapping" in client and "InputConstants.KEY_J" in client
+          assert "jetpackToggleKey.consumeClick()" in client and "toggleJetpack" in payload
+          assert "session.previousJetpackToggle" in sessions
+          assert "robot.setJetpackEnabled(!robot.isJetpackEnabled())" in sessions
+          assert "boolean remoteMenuOpen = isRemoteMenuOpen(client)" in client
           assert "int buttons" in payload
           print("ROBOT_JETPACK_OK synced=true gravity_toggle=true vertical_collision_actions=true battery_drain=100 auto_off=1 particles=true")
           print("ROBOT_JETPACK_API_OK jetpack=True up() down() stasis=SPACE+SHIFT")
