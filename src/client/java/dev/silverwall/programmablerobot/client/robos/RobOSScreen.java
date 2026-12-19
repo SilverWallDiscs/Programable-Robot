@@ -178,15 +178,24 @@ public final class RobOSScreen extends Screen {
     private void rebuildDesktopIcons() {
         Map<String, Point> old = new HashMap<>(iconPositions);
         icons.clear();
-        addIcon("computer", "My Computer", DesktopIcon.Type.COMPUTER, null, "cyan", 20, 46, old);
-        addIcon("terminal", "Terminal", DesktopIcon.Type.TERMINAL, null, "green", 20, 132, old);
-        addIcon("system", "System Info", DesktopIcon.Type.SYSTEM, null, "purple", 20, 218, old);
-        addIcon("help", "Documentation", DesktopIcon.Type.HELP, null, "amber", 20, 304, old);
-        int columns = Math.max(1, Math.min(6, (width - 122) / 92));
+        int columns = Math.max(1, Math.min(8, (width - 24) / 88));
+        DesktopIcon.Type[] appTypes = {
+                DesktopIcon.Type.COMPUTER, DesktopIcon.Type.TERMINAL,
+                DesktopIcon.Type.SYSTEM, DesktopIcon.Type.HELP
+        };
+        String[] appIds = {"computer", "terminal", "system", "help"};
+        String[] appNames = {"My Computer", "Terminal", "System Info", "Documentation"};
+        String[] appColors = {"cyan", "green", "purple", "amber"};
+        for (int i = 0; i < appTypes.length; i++) {
+            int x = 12 + (i % columns) * 88;
+            int y = 38 + (i / columns) * 86;
+            addIcon(appIds[i], appNames[i], appTypes[i], null, appColors[i], x, y, old);
+        }
         for (int i = 0; i < robots.size(); i++) {
             RobotInfo robot = robots.get(i);
-            int x = 112 + (i % columns) * 92;
-            int y = 46 + (i / columns) * 92;
+            int slot = appTypes.length + i;
+            int x = 12 + (slot % columns) * 88;
+            int y = 38 + (slot / columns) * 86;
             addIcon(robot.root(), robot.name(), DesktopIcon.Type.ROBOT,
                     robot.root(), robot.color(), x, y, old);
         }
@@ -333,7 +342,7 @@ public final class RobOSScreen extends Screen {
         int accent = icon.type == DesktopIcon.Type.ROBOT
                 ? RobOSTheme.accent(icon.color) : appAccent(icon.type);
         if (icon.type == DesktopIcon.Type.ROBOT) {
-            drawRobotAvatar(graphics, x + 21, y + 4, accent, 1);
+            drawRobotAvatar(graphics, x + 23, y + 9, accent, 0);
         } else {
             drawAppIcon(graphics, x + 17, y + 3, icon.type, accent);
         }
@@ -413,8 +422,11 @@ public final class RobOSScreen extends Screen {
         graphics.fill(x, y, x + 15, y + 14, close ? 0xFF5A2637 : 0xFF1D4056);
         graphics.fill(x, y, x + 15, y + 1, close ? RobOSTheme.RED : RobOSTheme.CYAN_DIM);
         if (close) {
-            graphics.fill(x + 4, y + 4, x + 11, y + 5, RobOSTheme.TEXT);
-            graphics.fill(x + 7, y + 2, x + 8, y + 12, RobOSTheme.TEXT);
+            // A true diagonal X (the old vertical stroke looked like a T).
+            for (int i = 0; i < 7; i++) {
+                graphics.fill(x + 4 + i, y + 4 + i, x + 5 + i, y + 5 + i, RobOSTheme.TEXT);
+                graphics.fill(x + 10 - i, y + 4 + i, x + 11 - i, y + 5 + i, RobOSTheme.TEXT);
+            }
         } else {
             graphics.fill(x + 4, y + 7, x + 11, y + 8, RobOSTheme.TEXT);
         }
@@ -669,8 +681,17 @@ public final class RobOSScreen extends Screen {
     }
 
     private RobOSWindow createWindow(RobOSWindow.Type type, String title, String robotRoot) {
-        int w = Math.min(type == RobOSWindow.Type.EDITOR ? 530 : 460, width - 26);
-        int h = Math.min(type == RobOSWindow.Type.EDITOR ? 360 : 300, height - TASKBAR_HEIGHT - 30);
+        // Keep windows at a similar physical size across Minecraft GUI scales.
+        // GUI scale 2 halves the available logical resolution; scale 3 is intentionally
+        // allowed to be slightly larger than scale 2.
+        double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
+        double scaleThreeBoost = guiScale >= 3.0 ? 1.12 : 1.0;
+        int baseWidth = type == RobOSWindow.Type.EDITOR ? 530 : 460;
+        int baseHeight = type == RobOSWindow.Type.EDITOR ? 360 : 300;
+        int w = Math.min(baseWidth, Math.max(210,
+                Math.min(width - 26, (int) Math.round(width * 0.28 * scaleThreeBoost))));
+        int h = Math.min(baseHeight, Math.max(160,
+                Math.min(height - TASKBAR_HEIGHT - 30, (int) Math.round(height * 0.34 * scaleThreeBoost))));
         int offset = (windows.size() % 5) * 18;
         int maxX = Math.max(8, width - w - 8);
         int maxY = Math.max(30, height - TASKBAR_HEIGHT - h - 6);
@@ -959,6 +980,10 @@ public final class RobOSScreen extends Screen {
                 window.x = Math.max(0, Math.min(width - 80, (int) mouseX - dragOffsetX));
                 window.y = Math.max(25, Math.min(height - TASKBAR_HEIGHT - 28,
                         (int) mouseY - dragOffsetY));
+                if (editorWidget != null && window.id.equals(editorWidgetWindowId)) {
+                    editorWidget.setX(window.x + 10);
+                    editorWidget.setY(window.y + 55);
+                }
             }
             return true;
         }
