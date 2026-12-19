@@ -37,10 +37,15 @@
 - [x] Add catalog, registry, result-type and full API compiler tests.
 
 ## Phase 5 — Visual editor
-- [ ] Extract FlowEditorWidget, FlowCanvas, FlowPalette and inspector.
-- [ ] Add zoom, pan, grid, minimap, culling, palette search and typed bezier wires.
-- [ ] Add selection, copy/paste, undo/redo, frames, comments and validation display.
-- [ ] Preserve RobOSTheme, GUI scale and the Python editor.
+- [x] Drive the RobOS Flow canvas from the shared v2 Workflow model and all registered node schemas.
+- [x] Add category-based node palette, text search, typed parameter inspector and required-upgrade hints.
+- [x] Add zoom, pan, grid, minimap, viewport culling and typed bezier connections.
+- [x] Add multi-selection, marquee selection, group dragging, duplicate, undo/redo, frames and comment cards.
+- [x] Add graph validation feedback and generated-Python preview; preserve save/run/stop actions.
+- [x] Preserve RobOSTheme, GUI scale, workspace windows and the existing Python editor.
+- [ ] Extract FlowEditorWidget, FlowCanvas, FlowPalette and inspector into separate UI classes.
+- [ ] Add clipboard copy/paste and editable/deletable frame and comment tools.
+- [ ] Add direct Python export and import workflow actions; file-based .rflow opening remains supported.
 
 ## Phase 6 — Server-authoritative execution
 - [ ] Send the graph instead of generated Python.

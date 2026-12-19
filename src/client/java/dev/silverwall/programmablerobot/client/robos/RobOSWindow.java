@@ -1,5 +1,12 @@
 package dev.silverwall.programmablerobot.client.robos;
 
+import dev.silverwall.programmablerobot.flow.registry.FlowNodeCategory;
+
+import java.util.ArrayDeque;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.Deque;
+
 /** Mutable state for a window managed by the RobOS desktop. */
 final class RobOSWindow {
     enum Type { WORKSPACE, EDITOR, FLOW, LOGS, FILE_VIEWER, TERMINAL, SYSTEM, HUB }
@@ -25,6 +32,15 @@ final class RobOSWindow {
     RobOSFlowGraph flowGraph;
     String selectedFlowNodeId;
     String connectingFlowNodeId;
+    String connectingFlowPortId;
+    final Set<String> selectedFlowNodeIds = new LinkedHashSet<>();
+    final Deque<String> flowUndo = new ArrayDeque<>();
+    final Deque<String> flowRedo = new ArrayDeque<>();
+    boolean flowPaletteOpen;
+    String flowPaletteSearch = "";
+    FlowNodeCategory flowPaletteCategory = FlowNodeCategory.TRIGGER;
+    int flowPaletteScroll;
+    int flowInspectorScroll;
     String draggingFlowNodeId;
     int flowDragOffsetX, flowDragOffsetY;
     double flowZoom = 1.0D;
