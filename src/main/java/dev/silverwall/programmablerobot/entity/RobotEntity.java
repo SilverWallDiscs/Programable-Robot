@@ -1149,7 +1149,9 @@ public final class RobotEntity extends PathfinderMob {
                 raw.contains("..") || !raw.matches("[A-Za-z0-9 _./-]+")) return null;
         String path = raw.equals("robot/main.py") ? "main.py" : raw;
         if (path.equals("logs/latest.log")) return path;
-        if (!(path.endsWith(".py") || path.endsWith(".txt"))) return null;
+        String extensionPath = path.toLowerCase(java.util.Locale.ROOT);
+        if (!(extensionPath.endsWith(".py") || extensionPath.endsWith(".txt") ||
+                extensionPath.endsWith(".rflow"))) return null;
         return path;
     }
 

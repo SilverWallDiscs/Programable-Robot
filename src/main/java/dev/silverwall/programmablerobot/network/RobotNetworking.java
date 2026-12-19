@@ -37,6 +37,12 @@ public final class RobotNetworking {
             String action = payload.action();
             String file = payload.file();
 
+            if (action.equals("refresh")) {
+                ServerPlayNetworking.send(player, new ComputerExplorerPayload(
+                        pos, computer.getExplorerEntries(level)));
+                return;
+            }
+
             if (action.equals("open")) {
                 if (file.startsWith("help/")) {
                     String helpContent = computer.readFile(file);

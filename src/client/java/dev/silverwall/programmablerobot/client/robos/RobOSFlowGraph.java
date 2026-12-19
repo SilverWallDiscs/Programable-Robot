@@ -9,8 +9,8 @@ import java.util.Set;
 
 /** Serializable visual program graph used by the RobOS Flow editor. */
 final class RobOSFlowGraph {
-    static final int NODE_WIDTH = 122;
-    static final int NODE_HEIGHT = 62;
+    static final int NODE_WIDTH = 154;
+    static final int NODE_HEIGHT = 74;
     private static final int MAX_NODES = 48;
 
     static final class Node {
@@ -31,7 +31,7 @@ final class RobOSFlowGraph {
 
     static RobOSFlowGraph createDefault() {
         RobOSFlowGraph graph=new RobOSFlowGraph();
-        graph.nodes.add(new Node("node-1","START",18,22,"Program starts",null));
+        graph.nodes.add(new Node("node-1","START",72,72,"Program starts",null));
         graph.nextId=2;
         return graph;
     }

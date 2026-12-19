@@ -27,6 +27,9 @@ final class RobOSWindow {
     String connectingFlowNodeId;
     String draggingFlowNodeId;
     int flowDragOffsetX, flowDragOffsetY;
+    double flowZoom = 1.0D;
+    double flowPanX;
+    double flowPanY;
     boolean flowDirty;
 
     RobOSWindow(String id, Type type, String title, int x, int y, int width, int height,
