@@ -8,7 +8,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
 /** Robot telemetry HUD and distance-dependent analog static while remotely piloting. */
@@ -65,9 +64,9 @@ public final class StasisPodHud {
                                           double distance) {
         if (!Double.isFinite(distance) || distance < 30.0D) return;
 
-        float progress = Mth.clamp((float) ((distance - 30.0D) / 10.0D), 0.0F, 1.0F);
+        float progress = Math.max(0.0F, Math.min(1.0F, (float) ((distance - 30.0D) / 10.0D)));
         float opacity = 0.99F - progress * 0.79F;
-        int alpha = Mth.clamp(Math.round(opacity * 255.0F), 0, 255);
+        int alpha = Math.max(0, Math.min(255, Math.round(opacity * 255.0F)));
         int color = (alpha << 24) | 0x00FFFFFF;
 
         // Draw the 256x256 grain as a real repeating tile, cropping only the
@@ -101,9 +100,9 @@ public final class StasisPodHud {
 
     private static void renderTelemetry(GuiGraphicsExtractor graphics, Minecraft client,
                                         RobotEntity robot, int width, int height, double podDistance) {
-        int battery = Mth.clamp(robot.getBatteryLevel(), 0, 100);
+        int battery = Math.max(0, Math.min(100, robot.getBatteryLevel()));
         float maxHealth = Math.max(1.0F, robot.getMaxHealth());
-        float health = Mth.clamp(robot.getHealth(), 0.0F, maxHealth);
+        float health = Math.max(0.0F, Math.min(maxHealth, robot.getHealth()));
         float healthPercent = health / maxHealth;
 
         drawBar(graphics, client, "BATTERY", battery + "%", battery / 100.0F, 42, 48);
@@ -137,7 +136,7 @@ public final class StasisPodHud {
         graphics.text(client.font, value, valueX, y - 12, 0xFF75BFFF);
         blitAtlas(graphics, 68, 36, 72, 12, x, y);
 
-        int fillWidth = Math.round(68.0F * Mth.clamp(progress, 0.0F, 1.0F));
+        int fillWidth = Math.round(68.0F * Math.max(0.0F, Math.min(1.0F, progress)));
         if (fillWidth > 0) {
             graphics.blit(GuiPipeline.TEXTURED, HUD_ATLAS,
                     x + 2, y + 2, 68.0F, 50.0F,
