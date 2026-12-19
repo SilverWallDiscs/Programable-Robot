@@ -1,0 +1,47 @@
+§b+======================================================================+
+§b|                   WORLD INTERACTION COMMANDS                          |
+§b+======================================================================+
+
+§e break_block() / mine()
+§d look("north")
+§d if break_block():
+§d     print("Block mined")
+§fMines the block in the robot's line of sight using its held tool.
+§fNormal reach: 6 blocks. LONG ARM reach: 12 blocks.
+§fmine() is an alias for break_block().
+
+§e hit()
+§d if hit():
+§d     print("Target attacked")
+§fAttacks a living entity in front of the robot.
+§fNormal reach: 5 blocks. LONG ARM reach: 10 blocks.
+§fA solid block between robot and target blocks the hit.
+
+§e use(item_name=None)
+§d use()
+§d use("minecraft:bone_meal")
+§fInteracts with the first valid target in the sight line.
+§fWithout an argument, uses the item in the robot's hand.
+§fWith an item ID, uses a matching item from hand or inventory.
+§fReturns a short result message.
+
+§e place_block()
+§d if place_block():
+§d     print("Placed")
+§fAttempts to place the BlockItem currently held by the robot.
+§fReturns True/False.
+
+§e harvest()
+§d harvest()
+§fRequires FARMING MODULE. Harvests a mature supported crop
+§f(wheat, carrots, potatoes or beetroot) in the sight line.
+§fKnown crops can be replanted automatically after harvest.
+
+§e plant(item_name)
+§d plant("minecraft:wheat_seeds")
+§fRequires FARMING MODULE. Uses the selected seed/item on farmland.
+§fThe target must be farmland with air above it.
+
+§cBEFORE MINING OR PLACING
+§fLook at the intended target first. Equip the right tool.
+§fKeep inventory space free and check the boolean result.

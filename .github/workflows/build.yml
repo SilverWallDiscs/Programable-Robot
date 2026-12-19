@@ -745,10 +745,49 @@ jobs:
           computer_screen = Path(
               "src/client/java/dev/silverwall/programmablerobot/client/screen/ComputerScreen.java"
           ).read_text(encoding="utf-8")
-          assert "§b" in computer_guide and "§e[09] PYTHON TIPS" in computer_guide
-          assert "§amove()" in computer_guide and "§aprint(" in computer_guide
+          assert "HELP_DIRECTORIES" in computer_guide and "HELP_FILES" in computer_guide
+          assert "help/commands" in computer_guide and "help/examples" in computer_guide
+          assert "help/tutorials" in computer_guide and "getResourceAsStream" in computer_guide
           assert "drawInfoLine" in computer_screen and "legacyTextColor" in computer_screen
-          assert '"config/info.txt".equals(currentFile)' in computer_screen
+          assert 'file == null ? "help/info.txt" : file' in computer_screen
+          assert 'currentFile.startsWith("help/")' in computer_screen
+          assert 'selectedPath.startsWith("help/")' in computer_screen
+          assert 'new ComputerOpenPayload(pos, "help/info.txt"' in interactions
+          help_root = Path("src/main/resources/assets/programmable_robot/computer")
+          required_help = [
+              "help/info.txt", "help/upgrades.txt", "help/examples.txt", "help/tutorial.txt",
+              "help/commands/movement.txt", "help/commands/perception.txt",
+              "help/commands/world_actions.txt", "help/commands/inventory.txt",
+              "help/commands/files_and_output.txt", "help/commands/automation_and_status.txt",
+              "help/commands/upgrade_tools.txt", "help/examples/01_patrol.txt",
+              "help/examples/02_mining.txt", "help/examples/03_farming.txt",
+              "help/examples/04_storage.txt", "help/examples/05_scanner.txt",
+              "help/examples/06_network.txt", "help/examples/07_return_home.txt",
+              "help/tutorials/01_first_program.txt", "help/tutorials/02_move_and_turn.txt",
+              "help/tutorials/03_sensing.txt", "help/tutorials/04_mining_using.txt",
+              "help/tutorials/05_inventory_chests.txt", "help/tutorials/06_modules_files.txt",
+              "help/tutorials/07_upgrade_walkthrough.txt", "help/tutorials/08_safe_long_running.txt",
+              "help/tutorials/09_jetpack_remote_control.txt",
+          ]
+          for relative in required_help:
+              document = help_root / relative
+              assert document.is_file(), f"Missing built-in computer guide: {relative}"
+              content = document.read_text(encoding="utf-8")
+              assert "§" in content and len(content) > 100, f"Guide must be populated and color-formatted: {relative}"
+          combined_commands = "\\n".join(
+              (help_root / relative).read_text(encoding="utf-8")
+              for relative in required_help if "/commands/" in relative
+          )
+          for command in ("move(", "look(", "jump(", "move_to(", "follow_path(",
+                          "looking(", "detect(", "inspect(", "surround(", "scan_entities(",
+                          "scan_blocks(", "break_block(", "mine(", "hit(", "use(",
+                          "place_block(", "harvest(", "plant(", "inv(", "has(",
+                          "equip(", "drop(", "transfer(", "read_file(", "import ",
+                          "wget(", "pastebin(", "battery(", "ischarging(", "home(",
+                          "jetpack(", "wander(", "stop_wander(", "name(", "say(", "log(",
+                          "sleep("):
+              assert command in combined_commands, f"Missing command documentation: {command}"
+          print(f"COMPUTER_HELP_OK documents={len(required_help)} directories=4 colored=true readonly=true")
           assert "PICK UP" in screen and "EntityPortraitWidget" in screen
           assert "SCREEN_WIDTH = 196" in screen and "SCREEN_HEIGHT = 276" in screen, "Robot screen is not compact"
           assert "drawSlotGrid" in screen, "Inventory slot grids are not drawn"

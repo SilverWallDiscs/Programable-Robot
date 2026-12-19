@@ -1,0 +1,19 @@
+§bEXAMPLE 05 // SURVEY THE AREA
+§7Requires: SCANNER for scan_blocks(); scan_entities works without it.
+
+§dname("Surveyor")
+§dnearby = scan_entities(12)
+§dprint("Entity count:", len(nearby))
+§dfor entity in nearby:
+§d    print(entity["type"], entity["name"], entity["distance"])
+§d
+§dprint("Blocks around me:", surround())
+§d
+§d# Use this block scan only after installing SCANNER:
+§d# ores = scan_blocks("minecraft:diamond_ore", 24)
+§d# print("Ore matches:", len(ores))
+
+§aWHAT TO NOTICE
+§f- scan_entities() returns dictionaries with names and coordinates.
+§f- scan_blocks() checks loaded chunks and returns up to 32 matches.
+§f- Use exact namespaced block IDs.

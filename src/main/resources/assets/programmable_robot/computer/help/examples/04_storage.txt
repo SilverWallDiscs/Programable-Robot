@@ -1,0 +1,18 @@
+§bEXAMPLE 04 // MOVE ITEMS FROM A CHEST
+§7Requires: a chest/container directly in front of the robot.
+
+§dname("Quartermaster")
+§dlook("north")
+§dprint("Before:", inv("minecraft:iron_ingot"))
+
+§dreceived = transfer("minecraft:iron_ingot", "r", 16)
+§dprint("Moved from chest to robot:", received)
+§dprint("After:", inv("minecraft:iron_ingot"))
+
+§dlook("east")
+§dsent = transfer("minecraft:cobblestone", "s", 32)
+§dprint("Moved from robot to chest:", sent)
+
+§aDIRECTION KEY
+§a"r" §7Container -> robot.
+§a"s" §7Robot -> container.

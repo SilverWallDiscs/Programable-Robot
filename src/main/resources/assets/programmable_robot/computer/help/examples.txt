@@ -1,0 +1,30 @@
+§b+======================================================================+
+§b|                         EXAMPLE PROGRAMS                             |
+§b+======================================================================+
+§fThese are complete starting points, not automatic tasks.
+§fStudy them, then adapt the code in your robot's main.py.
+
+§e[ BASIC PROGRAMS ]
+§aexamples/01_patrol.txt §7Walk a short patrol and report progress.
+§aexamples/02_mining.txt §7Mine a visible block and inspect inventory.
+§aexamples/03_farming.txt §7Harvest and plant crops with Farming Module.
+
+§e[ WORKFLOWS ]
+§aexamples/04_storage.txt §7Move items between robot and chest.
+§aexamples/05_scanner.txt §7Survey entities and block types with Scanner.
+§aexamples/06_network.txt §7Download and import a Python module.
+§aexamples/07_return_home.txt §7Return to a nearby Charging Station.
+
+§e[ HOW TO USE AN EXAMPLE ]
+§f1. Open an example file and read its requirements.
+§f2. Open your robot's main.py.
+§f3. Copy the useful code and adapt names, directions and amounts.
+§f4. Press SAVE, then RUN.
+§f5. Review logs/latest.log for output or errors.
+
+§cIMPORTANT
+§fSome examples need an upgrade, a suitable tool, an item in inventory,
+§for a target block/entity in front of the robot. Check requirements first.
+
+§dTIP: §7Use one example at a time while learning. Add sleep(0.2)
+§7inside repeated actions to keep scripts responsive.

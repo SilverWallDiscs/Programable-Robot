@@ -1,0 +1,65 @@
+§b+======================================================================+
+§b|                  PROGRAMMABLE ROBOT // HELP CENTER                     |
+§b|                         COMPUTER HANDBOOK                               |
+§b+======================================================================+
+
+§eWELCOME, OPERATOR!
+§fThis computer is the workspace for nearby programmable robots.
+§fOpen the folders below to learn Python commands, modules and workflows.
+
+§a[ QUICK START ]
+§f1. Place this COMPUTER block and open it.
+§f2. Place a robot nearby, or use:
+§d   /summon programmable_robot:robot
+§f3. Select the robot folder marked with its name.
+§f4. Open §amain.py§f, write Python, then press §aSAVE§f and §aRUN§f.
+§f5. Check §alogs/latest.log§f for program output and errors.
+
+§a[ COMPUTER HELP ]
+§bhelp/info.txt §7This overview and workspace map.
+§bhelp/upgrades.txt §7All 15 modules, effects and crafting materials.
+§bhelp/examples.txt §7Index of complete example programs.
+§bhelp/tutorial.txt §7Step-by-step learning path.
+§bhelp/commands/ §7Detailed command reference, grouped by purpose.
+§bhelp/examples/ §7Longer programs you can adapt.
+§bhelp/tutorials/ §7Individual lessons with instructions.
+
+§a[ EACH ROBOT HAS ITS OWN FILES ]
+§dROBOT_NAME/main.py         §7Main program. SAVE, RUN and STOP.
+§dROBOT_NAME/modules/        §7Reusable Python modules.
+§dROBOT_NAME/config/         §7Your own settings and text files.
+§dROBOT_NAME/logs/latest.log §7Program output, status and errors.
+
+§fThe built-in COMPUTER/help folder is not the same as a robot's
+§fconfig folder. Robot files belong to that robot and travel with it.
+§fThey remain available when the robot leaves computer range.
+
+§a[ CONNECTION RANGE ]
+§fWithout ANTENNA: a robot must be within 3 blocks of the computer.
+§fWith ANTENNA: computer connection reaches up to 35 blocks.
+§fOne computer can list up to 24 nearby robots.
+§fStasis Pod control reaches 40 blocks normally, or 120 with ANTENNA.
+
+§a[ EDITOR CONTROLS ]
+§eLEFT-CLICK §7Open a file, or expand/collapse a folder.
+§eRIGHT-CLICK §7Open the file/folder context menu.
+§eNEW FILE §7Create a .py program or a .txt document.
+§eNEW FOLDER §7Create a folder in the selected robot workspace.
+§eSAVE §7Save the selected file. Changes also autosave.
+§eRUN §7Execute the selected robot's main.py.
+§eSTOP §7Request the running program to stop.
+§cBUILT-IN HELP FILES ARE READ-ONLY.
+§fCreate and edit your own files inside a robot folder.
+
+§a[ PYTHON BASICS ]
+§fUse variables, functions, if/else, for/while loops, lists,
+§fdictionaries, imports and normal Python expressions.
+§dprint("Hello") §7writes to the robot log, not public chat.
+§dsay("Hello!") §7sends a message to server chat.
+§dsleep(0.2) §7pauses a running script briefly.
+§dname("Scout") §7renames the robot and its Explorer folder.
+
+§dSTART HERE
+§fRead tutorials/01_first_program.txt, then try examples/01_patrol.txt.
+§fUse sleep() inside long loops so STOP and server ticks stay responsive.
+§8+======================================================================+

@@ -1,0 +1,23 @@
+§bEXAMPLE 02 // MINE A VISIBLE BLOCK
+§7Requires: a suitable tool in the robot's hand or inventory.
+
+§dname("Miner")
+§dlook("north")
+§dprint("Target:", looking(6))
+
+§dif has("minecraft:iron_pickaxe"):
+§d    equip("minecraft:iron_pickaxe")
+§d
+§dmined = break_block()
+§dprint("Mining successful:", mined)
+§dprint("Inventory:", inv())
+§d
+§dif mined:
+§d    log("Mining task completed")
+§delse:
+§d    log("Mining failed; check target, tool and reach")
+
+§aWHAT TO NOTICE
+§f- The robot mines the block its sight line hits.
+§f- LONG ARM increases mining reach to 12 blocks.
+§f- Clear inventory space before collecting drops.

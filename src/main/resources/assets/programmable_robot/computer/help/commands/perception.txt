@@ -1,0 +1,53 @@
+§b+======================================================================+
+§b|                    SENSING AND SCANNING COMMANDS                      |
+§b+======================================================================+
+
+§e looking(distance=5)
+§d target = looking()
+§d farther = looking(20)
+§fReads the block or living entity in the robot's line of sight.
+§fNormal reach is up to 32 blocks; LONG ARM raises it to 64.
+§fReturns a Minecraft ID such as minecraft:stone or minecraft:zombie.
+
+§e detect(direction)
+§d block_id = detect("front")
+§d block_id = detect("north")
+§fReads the adjacent block ID in a relative or cardinal direction.
+§fAlso accepts forward/front/ahead, back/behind, left and right.
+
+§e inspect(direction="front")
+§d details = inspect("front")
+§d print(details["block"], details["hardness"])
+§fReturns block, x/y/z, air, solid, hardness, fluid, light
+§fand block_entity information.
+
+§e surround()
+§d nearby = surround()
+§d print(nearby["north"], nearby["forward"])
+§fReturns the six adjacent blocks and five blocks ahead.
+
+§e can_move(direction)
+§d if can_move("east"):
+§d     move("east")
+§fChecks whether a safe horizontal step is possible. Returns True/False.
+
+§e scan_entities(radius=5)
+§d targets = scan_entities(16)
+§fReturns nearby entities with ID, name, coordinates, distance
+§fand health when available.
+§fNormal maximum: 32-block radius and 64 results.
+§fWith SCANNER: 64-block radius and up to 256 results.
+
+§e scan_blocks(block_id, radius=32)
+§d ores = scan_blocks("minecraft:diamond_ore", 24)
+§fRequires SCANNER. Searches loaded chunks for the exact block ID.
+§fRadius is 1-32 and the result list is limited to 32 matches.
+
+§e coords()
+§d position = coords()
+§d print(position["x"], position["y"], position["z"])
+§fReturns a dictionary containing the robot's current x, y and z.
+
+§cSCANNING TIPS
+§fUse exact namespaced IDs, for example minecraft:iron_ore.
+§fA scan does not load missing chunks. Unloaded areas are skipped.

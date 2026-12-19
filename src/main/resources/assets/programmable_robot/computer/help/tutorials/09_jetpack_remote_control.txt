@@ -1,0 +1,29 @@
+§bTUTORIAL 09 // STASIS POD AND MINI JETPACK
+§fGoal: pilot a robot remotely and use vertical controls.
+
+§eSTEP 1 - PREPARE THE ROBOT
+§fInstall MINI JETPACK and charge the battery above 1%.
+§fInstall ANTENNA if you need extended remote-control range.
+
+§eSTEP 2 - ENTER A STASIS POD
+§fUse the Stasis Pod and select a robot from its list.
+§fNormal link range is 40 blocks; ANTENNA extends it to 120.
+
+§eSTEP 3 - TOGGLE THE JETPACK
+§fDefault key: J. The key can be changed in Controls.
+§fYou can also toggle it from a program:
+§djetpack(True)
+§djetpack(False)
+
+§eSTEP 4 - MOVE VERTICALLY
+§dup()
+§ddown()
+§fVertical movement requires the jetpack to be enabled.
+§fWhile enabled, the robot uses battery more quickly.
+
+§eSTEP 5 - USE THERMAL VISION
+§fInstall THERMAL VISOR to outline living entities while piloting.
+§fThe visor highlights living targets within 32 blocks.
+
+§cEXIT SAFELY
+§fReturn to the pod when finished and recharge the robot.

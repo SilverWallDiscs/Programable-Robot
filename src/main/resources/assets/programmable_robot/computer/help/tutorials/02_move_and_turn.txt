@@ -1,0 +1,30 @@
+§bTUTORIAL 02 // MOVE AND TURN
+§fGoal: understand directions and detect blocked movement.
+
+§eSTEP 1 - FACE A DIRECTION
+§dlook("north")
+§flook() accepts north, south, east and west.
+
+§eSTEP 2 - MOVE ONE BLOCK
+§dmove()
+§dmove("left")
+§dmove("forward")
+§fmove() defaults to forward. Relative directions include left/right
+§fand back; cardinal directions include north/south/east/west.
+
+§eSTEP 3 - CHECK THE RESULT
+§dif can_move("east"):
+§d    move("east")
+§delse:
+§d    print("East is blocked")
+
+§eSTEP 4 - WALK TO A COORDINATE
+§dposition = coords()
+§dmove_to(position["x"] + 3, position["y"], position["z"])
+§fmove_to() needs a safe route on the same Y level.
+
+§eSTEP 5 - USE A SHORT PATH
+§dfollow_path([(10, 64, 10), (11, 64, 10), (12, 64, 10)])
+§fThe command stops when a step cannot be completed.
+
+§cTIP: §7Use sleep(0.2) between repeated movement commands.

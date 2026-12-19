@@ -1,0 +1,28 @@
+§b+======================================================================+
+§b|                         TUTORIAL ROADMAP                              |
+§b+======================================================================+
+§fFollow these lessons in order. Each tutorial is a separate guide.
+
+§e[ START HERE ]
+§a01_first_program.txt §7Connect a robot and run your first Python script.
+§a02_move_and_turn.txt §7Walk, turn, jump and follow safe paths.
+§a03_sensing.txt §7Look, inspect blocks and scan nearby entities.
+
+§e[ WORK WITH THE WORLD ]
+§a04_mining_using.txt §7Mine, interact with targets and place blocks.
+§a05_inventory_chests.txt §7Equip tools, manage items and use chests.
+§a06_modules_files.txt §7Create modules, read files and understand logs.
+
+§e[ ADVANCED SYSTEMS ]
+§a07_upgrade_walkthrough.txt §7Choose modules and understand requirements.
+§a08_safe_long_running.txt §7Build loops that can be stopped safely.
+§a09_jetpack_remote_control.txt §7Pilot from a Stasis Pod with Mini Jetpack.
+
+§dRECOMMENDED ROUTE
+§fStart with 01, then study commands/movement.txt and
+§fcommands/perception.txt. Try examples/01_patrol.txt next.
+§fDo not start with downloads or long automation loops.
+
+§cSAFETY FIRST
+§fTest new programs near the robot. Keep its battery charged.
+§fUse bounded loops while testing and keep STOP available.

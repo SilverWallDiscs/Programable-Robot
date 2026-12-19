@@ -1,0 +1,21 @@
+§bEXAMPLE 03 // HARVEST AND PLANT
+§7Requires: FARMING MODULE and mature supported crops.
+
+§dname("Farmer")
+§dlook("north")
+§dif harvest():
+§d    print("Harvested a crop")
+§delse:
+§d    print("No mature supported crop in sight")
+
+§dif has("minecraft:wheat_seeds"):
+§d    planted = plant("minecraft:wheat_seeds")
+§d    print("Plant attempt:", planted)
+§delse:
+§d    print("No wheat seeds available")
+
+§dlog("Farm pass completed")
+
+§aSUPPORTED CROPS
+§fWheat, carrots, potatoes and beetroot.
+§fHarvest may replant the matching crop automatically when possible.

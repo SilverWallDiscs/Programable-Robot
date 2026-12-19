@@ -1,0 +1,30 @@
+§bTUTORIAL 01 // YOUR FIRST PROGRAM
+§fGoal: connect a robot, edit main.py and confirm that it runs.
+
+§eSTEP 1 - PLACE THE COMPUTER
+§fPlace the COMPUTER block and open it with right-click.
+
+§eSTEP 2 - ADD A ROBOT
+§fPlace a robot within 3 blocks, or summon one:
+§d/summon programmable_robot:robot
+§fA robot folder appears in the Explorer with its current name.
+
+§eSTEP 3 - OPEN main.py
+§fSelect the robot folder and click main.py.
+§fReplace the starter line with this program:
+
+§dname("Mochi")
+§dprint("Hello! I am", name())
+§dprint("My battery is", battery())
+
+§eSTEP 4 - SAVE AND RUN
+§fPress SAVE, then RUN. Output appears in:
+§aROBOT_NAME/logs/latest.log
+
+§eSTEP 5 - STOP AND EDIT
+§fPress STOP to request the script to stop. Change the greeting
+§fand run it again.
+
+§aSUCCESS CHECK
+§fIf latest.log contains your greeting, the first program worked.
+§fNext: tutorial 02_move_and_turn.txt.

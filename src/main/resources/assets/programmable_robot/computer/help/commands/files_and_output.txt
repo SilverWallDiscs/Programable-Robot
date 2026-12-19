@@ -1,0 +1,52 @@
+§b+======================================================================+
+§b|                       FILES AND OUTPUT                                |
+§b+======================================================================+
+
+§e read_file(path)
+§d source = read_file("config/settings.txt")
+§fReads a text file from the robot's own workspace.
+§fPaths are relative to the robot folder; do not start with a slash.
+§fReturns file contents, or None when the file does not exist.
+§fThe computer's built-in help files are not robot program files.
+
+§e import module_name
+§d import routes
+§fImports modules/routes.py, or routes.py from the robot root.
+§fCreate and save your module before importing it.
+
+§e print(*values)
+§d print("Battery:", battery())
+§fPython print output is written to logs/latest.log.
+§fIt does not send a public chat message.
+
+§e log(message)
+§d log("Reached the storage room")
+§fAdds an informational entry to latest.log and the server log.
+
+§e say(message)
+§d say("I am back at the base!")
+§fBroadcasts a message to server chat and records it in the log.
+
+§e name() / name(new_name)
+§d current_name = name()
+§d name("Scout")
+§fReads or changes the robot's name and Explorer folder label.
+
+§e sleep(seconds)
+§d sleep(0.2)
+§fPauses the program for 0-30 seconds. Use short pauses in loops.
+
+§cNETWORK DOWNLOADS - NETWORK MODULE REQUIRED
+§e wget(url, path="main.py")
+§d wget("https://example.org/tool.py", "modules/tool.py")
+§fDownloads public HTTPS text, maximum 32 KB. Private/local
+§faddresses are blocked. Only text content is accepted.
+
+§e pastebin(paste_id_or_url, path="main.py")
+§d pastebin("AbC1234", "modules/tool.py")
+§fDownloads a Pastebin raw paste by ID or pastebin.com URL only.
+§fThe same 32 KB public HTTPS restrictions apply.
+
+§cIMPORTANT
+§fUse read_file() to read; edit and save files in the computer UI.
+§fDownloads and imports work inside the robot's own workspace only.

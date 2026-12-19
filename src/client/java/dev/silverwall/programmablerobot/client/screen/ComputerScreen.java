@@ -55,11 +55,11 @@ public final class ComputerScreen extends Screen {
     public ComputerScreen(BlockPos computerPos, String file, String content, String status, String entries) {
         super(Component.literal("Programmable Robot"));
         this.computerPos = computerPos;
-        this.currentFile = file == null ? "config/info.txt" : file;
+        this.currentFile = file == null ? "help/info.txt" : file;
         this.source = content == null ? "" : content;
         this.status = status == null ? "UNKNOWN" : status;
         this.entriesText = entries == null ? "" : entries;
-        expanded.addAll(List.of("", "config"));
+        expanded.addAll(List.of("", "help"));
         parseEntries();
     }
 
@@ -74,8 +74,8 @@ public final class ComputerScreen extends Screen {
         }
         entries.sort(Comparator.comparing(Entry::path, String.CASE_INSENSITIVE_ORDER));
         if (entries.isEmpty()) {
-            entries.add(new Entry(true, "config", null));
-            entries.add(new Entry(false, "config/info.txt", null));
+            entries.add(new Entry(true, "help", null));
+            entries.add(new Entry(false, "help/info.txt", null));
         }
     }
 
@@ -88,7 +88,7 @@ public final class ComputerScreen extends Screen {
     }
 
     private boolean isReadOnly() {
-        return "config/info.txt".equals(currentFile) || currentFile.endsWith("logs/latest.log");
+        return currentFile != null && (currentFile.startsWith("help/") || currentFile.endsWith("logs/latest.log"));
     }
 
     private boolean isMain() { return isMainPath(currentFile); }
@@ -102,7 +102,7 @@ public final class ComputerScreen extends Screen {
             int slash = path.indexOf('/');
             if (slash > 0) return path.substring(0, slash) + "/main.py";
         }
-        return "config/info.txt";
+        return "help/info.txt";
     }
     private boolean isPythonFile() { return currentFile != null && currentFile.toLowerCase().endsWith(".py"); }
 
@@ -343,7 +343,7 @@ public final class ComputerScreen extends Screen {
     private void deleteSelected() {
         contextMenu = false;
         if (selectedPath == null || selectedPath.isBlank() ||
-                isMainPath(selectedPath) || selectedPath.equals("config/info.txt") ||
+                isMainPath(selectedPath) || selectedPath.equals("help") || selectedPath.startsWith("help/") ||
                 selectedPath.endsWith("logs/latest.log") ||
                 (selectedPath.startsWith("@") && !selectedPath.contains("/"))) {
             status = "THIS ITEM IS PROTECTED";
@@ -592,7 +592,7 @@ public final class ComputerScreen extends Screen {
             for (int i = readOnlyScrollLine; i < Math.min(lines.length, readOnlyScrollLine + visibleLines); i++) {
                 String line = lines[i];
                 int lineY = viewY + (i - readOnlyScrollLine) * 10;
-                if ("config/info.txt".equals(currentFile)) {
+                if (currentFile.startsWith("help/")) {
                     drawInfoLine(graphics, line, viewX, lineY);
                 } else {
                     if (line.length() > 100) line = line.substring(0, 97) + "...";

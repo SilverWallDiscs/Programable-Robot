@@ -1,0 +1,21 @@
+§bEXAMPLE 06 // DOWNLOAD AND IMPORT A MODULE
+§7Requires: NETWORK MODULE and a public HTTPS text file.
+
+§dresult = wget(
+§d    "https://example.org/robot_tools.py",
+§d    "modules/robot_tools.py"
+§d)
+§dprint(result)
+
+§d# After a successful download, import the module:
+§d# import robot_tools
+§d# print(robot_tools)
+
+§aPASTEBIN OPTION
+§d# pastebin("PASTE_ID", "modules/robot_tools.py")
+
+§cNETWORK RULES
+§f- Only public HTTPS addresses are accepted.
+§f- Private and local network addresses are blocked.
+§f- Text files are limited to 32 KB.
+§f- pastebin() accepts a Pastebin ID or pastebin.com URL only.
