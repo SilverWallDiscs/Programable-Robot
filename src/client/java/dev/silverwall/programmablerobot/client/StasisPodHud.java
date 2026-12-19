@@ -28,7 +28,6 @@ public final class StasisPodHud {
         hideVanillaWhenPiloting(VanillaHudElements.AIR_BAR);
         hideVanillaWhenPiloting(VanillaHudElements.MOUNT_HEALTH);
         hideVanillaWhenPiloting(VanillaHudElements.HOTBAR);
-        hideVanillaWhenPiloting(VanillaHudElements.CROSSHAIR);
         HudElementRegistry.addLast(ProgrammableRobot.id("stasis_pod_hud"), StasisPodHud::render);
     }
 
@@ -57,15 +56,15 @@ public final class StasisPodHud {
     }
 
     /**
-     * No static inside 30 blocks. It fades from 99% texture opacity at 30 blocks
-     * to 20% at 40 blocks; the pod tether still enforces the 40-block limit.
+     * No static inside 30 blocks. It increases from 20% texture opacity at 30 blocks
+     * to 99% at 40 blocks; the pod tether still enforces the 40-block limit.
      */
     private static void renderStaticGrain(GuiGraphicsExtractor graphics, int width, int height,
                                           double distance) {
         if (!Double.isFinite(distance) || distance < 30.0D) return;
 
         float progress = Math.max(0.0F, Math.min(1.0F, (float) ((distance - 30.0D) / 10.0D)));
-        float opacity = 0.99F - progress * 0.79F;
+        float opacity = 0.20F + progress * 0.79F;
         int alpha = Math.max(0, Math.min(255, Math.round(opacity * 255.0F)));
         int color = (alpha << 24) | 0x00FFFFFF;
 
@@ -90,8 +89,7 @@ public final class StasisPodHud {
         blitAtlas(graphics, 68, 0, 32, 32, 8, height - 40);
         blitAtlas(graphics, 102, 0, 32, 32, width - 40, height - 40);
 
-        // Segmented ring and pentagon replace the vanilla crosshair.
-        blitAtlas(graphics, 0, 36, 64, 64, width / 2 - 32, height / 2 - 32);
+        // Keep Minecraft's vanilla crosshair untouched; the atlas reticle is intentionally unused.
 
         // Mechanical monitoring decorations on the upper-right and right edge.
         blitAtlas(graphics, 68, 64, 56, 20, width - 88, 48);

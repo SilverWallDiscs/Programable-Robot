@@ -268,8 +268,8 @@ jobs:
           assert "player.getAbilities().invulnerable = true" in sessions and "player.onUpdateAbilities()" in sessions and "player.noPhysics = true" in sessions
           assert "player.setCamera(player)" in sessions
           assert "public static float getOccupantYaw(Direction facing)" in pod
-          assert "return facing.toYRot() - 90.0F;" in pod, "All facings must use the same base occupant yaw"
-          assert "facing.getAxis()" not in pod, "Occupant yaw must not special-case EAST/WEST"
+          assert "float yaw = facing.toYRot() - 90.0F;" in pod, "Occupant yaw must start from the pod-facing rotation"
+          assert "return facing.getAxis() == Direction.Axis.Z ? yaw + 180.0F : yaw;" in pod, "Only NORTH/SOUTH facings need the additional half-turn"
           assert "StasisPodBlock.getOccupantYaw(facing)" in sessions and "StasisPodBlock.getOccupantYaw(facing)" in client
           connect_flow = sessions.split("private static void connect(ServerPlayer player", 1)[1].split("private static boolean openRemoteContainer", 1)[0]
           assert "player.setCamera(robot)" not in connect_flow, "Connecting must not switch the server camera before the white flash"
@@ -867,10 +867,11 @@ jobs:
           hud = (client_root / "StasisPodHud.java").read_text(encoding="utf-8")
           pod = (client_root / "StasisPodClient.java").read_text(encoding="utf-8")
           assert 'hud/robot_hud_atlas.png' in hud and 'hud/static_grain.png' in hud
-          assert 'VanillaHudElements.CROSSHAIR' in hud
+          assert 'VanillaHudElements.CROSSHAIR' not in hud and 'hideVanillaWhenPiloting(VanillaHudElements.CROSSHAIR)' not in hud
+          assert 'blitAtlas(graphics, 0, 36, 64, 64' not in hud, "The HUD atlas reticle must not replace the vanilla crosshair"
           assert 'getDistanceToPod(RobotEntity robot)' in pod
           assert 'distance < 30.0D' in hud and 'distance - 30.0D' in hud
-          assert '0.99F - progress * 0.79F' in hud
+          assert '0.20F + progress * 0.79F' in hud, "Static grain opacity must increase from 20% at 30 blocks to 99% at 40 blocks"
           assert 'y += ATLAS_SIZE' in hud and 'x += ATLAS_SIZE' in hud, "Static grain must be tiled, not stretched"
           assert all(token in hud for token in ('68, 36, 72, 12', '68.0F, 50.0F', '68, 64, 56, 20', '148, 36, 16, 64'))
           print("ROBOT_REMOTE_HUD_OK atlas=256x256 grain=256x256 tiled=true static=30-40_blocks opacity=99-20 hud=always_while_piloting")

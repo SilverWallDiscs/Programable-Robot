@@ -136,9 +136,10 @@ public final class StasisPodBlock extends BaseEntityBlock {
      * Steve_Position locator after the pod's horizontal model rotation.
      */
     public static float getOccupantYaw(Direction facing) {
-        // The Blockbench locator uses the same base rotation for all four
-        // horizontal facings; do not add an EAST/WEST-only half-turn.
-        return facing.toYRot() - 90.0F;
+        // The Blockbench locator's NORTH/SOUTH orientation is reversed relative
+        // to the model's horizontal rotation. EAST/WEST already match the base yaw.
+        float yaw = facing.toYRot() - 90.0F;
+        return facing.getAxis() == Direction.Axis.Z ? yaw + 180.0F : yaw;
     }
 
     public StasisPodBlock(Properties properties) {
