@@ -146,13 +146,116 @@ public final class FlowCompiler {
                     case "control.if_merge", "control.try_merge", "control.loop_end" ->
                             throw failure("STRUCTURAL_NODE_POSITION", "Structural node must be reached through its parent control node.",
                                     node.id(), null);
-                    default -> throw failure("COMPILER_NOT_REGISTERED",
-                            "No compiler handler is registered for '" + compilerKey + "'.", node.id(), null);
+                    default -> {
+                        if (compilerKey.startsWith("api.")) {
+                            compileRobotApiNode(node, compilerKey, indent);
+                        } else {
+                            throw failure("COMPILER_NOT_REGISTERED",
+                                    "No compiler handler is registered for '" + compilerKey + "'.", node.id(), null);
+                        }
+                    }
                 }
                 if (current == null || current.equals(stopAt)) return;
                 if (isControlNode(node.typeId())) continue;
                 current = target(node.id(), "next");
             }
+        }
+
+        private void compileRobotApiNode(Node node, String compilerKey, int indent) {
+            String[] parts = compilerKey.split("\\.", 3);
+            if (parts.length != 3 || !"api".equals(parts[0])) {
+                throw failure("API_COMPILER_KEY_INVALID", "Invalid RobotApi compiler key.", node.id(), null);
+            }
+            String resultKind = parts[1];
+            String operation = parts[2];
+            String expression = switch (operation) {
+                case "walk_force" -> "walk_force(" + string(node, "direction", "forward") + ")";
+                case "up" -> "up()";
+                case "down" -> "down()";
+                case "jump" -> parameter(node, "direction", "").isBlank()
+                        ? "jump()" : "jump(" + string(node, "direction", "") + ")";
+                case "jetpack" -> "jetpack(" + bool(node, "enabled", true) + ")";
+                case "move_to" -> "move_to(" + integer(node, "x", "0") + ", "
+                        + integer(node, "y", "64") + ", " + integer(node, "z", "0") + ")";
+                case "hit" -> "hit()";
+                case "place_block" -> "place_block()";
+                case "fix_position" -> "fix_position()";
+                case "harvest" -> "harvest()";
+                case "plant" -> "plant(" + string(node, "item", "minecraft:wheat_seeds") + ")";
+                case "home" -> "home()";
+                case "equip" -> "equip(" + string(node, "item", "minecraft:stone") + ")";
+                case "drop" -> parameter(node, "item", "").isBlank() ? "drop()"
+                        : "drop(" + string(node, "item", "") + ", " + integer(node, "amount", "64") + ")";
+                case "use_item" -> "use(" + string(node, "item", "minecraft:bone_meal") + ")";
+                case "transfer" -> "transfer(" + string(node, "item", "minecraft:cobblestone") + ", "
+                        + string(node, "direction", "r") + ", " + integer(node, "amount", "64") + ")";
+                case "wander" -> "wander(" + integer(node, "seconds", "0") + ")";
+                case "stop_wander" -> "stop_wander()";
+                case "sit" -> "sit()";
+                case "dance" -> "dance()";
+                case "looking" -> "looking(" + integer(node, "distance", "5") + ")";
+                case "detect" -> "detect(" + string(node, "direction", "front") + ")";
+                case "inspect" -> "inspect(" + string(node, "direction", "front") + ")";
+                case "can_move" -> "can_move(" + string(node, "direction", "forward") + ")";
+                case "scan_entities" -> "scan_entities(" + integer(node, "radius", "16") + ")";
+                case "scan_blocks" -> "scan_blocks(" + string(node, "block", "minecraft:stone")
+                        + ", " + integer(node, "radius", "16") + ")";
+                case "battery" -> "battery()";
+                case "is_charging" -> "ischarging()";
+                case "coords" -> "coords()";
+                case "inventory" -> "inv()";
+                case "count_item" -> "inv(" + string(node, "item", "minecraft:cobblestone") + ")";
+                case "has_item" -> "has(" + string(node, "item", "minecraft:cobblestone") + ")";
+                case "has_items" -> "has_items()";
+                case "surround" -> "surround()";
+                case "rename" -> "name(" + string(node, "name", "Robot") + ")";
+                case "log" -> "log(" + string(node, "message", "RobOS log entry") + ")";
+                case "wget" -> "wget(" + string(node, "url", "https://example.com/main.py")
+                        + ", " + string(node, "path", "main.py") + ")";
+                case "pastebin" -> "pastebin(" + string(node, "paste_id", "abc123")
+                        + ", " + string(node, "path", "main.py") + ")";
+                default -> throw failure("API_COMPILER_NOT_REGISTERED",
+                        "RobotApi operation '" + operation + "' has no compiler handler.", node.id(), null);
+            };
+
+            if ("void".equals(resultKind)) {
+                emit(node.id(), indent, expression);
+                return;
+            }
+
+            String resultName = parameter(node, "result", "").strip();
+            if (resultName.isEmpty()) {
+                emit(node.id(), indent, "log(str(" + expression + "))");
+                return;
+            }
+
+            Variable target = workflow.variables().stream()
+                    .filter(variable -> variable.name().equals(resultName)).findFirst()
+                    .orElseThrow(() -> failure("API_RESULT_VARIABLE_MISSING",
+                            "Result variable '" + resultName + "' is not declared.", node.id(), "result"));
+            emit(node.id(), indent, "_flow_vars[" + FlowExpressionCompiler.pythonString(target.id())
+                    + "] = " + expression);
+        }
+
+        private String string(Node node, String parameter, String fallback) {
+            return FlowExpressionCompiler.pythonString(parameter(node, parameter, fallback));
+        }
+
+        private String integer(Node node, String parameter, String fallback) {
+            try {
+                return Long.toString(Long.parseLong(parameter(node, parameter, fallback)));
+            } catch (NumberFormatException exception) {
+                throw failure("PARAMETER_INVALID", "Parameter '" + parameter + "' must be an integer.",
+                        node.id(), parameter);
+            }
+        }
+
+        private String bool(Node node, String parameter, boolean fallback) {
+            String value = parameter(node, parameter, Boolean.toString(fallback));
+            if ("true".equalsIgnoreCase(value)) return "True";
+            if ("false".equalsIgnoreCase(value)) return "False";
+            throw failure("PARAMETER_INVALID", "Parameter '" + parameter + "' must be true or false.",
+                    node.id(), parameter);
         }
 
         private String compileIf(Node node, int indent, int depth) {

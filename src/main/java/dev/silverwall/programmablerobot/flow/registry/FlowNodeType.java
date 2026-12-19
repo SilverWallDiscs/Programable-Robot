@@ -9,8 +9,8 @@ import java.util.Set;
 /**
  * Immutable node descriptor registered in the Flow SDK.
  *
- * <p>compilerKey is a stable dispatch identifier. The actual compiler binding
- * is introduced with the validator/compiler in Phase 3.</p>
+ * <p>compilerKey is a stable dispatch identifier used by FlowCompiler for
+ * built-in control-flow, data and RobotApi implementations.</p>
  */
 public record FlowNodeType(
         String id,

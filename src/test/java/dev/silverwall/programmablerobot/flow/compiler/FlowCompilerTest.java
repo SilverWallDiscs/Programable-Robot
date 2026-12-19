@@ -34,6 +34,56 @@ class FlowCompilerTest {
     }
 
     @Test
+    void compilesEveryRegisteredRobotApiNodeThroughTheRuntimeAliases() {
+        Workflow workflow = new Workflow("api-catalog", "Robot API catalog");
+        add(workflow, "start", "START");
+
+        String previous = "start";
+        int index = 0;
+        for (FlowNodeType type : FlowNodeRegistry.builtIns().all()) {
+            if (!type.compilerKey().startsWith("api.")) continue;
+            String nodeId = "api_" + index++ + "_" + type.id().toLowerCase(java.util.Locale.ROOT);
+            add(workflow, nodeId, type.id());
+            connect(workflow, previous, "next", nodeId, "in");
+            previous = nodeId;
+        }
+
+        FlowCompilationResult compiled = new FlowCompiler().compile(workflow);
+        assertEquals(38, index);
+        for (Node node : workflow.nodes()) {
+            if (node.id().startsWith("api_")) {
+                assertTrue(compiled.lineToNodeId().containsValue(node.id()),
+                        () -> "Missing source map entry for " + node.id());
+            }
+        }
+        assertTrue(compiled.source().contains("walk_force('forward')"));
+        assertTrue(compiled.source().contains("move_to(0, 64, 0)"));
+        assertTrue(compiled.source().contains("scan_blocks('minecraft:stone', 16)"));
+        assertTrue(compiled.source().contains("scan_entities(16)"));
+        assertTrue(compiled.source().contains("name('Robot')"));
+        assertTrue(compiled.source().contains("pastebin('abc123', 'main.py')"));
+        assertTrue(compiled.source().contains("log(str("));
+    }
+
+    @Test
+    void storesRobotApiReturnValuesInDeclaredTypedVariables() {
+        Workflow workflow = new Workflow("api-result", "API result");
+        workflow.addVariable(new Variable("var-battery", "battery_level", FlowDataType.NUMBER, "0"));
+        workflow.addVariable(new Variable("var-charging", "charging", FlowDataType.BOOL, "false"));
+        add(workflow, "start", "START");
+        add(workflow, "battery", "BATTERY", Map.of("result", "battery_level"));
+        add(workflow, "charging", "IS_CHARGING", Map.of("result", "charging"));
+        connect(workflow, "start", "next", "battery", "in");
+        connect(workflow, "battery", "next", "charging", "in");
+
+        FlowCompilationResult compiled = new FlowCompiler().compile(workflow);
+        assertTrue(compiled.source().contains("_flow_vars['var-battery'] = battery()"));
+        assertTrue(compiled.source().contains("_flow_vars['var-charging'] = ischarging()"));
+        assertEquals("battery", compiled.nodeIdForLine(lineOf(compiled.source(),
+                "_flow_vars['var-battery'] = battery()")).orElseThrow());
+    }
+
+    @Test
     void compilesSetVariableStatementsAndMapsThemToTheSetNode() {
         Workflow workflow = new Workflow("variables", "Set variable");
         workflow.addVariable(new Variable("var-counter", "counter", FlowDataType.NUMBER, "0"));

@@ -19,9 +19,15 @@ class FlowNodeRegistryTest {
     @Test
     void builtInRegistryContainsEveryLegacyNodeOnce() {
         FlowNodeRegistry registry = FlowNodeRegistry.builtIns();
-        assertEquals(15, registry.size());
+        assertEquals(53, registry.size());
         assertEquals(Set.of("START", "MOVE", "WAIT", "BREAK", "LOOK", "USE", "SAY",
-                        "IF", "IF_MERGE", "FOR", "WHILE", "LOOP_END", "TRY", "TRY_MERGE", "SET"),
+                        "IF", "IF_MERGE", "FOR", "WHILE", "LOOP_END", "TRY", "TRY_MERGE", "SET",
+                        "WALK_FORCE", "UP", "DOWN", "JUMP", "JETPACK", "MOVE_TO",
+                        "HIT", "PLACE_BLOCK", "FIX_POSITION", "HARVEST", "PLANT", "HOME", "EQUIP",
+                        "DROP", "USE_ITEM", "TRANSFER", "WANDER", "STOP_WANDER", "SIT", "DANCE",
+                        "LOOKING", "DETECT", "INSPECT", "CAN_MOVE", "SCAN_ENTITIES", "SCAN_BLOCKS",
+                        "BATTERY", "IS_CHARGING", "COORDS", "INVENTORY", "COUNT_ITEM", "HAS_ITEM",
+                        "HAS_ITEMS", "SURROUND", "RENAME", "LOG", "WGET", "PASTEBIN"),
                 Set.copyOf(registry.ids()));
         assertEquals("legacy.move", registry.require("MOVE").compilerKey());
         assertEquals(FlowNodeCategory.TRIGGER, registry.require("START").category());
@@ -36,6 +42,33 @@ class FlowNodeRegistryTest {
         assertEquals("control.while", registry.require("WHILE").compilerKey());
         assertEquals("control.try", registry.require("TRY").compilerKey());
         assertEquals("control.loop_end", registry.require("LOOP_END").compilerKey());
+    }
+
+    @Test
+    void robotApiNodesDeclareTypedResultsAndActualUpgradeRequirements() {
+        FlowNodeRegistry registry = FlowNodeRegistry.builtIns();
+        long apiNodes = registry.all().stream().filter(type -> type.compilerKey().startsWith("api.")).count();
+        assertEquals(38, apiNodes);
+
+        for (FlowNodeType type : registry.all()) {
+            if (!type.compilerKey().startsWith("api.") || type.compilerKey().startsWith("api.void.")) continue;
+            FlowParameterDefinition result = type.findParameter("result");
+            assertNotNull(result, () -> type.id() + " should expose its return value");
+            assertEquals(FlowParameterType.STRING, result.type());
+            assertFalse(result.required(), () -> type.id() + " must allow a caller to ignore its return value");
+        }
+
+        assertEquals(Set.of("jetpack"), registry.require("JETPACK").requiredUpgrades());
+        assertEquals(Set.of("jetpack"), registry.require("UP").requiredUpgrades());
+        assertEquals(Set.of("jetpack"), registry.require("DOWN").requiredUpgrades());
+        assertEquals(Set.of("farming_module"), registry.require("HARVEST").requiredUpgrades());
+        assertEquals(Set.of("farming_module"), registry.require("PLANT").requiredUpgrades());
+        assertEquals(Set.of("home_beacon"), registry.require("HOME").requiredUpgrades());
+        assertEquals(Set.of("scanner"), registry.require("SCAN_BLOCKS").requiredUpgrades());
+        assertEquals(Set.of("network_module"), registry.require("WGET").requiredUpgrades());
+        assertEquals(Set.of("network_module"), registry.require("PASTEBIN").requiredUpgrades());
+        assertTrue(registry.require("SCAN_ENTITIES").requiredUpgrades().isEmpty(),
+                "The basic entity scan works without SCANNER; the upgrade only extends its range and result cap.");
     }
 
     @Test

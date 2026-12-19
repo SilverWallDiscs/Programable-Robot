@@ -115,6 +115,35 @@ class FlowValidatorTest {
     }
 
     @Test
+    void checksRobotApiResultVariableNamesAndTypes() {
+        Workflow missing = new Workflow("api-missing", "Missing result variable");
+        add(missing, "start", "START");
+        add(missing, "battery", "BATTERY", Map.of("result", "power"));
+        connect(missing, "start", "next", "battery", "in");
+        FlowValidationResult missingResult = new FlowValidator().validate(missing);
+        assertTrue(missingResult.diagnostics().stream()
+                .anyMatch(item -> "API_RESULT_VARIABLE_MISSING".equals(item.code())));
+
+        Workflow wrongType = new Workflow("api-wrong-type", "Wrong result type");
+        wrongType.addVariable(new dev.silverwall.programmablerobot.flow.model.Variable(
+                "var-power", "power", dev.silverwall.programmablerobot.flow.model.FlowDataType.STRING, ""));
+        add(wrongType, "start", "START");
+        add(wrongType, "battery", "BATTERY", Map.of("result", "power"));
+        connect(wrongType, "start", "next", "battery", "in");
+        FlowValidationResult wrongTypeResult = new FlowValidator().validate(wrongType);
+        assertTrue(wrongTypeResult.diagnostics().stream()
+                .anyMatch(item -> "API_RESULT_TYPE_MISMATCH".equals(item.code())));
+
+        Workflow valid = new Workflow("api-valid", "Valid result");
+        valid.addVariable(new dev.silverwall.programmablerobot.flow.model.Variable(
+                "var-power", "power", dev.silverwall.programmablerobot.flow.model.FlowDataType.NUMBER, "0"));
+        add(valid, "start", "START");
+        add(valid, "battery", "BATTERY", Map.of("result", "power"));
+        connect(valid, "start", "next", "battery", "in");
+        assertFalse(new FlowValidator().validate(valid).hasErrors());
+    }
+
+    @Test
     void validatesVariableAssignmentsAgainstDeclaredVariables() {
         Workflow workflow = new Workflow("vars", "Variable assignment");
         workflow.addVariable(new dev.silverwall.programmablerobot.flow.model.Variable(

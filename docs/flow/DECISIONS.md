@@ -47,3 +47,14 @@
 
 10. Condition expressions are required to evaluate to BOOL. Assignments are checked against their target variable data type; assigning numeric, boolean, string-like and ANY values is supported without permitting arbitrary Python.
 11. Empty If/Try/Catch/Finally sections compile to pass rather than malformed empty Python blocks. Merge inputs are checked against the actual branch output to prevent visually reversed connections.
+
+
+## Phase 4 RobotApi catalog decisions
+
+1. Added 38 API-backed nodes with stable IDs and compiler keys. Every operation was checked against an exported RobotApi method and the corresponding Python alias in RobotPythonRuntime.PRELUDE.
+2. Nodes are grouped by movement, action, sensor and system categories. The existing flow and data primitives remain unchanged.
+3. Methods that return a value expose an optional `result` parameter. When blank, the compiler writes the value to the robot log; when set, the named workflow variable must exist and have the matching type (or ANY). Boolean results can feed existing If conditions through the variable.
+4. Required upgrade metadata lists the hard gates implemented by RobotApi: JETPACK, FARMING_MODULE, HOME_BEACON, SCANNER for block scanning, and NETWORK_MODULE for remote downloads. SCANNER extends entity-scan range/count but is not required for a basic entity scan; LONG_ARM extends ranges but is not required for basic look/attack actions.
+5. API result types map to FlowDataType: booleans to BOOL, integers to NUMBER, strings to STRING, JSON arrays to LIST and JSON objects to DICT. Results are stored directly in the workflow variable map when requested.
+6. Missing upgrades remain runtime outcomes as RobotApi already enforces those gates; the Flow compiler does not bypass or reimplement those checks.
+7. This phase adds the node SDK and compiler bindings only. It does not change client packets or server trust boundaries; graph submission, validation and compilation on the server remain Phase 6.

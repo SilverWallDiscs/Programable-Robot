@@ -173,6 +173,7 @@ public final class FlowValidator {
         }
 
         validateStructuredNodes(nodes, byId, outgoing, workflow.variables(), diagnostics);
+        validateApiResultVariables(nodes, definitions, workflow.variables(), diagnostics);
         validateCycles(nodes, byId, outgoing, diagnostics);
 
         if (starts.size() == 1) {
@@ -186,6 +187,45 @@ public final class FlowValidator {
         }
 
         return new FlowValidationResult(diagnostics);
+    }
+
+    private void validateApiResultVariables(List<Node> nodes, Map<String, FlowNodeType> definitions,
+                                            List<Variable> variables, List<FlowDiagnostic> diagnostics) {
+        for (Node node : nodes) {
+            FlowNodeType definition = definitions.get(node.id());
+            if (definition == null || !definition.compilerKey().startsWith("api.")) continue;
+            String[] parts = definition.compilerKey().split("\\.", 3);
+            if (parts.length != 3 || "void".equals(parts[1])) continue;
+
+            String resultName = node.parameter("result", "").strip();
+            if (resultName.isEmpty()) continue;
+
+            Variable target = variables.stream().filter(variable -> variable.name().equals(resultName))
+                    .findFirst().orElse(null);
+            if (target == null) {
+                diagnostics.add(FlowDiagnostic.error("API_RESULT_VARIABLE_MISSING",
+                        "Result variable '" + resultName + "' is not declared in this workflow.", node.id(), "result"));
+                continue;
+            }
+
+            dev.silverwall.programmablerobot.flow.model.FlowDataType expected = switch (parts[1]) {
+                case "boolean" -> dev.silverwall.programmablerobot.flow.model.FlowDataType.BOOL;
+                case "integer" -> dev.silverwall.programmablerobot.flow.model.FlowDataType.NUMBER;
+                case "string" -> dev.silverwall.programmablerobot.flow.model.FlowDataType.STRING;
+                case "list" -> dev.silverwall.programmablerobot.flow.model.FlowDataType.LIST;
+                case "dict" -> dev.silverwall.programmablerobot.flow.model.FlowDataType.DICT;
+                default -> null;
+            };
+            if (expected == null) {
+                diagnostics.add(FlowDiagnostic.error("API_RESULT_TYPE_UNKNOWN",
+                        "Unknown RobotApi result type '" + parts[1] + "'.", node.id(), "result"));
+            } else if (target.dataType() != expected
+                    && target.dataType() != dev.silverwall.programmablerobot.flow.model.FlowDataType.ANY) {
+                diagnostics.add(FlowDiagnostic.error("API_RESULT_TYPE_MISMATCH",
+                        "RobotApi result requires " + expected + " but variable '" + resultName
+                                + "' has type " + target.dataType() + ".", node.id(), "result"));
+            }
+        }
     }
 
     private void validateNodeSchema(Node node, FlowNodeType definition, List<FlowDiagnostic> diagnostics) {

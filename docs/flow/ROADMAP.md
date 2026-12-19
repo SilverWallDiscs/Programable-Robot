@@ -31,9 +31,10 @@
 - [x] Verify generated node documentation and the full GitHub Actions build.
 
 ## Phase 4 — Robot API node catalog
-- [ ] Add trigger, movement, action, sensor, flow, data and system nodes.
-- [ ] Verify each node against the actual RobotApi and upgrades.
-- [ ] Expose success/failure outputs where useful.
+- [x] Add 38 movement, action, sensor and system nodes backed by RobotApi methods.
+- [x] Verify compiler aliases and parameters against RobotApi and the Python runtime prelude.
+- [x] Declare actual required upgrade IDs and typed optional result variables; branch on boolean results with existing If nodes.
+- [x] Add catalog, registry, result-type and full API compiler tests.
 
 ## Phase 5 — Visual editor
 - [ ] Extract FlowEditorWidget, FlowCanvas, FlowPalette and inspector.

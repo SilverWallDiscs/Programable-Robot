@@ -17,7 +17,7 @@ public final class FlowNodeDocumentation {
         StringBuilder out = new StringBuilder();
         out.append("# RobOS Flow node catalog\n\n")
                 .append("> Generated from FlowNodeRegistry. Edit the node definition classes, then run generateFlowNodeDocs.\n\n")
-                .append("This catalog describes the node SDK currently registered in the mod. The Robot API catalog expands in Phase 4.\n\n")
+                .append("Built-in action and sensor nodes are bound to methods exposed by RobotApi; required upgrade gates are listed per node.\n\n")
                 .append("| ID | Category | Node | Ports | Parameters | Required upgrades | Compiler key |\n")
                 .append("|---|---|---|---|---|---|---|\n");
 
