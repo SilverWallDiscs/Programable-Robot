@@ -969,6 +969,15 @@ public final class RobotApi {
         }
     }
 
+    /**
+     * Applies the configured delay between user Python source lines.
+     * This is called from the dedicated Python worker, not from the server tick.
+     */
+    @HostAccess.Export
+    public void throttleExecutionStep() {
+        RobotExecutionConfig.pauseForLine();
+    }
+
     @HostAccess.Export
     public String name() {
         return onServer(robot::getRobotName);

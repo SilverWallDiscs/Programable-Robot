@@ -102,7 +102,7 @@ public final class RobotPythonRuntime {
                 def create_module(self, spec):
                     return None
                 def exec_module(self, module):
-                    exec(compile(self.source, module.__spec__.origin, "exec"), module.__dict__)
+                    exec(compile(self.source, "robot://" + module.__spec__.origin, "exec"), module.__dict__)
 
             class _RobotModuleFinder(_abc.MetaPathFinder):
                 def find_spec(self, fullname, path=None, target=None):
@@ -115,6 +115,21 @@ public final class RobotPythonRuntime {
                     return None
 
             _sys.meta_path.insert(0, _RobotModuleFinder())
+
+            # Pace only robot-owned source files; leave Python's standard library alone.
+            _ROBOT_LINE_DELAY_ENABLED = bool(_robot_line_delay_enabled)
+            del _robot_line_delay_enabled
+
+            def _robot_execution_trace(frame, event, arg):
+                filename = frame.f_code.co_filename
+                if filename == "main.py" or filename.startswith("robot://"):
+                    if event == "line" and _ROBOT_LINE_DELAY_ENABLED:
+                        robot.throttleExecutionStep()
+                    return _robot_execution_trace
+                return None
+
+            if _ROBOT_LINE_DELAY_ENABLED:
+                _sys.settrace(_robot_execution_trace)
             """;
 
     private RobotPythonRuntime() {}
@@ -193,6 +208,7 @@ public final class RobotPythonRuntime {
                 RobotApi api = new RobotApi(robot, serverLevel);
                 Value bindings = context.getBindings("python");
                 bindings.putMember("robot", api);
+                bindings.putMember("_robot_line_delay_enabled", RobotExecutionConfig.isEnabled());
                 context.eval("python", PRELUDE);
                 context.eval(Source.newBuilder("python", robot.getMainPy(), "main.py").buildLiteral());
                 stdout.flush();
@@ -285,6 +301,9 @@ public final class RobotPythonRuntime {
             SourceSection section = exception.getSourceLocation();
             if (section != null && section.isAvailable()) {
                 String name = section.getSource().getName();
+                if (name != null && name.startsWith("robot://")) {
+                    name = name.substring("robot://".length());
+                }
                 if (name != null && name.endsWith(".py")) return name;
             }
         } catch (RuntimeException ignored) {

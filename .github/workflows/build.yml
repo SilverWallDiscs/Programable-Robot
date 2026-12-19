@@ -1323,6 +1323,33 @@ jobs:
           print("ROBOT_UPGRADE_RECIPES_OK shaped=15 network_module=calibrated_sculk_sensor+echo_shard armor_plating=iron_chain")
           PY
 
+      - name: Verify configurable Python execution throttling
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          runtime = (root / "python/RobotPythonRuntime.java").read_text(encoding="utf-8")
+          api = (root / "python/RobotApi.java").read_text(encoding="utf-8")
+          config = (root / "python/RobotExecutionConfig.java").read_text(encoding="utf-8")
+          initializer = (root / "ProgrammableRobot.java").read_text(encoding="utf-8")
+
+          assert "_sys.settrace(_robot_execution_trace)" in runtime
+          assert 'event == "line"' in runtime
+          assert 'filename == "main.py"' in runtime and 'filename.startswith("robot://")' in runtime
+          assert '"robot://" + module.__spec__.origin' in runtime
+          assert 'bindings.putMember("_robot_line_delay_enabled", RobotExecutionConfig.isEnabled())' in runtime
+          assert "robot.throttleExecutionStep()" in runtime and "RobotExecutionConfig.pauseForLine()" in api
+          assert "FabricLoader.getInstance().getConfigDir()" in config
+          assert "execution_delay_seconds=0.01" in config
+          assert "DEFAULT_DELAY_SECONDS = 0.01D" in config
+          assert "MAX_DELAY_SECONDS = 10.0D" in config
+          assert "RobotExecutionConfig.load()" in initializer
+          print("ROBOT_PYTHON_THROTTLE_OK line_trace=true user_code_only=true worker_thread=true default=0.01s configurable=true")
+          PY
+
       - name: Build shaded mod JAR
         shell: bash
         run: |
@@ -1348,18 +1375,43 @@ jobs:
           mkdir -p build/smoke-test
           cat > build/smoke-test/GraalPySmokeTest.java <<'EOF'
           import org.graalvm.polyglot.Context;
+          import org.graalvm.polyglot.Source;
           import org.graalvm.polyglot.Value;
 
           public final class GraalPySmokeTest {
-              public static void main(String[] args) {
+              public static void main(String[] args) throws Exception {
                   try (Context context = Context.newBuilder("python")
                           .option("engine.WarnInterpreterOnly", "false")
                           .build()) {
-                      Value result = context.eval("python", "import re\nassert re.findall(r'\\d+', 'Rover123') == ['123']\n'graalpy-regex-ok'");
+                      Value result = context.eval("python", "import re\\nassert re.findall(r'\\\\d+', 'Rover123') == ['123']\\n'graalpy-regex-ok'");
                       if (!"graalpy-regex-ok".equals(result.asString())) {
                           throw new AssertionError("Unexpected GraalPy smoke-test result: " + result);
                       }
+
+                      context.eval("python", """
+                              import sys
+                              import time
+                              _TRACE_EVENTS = 0
+                              def _robot_trace_test(frame, event, arg):
+                                  global _TRACE_EVENTS
+                                  if event == "line" and frame.f_code.co_filename == "main.py":
+                                      _TRACE_EVENTS += 1
+                                      time.sleep(0.001)
+                                  return _robot_trace_test
+                              sys.settrace(_robot_trace_test)
+                              """);
+                      long started = System.nanoTime();
+                      context.eval(Source.newBuilder("python",
+                              "for i in range(4):\\n    trace_value = i\\n", "main.py").buildLiteral());
+                      long elapsed = System.nanoTime() - started;
+                      context.eval("python", "sys.settrace(None)");
+                      Value traceEvents = context.getBindings("python").getMember("_TRACE_EVENTS");
+                      if (traceEvents == null || traceEvents.asInt() < 4 || elapsed < 3_000_000L) {
+                          throw new AssertionError("GraalPy did not trace and pause repeated loop lines: events=" +
+                                  traceEvents + ", elapsedNanos=" + elapsed);
+                      }
                       System.out.println("GRAALPY_REGEX_SMOKE_TEST_OK");
+                      System.out.println("GRAALPY_LINE_TRACE_SMOKE_TEST_OK events=" + traceEvents.asInt());
                   }
               }
           }

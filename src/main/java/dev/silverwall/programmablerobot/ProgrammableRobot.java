@@ -26,6 +26,7 @@ public final class ProgrammableRobot implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        dev.silverwall.programmablerobot.python.RobotExecutionConfig.load();
         ModBlocks.register();
         ModSounds.register();
         ModBlockEntities.register();
