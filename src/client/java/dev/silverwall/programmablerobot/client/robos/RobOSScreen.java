@@ -15,7 +15,6 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * RobOS desktop and Robot Hub.
@@ -35,8 +34,7 @@ public final class RobOSScreen extends Screen {
     private String pendingOpenFile;
     private String selectedRobotRoot;
     private int bootTicks;
-    private boolean workspaceLaunched;
-    private int helpX, helpY, powerX, powerY;
+    private int helpX, helpY;
 
     public RobOSScreen(BlockPos computerPos, String status, String entries) {
         super(Component.literal("RobOS — Programmable Robot"));
@@ -52,11 +50,6 @@ public final class RobOSScreen extends Screen {
 
     public boolean matchesPendingOpen(BlockPos pos, String file) {
         return computerPos.equals(pos) && pendingOpenFile != null && pendingOpenFile.equals(file);
-    }
-
-    public void markWorkspaceLaunched() {
-        workspaceLaunched = true;
-        pendingOpenFile = null;
     }
 
     public void acceptInitialData(String file, String content, String newStatus, String newEntries) {
@@ -108,8 +101,6 @@ public final class RobOSScreen extends Screen {
     protected void init() {
         helpX = 10;
         helpY = height - 24;
-        powerX = width - 94;
-        powerY = height - 24;
     }
 
     @Override
@@ -201,6 +192,8 @@ public final class RobOSScreen extends Screen {
         graphics.text(font, "SELECT A UNIT TO ACCESS ITS WORKSPACE",
                 contentX, 57, RobOSTheme.MUTED, false);
         graphics.fill(contentX, 72, contentRight, 73, RobOSTheme.BORDER);
+        graphics.text(font, shorten(status == null ? "SYSTEM READY" : status, contentRight - contentX),
+                contentX, 88, pendingOpenFile == null ? RobOSTheme.MUTED : RobOSTheme.AMBER, false);
 
         String countText = String.format("%02d CONNECTED", robots.size());
         graphics.text(font, countText, Math.max(contentX, contentRight - font.width(countText)),
@@ -337,9 +330,13 @@ public final class RobOSScreen extends Screen {
     }
 
     private void openRobot(RobotCard robot) {
+        openRobotFile(robot, "main.py");
+    }
+
+    private void openRobotFile(RobotCard robot, String relativePath) {
         if (robot == null || pendingOpenFile != null) return;
         selectedRobotRoot = robot.root();
-        pendingOpenFile = robot.root() + "/main.py";
+        pendingOpenFile = robot.root() + "/" + relativePath;
         status = "OPENING " + robot.name();
         ClientPlayNetworking.send(new ComputerActionPayload(
                 computerPos, "open", pendingOpenFile, ""
@@ -365,6 +362,21 @@ public final class RobOSScreen extends Screen {
         double mouseY = event.y();
         if (mouseY >= height - 24 && mouseX >= helpX - 4 && mouseX <= helpX + 36) {
             openHelp();
+            return true;
+        }
+
+        if (mouseX >= 0 && mouseX < 56) {
+            if ((mouseY >= 86 && mouseY < 126) || (mouseY >= 129 && mouseY < 174)) {
+                if (selectedRobotRoot == null) {
+                    status = "SELECT A ROBOT FIRST";
+                    return true;
+                }
+                RobotCard selected = robots.stream()
+                        .filter(r -> r.root().equals(selectedRobotRoot)).findFirst().orElse(null);
+                if (mouseY < 126) openRobotFile(selected, "main.py");
+                else openRobotFile(selected, "logs/latest.log");
+                return true;
+            }
             return true;
         }
 

@@ -79,9 +79,10 @@ public final class ComputerScreen extends Screen {
     private void parseEntries() {
         entries.clear();
         for (String line : entriesText.split("\\R")) {
-            String[] parts = line.split("\\|", 3);
+            String[] parts = line.split("\\|", -1);
             if (parts.length >= 2 && (parts[0].equals("D") || parts[0].equals("F"))) {
-                String displayName = parts.length == 3 ? parts[2] : null;
+                // Robot-root entries carry metadata after the display name.
+                String displayName = parts.length >= 3 ? parts[2] : null;
                 entries.add(new Entry(parts[0].equals("D"), parts[1], displayName));
             }
         }
