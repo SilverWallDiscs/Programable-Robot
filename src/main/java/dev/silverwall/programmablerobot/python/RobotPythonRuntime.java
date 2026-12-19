@@ -45,6 +45,9 @@ public final class RobotPythonRuntime {
             hit = robot.hit
             break_block = robot.break_block
             mine = robot.break_block
+            harvest = robot.harvest
+            plant = robot.plant
+            home = robot.home
             use = robot.use
             fix_position = robot.fix_position
             place_block = robot.place_block

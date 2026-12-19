@@ -98,12 +98,14 @@ public final class StasisPodHud {
 
     private static void renderTelemetry(GuiGraphicsExtractor graphics, Minecraft client,
                                         RobotEntity robot, int width, int height, double podDistance) {
-        int battery = Math.max(0, Math.min(100, robot.getBatteryLevel()));
+        int capacity = robot.getBatteryCapacity();
+        int battery = Math.max(0, Math.min(capacity, robot.getBatteryLevel()));
         float maxHealth = Math.max(1.0F, robot.getMaxHealth());
         float health = Math.max(0.0F, Math.min(maxHealth, robot.getHealth()));
         float healthPercent = health / maxHealth;
 
-        drawBar(graphics, client, "BATTERY", battery + "%", battery / 100.0F, 42, 48);
+        drawBar(graphics, client, "BATTERY", battery + "/" + capacity,
+                battery / (float) Math.max(1, capacity), 42, 48);
         drawBar(graphics, client, "HULL", Math.round(health) + "/" + Math.round(maxHealth),
                 healthPercent, 42, 84);
 

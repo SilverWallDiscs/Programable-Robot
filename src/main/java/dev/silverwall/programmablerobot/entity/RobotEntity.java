@@ -7,6 +7,7 @@ import dev.silverwall.programmablerobot.registry.ModItems;
 import dev.silverwall.programmablerobot.registry.ModSounds;
 import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
@@ -35,6 +36,9 @@ import net.minecraft.core.particles.ParticleTypes;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Collections;
+import java.util.WeakHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -98,11 +102,21 @@ public final class RobotEntity extends PathfinderMob {
     private final Map<String, String> programFiles = new LinkedHashMap<>();
     private final LinkedHashSet<String> programDirectories = new LinkedHashSet<>();
     private int computerLinkScanTicks;
+    private int chunkAnchorScanTicks;
+    private final Set<Long> registeredAnchorChunks = new HashSet<>();
+    private final Set<Long> ownedAnchorChunks = new HashSet<>();
     private static final Gson GSON = new Gson();
     private static final Type PROGRAM_FILES_TYPE =
             new TypeToken<LinkedHashMap<String, String>>() {}.getType();
     private static final Type PROGRAM_DIRECTORIES_TYPE =
             new TypeToken<LinkedHashSet<String>>() {}.getType();
+    private static final Map<ServerLevel, Map<Long, AnchorChunkRef>> ANCHOR_CHUNK_REFERENCES =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final class AnchorChunkRef {
+        private int references = 1;
+        private final boolean forcedByRobot;
+        private AnchorChunkRef(boolean forcedByRobot) { this.forcedByRobot = forcedByRobot; }
+    }
     private BlockPos linkedComputerPos;
     private int battery = 100;
     private UUID robotMenuOwner;
@@ -216,6 +230,10 @@ public final class RobotEntity extends PathfinderMob {
                 tickAction();
             }
             pickupNearbyItems();
+            if (++chunkAnchorScanTicks >= 20) {
+                chunkAnchorScanTicks = 0;
+                syncChunkAnchor();
+            }
             if (++computerLinkScanTicks >= 5) {
                 computerLinkScanTicks = 0;
                 updateComputerLink();
@@ -751,7 +769,8 @@ public final class RobotEntity extends PathfinderMob {
             chargeTicks = 0;
             if (wasCharging) appendLog("[POWER] Charging stopped. Battery " + battery + "/" + capacity + ".");
             if ((running || action != Action.NONE || robotRemoteController != null || jetpackEnabled)
-                    && battery > 1 && ++batteryDrainTicks >= (jetpackEnabled ? 100 : 1200)) {
+                    && battery > 1 && ++batteryDrainTicks >= (jetpackEnabled ? 100
+                        : (hasUpgrade(RobotUpgrade.TURBO_SERVOS) ? 600 : 1200))) {
                 batteryDrainTicks = 0;
                 battery--;
                 if (battery % 10 == 0) appendLog("[BATTERY] " + battery + "/" + capacity);
@@ -1138,6 +1157,90 @@ public final class RobotEntity extends PathfinderMob {
         }
     }
 
+    /** Maintains a shared 3x3 forced-chunk area around this robot. */
+    private void syncChunkAnchor() {
+        if (!(level() instanceof ServerLevel serverLevel)) return;
+        Set<Long> desired = new HashSet<>();
+        if (hasUpgrade(RobotUpgrade.CHUNK_ANCHOR)) {
+            int centerX = blockPosition().getX() >> 4;
+            int centerZ = blockPosition().getZ() >> 4;
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) desired.add(ChunkPos.asLong(centerX + dx, centerZ + dz));
+            }
+        }
+
+        // Restore ownership from NBT first so a removed module also releases
+        // the previous forced set after a world restart.
+        for (long key : new HashSet<>(ownedAnchorChunks)) {
+            if (!registeredAnchorChunks.contains(key)) registerAnchorChunk(serverLevel, key, true);
+        }
+        for (long key : desired) {
+            if (!registeredAnchorChunks.contains(key)) {
+                registerAnchorChunk(serverLevel, key, ownedAnchorChunks.contains(key));
+            }
+        }
+        for (long key : new HashSet<>(registeredAnchorChunks)) {
+            if (!desired.contains(key)) unregisterAnchorChunk(serverLevel, key);
+        }
+
+        ownedAnchorChunks.clear();
+        synchronized (ANCHOR_CHUNK_REFERENCES) {
+            Map<Long, AnchorChunkRef> refs = ANCHOR_CHUNK_REFERENCES.get(serverLevel);
+            if (refs != null) {
+                for (long key : registeredAnchorChunks) {
+                    AnchorChunkRef ref = refs.get(key);
+                    if (ref != null && ref.forcedByRobot) ownedAnchorChunks.add(key);
+                }
+            }
+        }
+    }
+
+    private void registerAnchorChunk(ServerLevel serverLevel, long key, boolean persistedOwnership) {
+        synchronized (ANCHOR_CHUNK_REFERENCES) {
+            Map<Long, AnchorChunkRef> refs = ANCHOR_CHUNK_REFERENCES.computeIfAbsent(
+                    serverLevel, ignored -> new java.util.HashMap<>());
+            AnchorChunkRef ref = refs.get(key);
+            if (ref == null) {
+                boolean alreadyForced = serverLevel.getChunkSource().getForceLoadedChunks().contains(key);
+                boolean forcedByRobot = persistedOwnership || !alreadyForced;
+                if (!alreadyForced) {
+                    serverLevel.getChunkSource().updateChunkForced(
+                            new ChunkPos((int) key, (int) (key >> 32)), true);
+                }
+                refs.put(key, new AnchorChunkRef(forcedByRobot));
+            } else {
+                ref.references++;
+            }
+            registeredAnchorChunks.add(key);
+        }
+    }
+
+    private void unregisterAnchorChunk(ServerLevel serverLevel, long key) {
+        synchronized (ANCHOR_CHUNK_REFERENCES) {
+            Map<Long, AnchorChunkRef> refs = ANCHOR_CHUNK_REFERENCES.get(serverLevel);
+            if (refs == null) {
+                registeredAnchorChunks.remove(key);
+                return;
+            }
+            AnchorChunkRef ref = refs.get(key);
+            if (ref != null && --ref.references <= 0) {
+                refs.remove(key);
+                if (ref.forcedByRobot) {
+                    serverLevel.getChunkSource().updateChunkForced(
+                            new ChunkPos((int) key, (int) (key >> 32)), false);
+                }
+            }
+            if (refs.isEmpty()) ANCHOR_CHUNK_REFERENCES.remove(serverLevel);
+            registeredAnchorChunks.remove(key);
+        }
+    }
+
+    private void releaseChunkAnchors() {
+        if (!(level() instanceof ServerLevel serverLevel)) return;
+        for (long key : new HashSet<>(registeredAnchorChunks)) unregisterAnchorChunk(serverLevel, key);
+        ownedAnchorChunks.clear();
+    }
+
     private void updateComputerLink() {
         if (!(level() instanceof ServerLevel serverLevel)) return;
         double range = hasUpgrade(RobotUpgrade.ANTENNA) ? 35.0D : 3.0D;
@@ -1162,6 +1265,7 @@ public final class RobotEntity extends PathfinderMob {
         boolean wasAlive = isAlive();
         float adjustedAmount = hasUpgrade(RobotUpgrade.ARMOR_PLATING) ? amount * 0.70F : amount;
         boolean hurt = super.hurtServer(serverLevel, source, adjustedAmount);
+        if (hurt && wasAlive && !isAlive()) releaseChunkAnchors();
         if (hurt && wasAlive && !isAlive() &&
                 (source.getEntity() instanceof RobotEntity || robotAttackCreditTicks > 0)) {
             ItemEntity dropped = new ItemEntity(serverLevel, getX(), getY() + 0.25D, getZ(),
@@ -1352,6 +1456,7 @@ public final class RobotEntity extends PathfinderMob {
         output.putInt("robot_battery", battery);
         output.putString("robot_color", getRobotColor());
         if (robotOwner != null) output.putString("robot_owner", robotOwner.toString());
+        output.putString("robot_anchor_chunks", GSON.toJson(ownedAnchorChunks));
         output.putString("robot_program_files", GSON.toJson(programFiles));
         output.putString("robot_program_directories", GSON.toJson(programDirectories));
         output.putBoolean("has_linked_computer", linkedComputerPos != null);
@@ -1384,6 +1489,12 @@ public final class RobotEntity extends PathfinderMob {
         String ownerValue = input.getStringOr("robot_owner", "");
         try { robotOwner = ownerValue.isBlank() ? null : UUID.fromString(ownerValue); }
         catch (IllegalArgumentException ignored) { robotOwner = null; }
+        ownedAnchorChunks.clear();
+        try {
+            Set<Long> saved = GSON.fromJson(input.getStringOr("robot_anchor_chunks", "[]"),
+                    new TypeToken<Set<Long>>() {}.getType());
+            if (saved != null) ownedAnchorChunks.addAll(saved);
+        } catch (RuntimeException ignored) { }
         programFiles.clear();
         String savedFiles = input.getStringOr("robot_program_files", "");
         try {
@@ -1429,6 +1540,7 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public ItemStack createPortableRobotStack() {
+        releaseChunkAnchors();
         ItemStack portable = dev.silverwall.programmablerobot.item.RobotItem.createStack(
                 mainPy, logs, getCustomName() == null ? null : getCustomName().getString(),
                 getProgramFiles(), inventory, getRobotHand(), level().registryAccess(),
