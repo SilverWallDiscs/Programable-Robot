@@ -15,13 +15,13 @@ public record ComputerActionPayload(BlockPos pos, String action, String file, St
                 buffer.writeBlockPos(payload.pos());
                 buffer.writeUtf(payload.action(), 16);
                 buffer.writeUtf(payload.file(), 128);
-                buffer.writeUtf(payload.code(), 32_768);
+                buffer.writeUtf(payload.code(), 1_048_576);
             },
             buffer -> new ComputerActionPayload(
                     buffer.readBlockPos(),
                     buffer.readUtf(16),
                     buffer.readUtf(128),
-                    buffer.readUtf(32_768)
+                    buffer.readUtf(1_048_576)
             )
     );
 

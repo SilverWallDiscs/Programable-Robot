@@ -37,6 +37,12 @@ public final class RobotNetworking {
             String action = payload.action();
             String file = payload.file();
 
+            if (action.equals("refresh")) {
+                ServerPlayNetworking.send(player, new ComputerExplorerPayload(
+                        pos, computer.getExplorerEntries(level)));
+                return;
+            }
+
             if (action.equals("open")) {
                 if (file.startsWith("help/")) {
                     String helpContent = computer.readFile(file);
@@ -54,7 +60,8 @@ public final class RobotNetworking {
 
             if (action.equals("save")) {
                 RobotRoute route = resolveRoute(level, pos, file);
-                if (route == null || payload.code().length() > 32_768 ||
+                if (route == null || payload.code().length() >
+                        (route.path().endsWith(".rflow") ? 1_048_576 : 32_768) ||
                         !route.robot().saveProgramFile(route.path(), payload.code())) return;
                 send(player, level, computer, file, route.robot().getProgramFile(route.path()), status(route.robot()));
                 if (route.path().endsWith(".py")) {
@@ -80,6 +87,25 @@ public final class RobotNetworking {
                 robot.appendLog("[RUN] Program started.");
                 RobotPythonRuntime.start(robot);
                 send(player, level, computer, file, robot.getMainPy(), robot.getRuntimeMessage());
+                return;
+            }
+
+            if (action.equals("run_flow")) {
+                RobotRoute route = resolveRoute(level, pos, file);
+                if (route == null || !route.path().endsWith(".rflow") ||
+                        payload.code() == null || payload.code().isBlank() ||
+                        payload.code().length() > 32_768) return;
+                RobotEntity robot = route.robot();
+                if (robot.isRunning()) {
+                    send(player, level, computer, file, robot.getProgramFile(route.path()), "ALREADY RUNNING");
+                    return;
+                }
+                computer.migrateLegacyProgramTo(robot);
+                robot.setLinkedComputerPos(pos);
+                robot.setLogs("");
+                robot.appendLog("[RUN] Visual workflow started: " + route.path());
+                RobotPythonRuntime.start(robot, payload.code());
+                send(player, level, computer, file, robot.getProgramFile(route.path()), robot.getRuntimeMessage());
                 return;
             }
 
@@ -111,6 +137,19 @@ public final class RobotNetworking {
                 return;
             }
 
+            if (action.equals("move")) {
+                RobotRoute source = resolveRoute(level, pos, file);
+                if (source == null) return;
+                String rootPrefix = "@" + source.robot().getUUID() + "/";
+                if (payload.code() == null || !payload.code().startsWith(rootPrefix)) return;
+                String targetDirectory = payload.code().substring(rootPrefix.length());
+                if (!source.robot().moveProgramPath(source.path(), targetDirectory)) return;
+                String activeFile = virtualPath(source.robot(), "main.py");
+                send(player, level, computer, activeFile, source.robot().getMainPy(),
+                        "FILE MOVED");
+                return;
+            }
+
             if (action.equals("delete")) {
                 RobotRoute route = resolveRoute(level, pos, file);
                 if (route == null || !route.robot().deleteProgramPath(route.path())) return;
@@ -126,7 +165,8 @@ public final class RobotNetworking {
                 requested.startsWith("/") || requested.contains("\\\\") ||
                 requested.contains("..") || requested.contains(":")) return null;
         String path = requested.strip();
-        if (file && !path.endsWith(".py") && !path.endsWith(".txt") && !path.endsWith(".rtf")) path += ".py";
+        if (file && !path.endsWith(".py") && !path.endsWith(".txt") &&
+                !path.endsWith(".rtf") && !path.endsWith(".rflow")) path += ".py";
         return path;
     }
 

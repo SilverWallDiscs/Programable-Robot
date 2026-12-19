@@ -14,14 +14,14 @@ public record ComputerOpenPayload(BlockPos pos, String file, String content, Str
             (buffer, payload) -> {
                 buffer.writeBlockPos(payload.pos());
                 buffer.writeUtf(payload.file(), 128);
-                buffer.writeUtf(payload.content(), 32_768);
+                buffer.writeUtf(payload.content(), 1_048_576);
                 buffer.writeUtf(payload.status(), 240);
                 buffer.writeUtf(payload.entries(), 8_192);
             },
             buffer -> new ComputerOpenPayload(
                     buffer.readBlockPos(),
                     buffer.readUtf(128),
-                    buffer.readUtf(32_768),
+                    buffer.readUtf(1_048_576),
                     buffer.readUtf(240),
                     buffer.readUtf(8_192)
             )

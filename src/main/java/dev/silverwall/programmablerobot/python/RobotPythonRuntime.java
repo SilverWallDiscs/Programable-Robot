@@ -120,6 +120,17 @@ public final class RobotPythonRuntime {
             _ROBOT_LINE_DELAY_ENABLED = bool(_robot_line_delay_enabled)
             del _robot_line_delay_enabled
 
+            # Every generated Flow loop consumes this shared per-run budget.
+            _FLOW_MAX_ITERATIONS = int(_robot_flow_max_iterations)
+            del _robot_flow_max_iterations
+            _FLOW_ITERATIONS = 0
+
+            def _flow_tick():
+                global _FLOW_ITERATIONS
+                _FLOW_ITERATIONS += 1
+                if _FLOW_ITERATIONS > _FLOW_MAX_ITERATIONS:
+                    raise RuntimeError("RobOS Flow stopped: loop iteration budget exceeded")
+
             def _robot_execution_trace(frame, event, arg):
                 filename = frame.f_code.co_filename
                 if filename == "main.py" or filename.startswith("robot://"):
@@ -177,7 +188,17 @@ public final class RobotPythonRuntime {
     }
 
     public static void start(RobotEntity robot) {
-        if (!(robot.level() instanceof ServerLevel serverLevel)) return;
+        if (robot == null) return;
+        start(robot, robot.getMainPy());
+    }
+
+    /**
+     * Runs transient source (for example, Python generated from a .rflow graph)
+     * through the same isolated, throttled runtime without modifying main.py.
+     */
+    public static void start(RobotEntity robot, String programSource) {
+        if (robot == null || !(robot.level() instanceof ServerLevel serverLevel) ||
+                programSource == null || programSource.length() > 32_768) return;
 
         UUID id = robot.getUUID();
         RunState state = new RunState();
@@ -209,8 +230,9 @@ public final class RobotPythonRuntime {
                 Value bindings = context.getBindings("python");
                 bindings.putMember("robot", api);
                 bindings.putMember("_robot_line_delay_enabled", RobotExecutionConfig.isEnabled());
+                bindings.putMember("_robot_flow_max_iterations", RobotExecutionConfig.maxFlowLoopIterations());
                 context.eval("python", PRELUDE);
-                context.eval(Source.newBuilder("python", robot.getMainPy(), "main.py").buildLiteral());
+                context.eval(Source.newBuilder("python", programSource, "main.py").buildLiteral());
                 stdout.flush();
                 stderr.flush();
 

@@ -150,8 +150,15 @@ public final class ComputerBlockEntity extends BlockEntity {
         for (RobotEntity robot : nearby) {
             String root = "@" + robot.getUUID();
             String robotEntries = robot.getProgramExplorerEntries(root);
-            if (entries.length() + robotEntries.length() + root.length() + robot.getRobotName().length() + 10 > 7_900) break;
-            entries.append("D|").append(root).append('|').append(robot.getRobotName()).append('\n');
+            if (entries.length() + robotEntries.length() + root.length() + robot.getRobotName().length()
+                    + robot.getRobotColor().length() + 48 > 7_900) break;
+            int batteryPercent = Math.round(100.0F * robot.getBatteryLevel() / Math.max(1, robot.getBatteryCapacity()));
+            entries.append("D|").append(root).append('|')
+                    .append(robot.getRobotName()).append('|')
+                    .append(robot.getRobotColor()).append('|')
+                    .append(robot.isRunning() ? "1" : "0").append('|')
+                    .append(Math.max(0, Math.min(100, batteryPercent))).append('|')
+                    .append(robot.isCharging() ? "1" : "0").append('\n');
             entries.append(robotEntries);
         }
         return entries.toString();
