@@ -148,7 +148,7 @@ public final class StasisPodClient {
         podPlayerYaw = player.getYRot();
         podPlayerPitch = player.getXRot();
         podPlayerHeadYaw = player.getYHeadRot();
-        podPlayerBodyYaw = player.getYBodyRot();
+        podPlayerBodyYaw = podPlayerYaw;
         podPlayerRotationCaptured = true;
     }
 
