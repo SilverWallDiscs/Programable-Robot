@@ -656,7 +656,11 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public boolean hasUpgrade(RobotUpgrade upgrade) {
-        return RobotUpgrade.hasUpgrade(upgrades, upgrade);
+        if (upgrade == null) return false;
+        // The server owns the six ItemStack sockets; clients use the synchronized mask.
+        return level().isClientSide()
+                ? (getRobotUpgradeMask() & upgrade.maskBit()) != 0
+                : RobotUpgrade.hasUpgrade(upgrades, upgrade);
     }
 
     public int getBatteryCapacity() {

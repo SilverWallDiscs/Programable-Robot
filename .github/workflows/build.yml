@@ -1036,6 +1036,7 @@ jobs:
 
           assert "hasUpgrade(RobotUpgrade.EXTENDED_BATTERY) ? 250 : 100" in entity
           assert "getBatteryCapacity()" in menu and "clientInfo[2]" in menu
+          assert "level().isClientSide()" in entity and "getRobotUpgradeMask() & upgrade.maskBit()" in entity, "Client upgrades must use the synced upgrade mask"
           assert "robot_battery_capacity" in item and "Math.min(batteryCapacity, battery)" in item
           assert "battery < capacity" in entity and "LightLayer.SKY" in entity and "level().canSeeSky" in entity
           assert "getMiningSpeedMultiplier()" in entity and "RobotUpgrade.TURBO_SERVOS" in entity
