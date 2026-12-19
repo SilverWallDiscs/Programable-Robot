@@ -268,8 +268,8 @@ jobs:
           assert "player.getAbilities().invulnerable = true" in sessions and "player.onUpdateAbilities()" in sessions and "player.noPhysics = true" in sessions
           assert "player.setCamera(player)" in sessions
           assert "public static float getOccupantYaw(Direction facing)" in pod
-          assert "return facing.toYRot() - 90.0F + 180.0F;" in pod, "All four pod facings must use the same 180-degree correction"
-          assert "facing.getAxis()" not in pod, "Pod yaw correction must not special-case only EAST/WEST"
+          assert "float yaw = facing.toYRot() - 90.0F;" in pod, "Occupant yaw must start from the pod-facing rotation"
+          assert "return facing.getAxis() == Direction.Axis.X ? yaw + 180.0F : yaw;" in pod, "Only EAST/WEST facings must receive the additional half-turn"
           assert "StasisPodBlock.getOccupantYaw(facing)" in sessions and "StasisPodBlock.getOccupantYaw(facing)" in client
           connect_flow = sessions.split("private static void connect(ServerPlayer player", 1)[1].split("private static boolean openRemoteContainer", 1)[0]
           assert "player.setCamera(robot)" not in connect_flow, "Connecting must not switch the server camera before the white flash"
