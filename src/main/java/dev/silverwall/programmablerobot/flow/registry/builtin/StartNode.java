@@ -13,6 +13,9 @@ public final class StartNode implements FlowNodeDefinition {
     public FlowNodeType createType() {
         return new FlowNodeType("START", FlowNodeCategory.TRIGGER, "Start", "play",
                 "Entry point for a workflow.", "Begins the workflow when its trigger fires.",
-                List.of(Port.flowOutput("next", "Next")), List.of(), Set.of(), "legacy.start");
+                List.of(Port.flowOutput("next", "Next")),
+                List.of(dev.silverwall.programmablerobot.flow.registry.FlowParameterDefinition.string(
+                        "value", "Label", false, "Program starts", "Optional label for the workflow entry point.")),
+                Set.of(), "legacy.start");
     }
 }

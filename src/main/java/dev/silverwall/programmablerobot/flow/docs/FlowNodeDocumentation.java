@@ -44,10 +44,10 @@ public final class FlowNodeDocumentation {
         }
 
         out.append("## Extending the registry\n\n")
-                .append("Create one class implementing FlowNodeDefinition, return a FlowNodeType descriptor, ")
+                .append("Create one class implementing FlowNodeDefinition and return a FlowNodeType descriptor, ")
                 .append("then add one registry.register(new YourNode()) line to BuiltInFlowNodes.registerAll. ")
                 .append("The descriptor declares ports, typed parameters, upgrade IDs and a stable compiler key. ")
-                .append("The compiler key is connected to executable code in Phase 3; this phase registers metadata only.\n");
+                .append("FlowCompiler dispatches registered keys to the structured Python compiler; unknown keys are rejected.\n");
         return out.toString();
     }
 

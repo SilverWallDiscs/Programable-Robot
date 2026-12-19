@@ -17,13 +17,18 @@
 ## Phase 2 — Node SDK and registry
 - [x] Add FlowNodeType, FlowNodeRegistry, typed parameters and upgrade metadata.
 - [x] Register the seven legacy node types through one definition class and one registration line each.
-- [x] Add a compiler dispatch key to every node definition for Phase 3.
+- [x] Add a compiler dispatch key to every node definition.
 - [x] Generate docs/flow/nodes.md from the registry and verify it during Gradle check.
 
 ## Phase 3 — Validator and compiler
-- [ ] Validate required ports, types, cycles, orphan nodes and execution limits.
-- [ ] Compile structured Python and create a line-to-node source map.
-- [ ] Add golden tests for branches, loops, try/catch and nesting.
+- [x] Validate node schemas, required ports, parameters, data types, duplicate connections, orphan nodes and graph cycles.
+- [x] Allow only explicit Repeat/While back-edges; reject arbitrary cycles.
+- [x] Compile legacy actions and structured If/else, Repeat, While and Try/Catch/Finally blocks.
+- [x] Compile typed workflow variable initializers, safe variable-based conditions and type-checked variable assignments.
+- [x] Generate a one-based Python line-to-node source map.
+- [x] Add a configurable shared loop-iteration budget and retain configurable per-line execution pacing.
+- [x] Add golden tests for branches, loops, try/catch, escaping, diagnostics and source maps.
+- [x] Verify generated node documentation and the full GitHub Actions build.
 
 ## Phase 4 — Robot API node catalog
 - [ ] Add trigger, movement, action, sensor, flow, data and system nodes.

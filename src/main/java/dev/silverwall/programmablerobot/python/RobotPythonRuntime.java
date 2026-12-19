@@ -120,6 +120,17 @@ public final class RobotPythonRuntime {
             _ROBOT_LINE_DELAY_ENABLED = bool(_robot_line_delay_enabled)
             del _robot_line_delay_enabled
 
+            # Every generated Flow loop consumes this shared per-run budget.
+            _FLOW_MAX_ITERATIONS = int(_robot_flow_max_iterations)
+            del _robot_flow_max_iterations
+            _FLOW_ITERATIONS = 0
+
+            def _flow_tick():
+                global _FLOW_ITERATIONS
+                _FLOW_ITERATIONS += 1
+                if _FLOW_ITERATIONS > _FLOW_MAX_ITERATIONS:
+                    raise RuntimeError("RobOS Flow stopped: loop iteration budget exceeded")
+
             def _robot_execution_trace(frame, event, arg):
                 filename = frame.f_code.co_filename
                 if filename == "main.py" or filename.startswith("robot://"):
@@ -219,6 +230,7 @@ public final class RobotPythonRuntime {
                 Value bindings = context.getBindings("python");
                 bindings.putMember("robot", api);
                 bindings.putMember("_robot_line_delay_enabled", RobotExecutionConfig.isEnabled());
+                bindings.putMember("_robot_flow_max_iterations", RobotExecutionConfig.maxFlowLoopIterations());
                 context.eval("python", PRELUDE);
                 context.eval(Source.newBuilder("python", programSource, "main.py").buildLiteral());
                 stdout.flush();

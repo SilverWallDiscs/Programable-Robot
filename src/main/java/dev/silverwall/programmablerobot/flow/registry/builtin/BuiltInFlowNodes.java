@@ -2,7 +2,7 @@ package dev.silverwall.programmablerobot.flow.registry.builtin;
 
 import dev.silverwall.programmablerobot.flow.registry.FlowNodeRegistry;
 
-/** Built-in legacy nodes. Add one definition class and one registration line for each new node. */
+/** Built-in nodes. Add one definition class and one registration line for each node type. */
 public final class BuiltInFlowNodes {
     private BuiltInFlowNodes() { }
 
@@ -14,5 +14,13 @@ public final class BuiltInFlowNodes {
         registry.register(new LookNode());
         registry.register(new UseNode());
         registry.register(new SayNode());
+        registry.register(new IfNode());
+        registry.register(new IfMergeNode());
+        registry.register(new ForNode());
+        registry.register(new WhileNode());
+        registry.register(new LoopEndNode());
+        registry.register(new TryNode());
+        registry.register(new TryMergeNode());
+        registry.register(new SetVariableNode());
     }
 }

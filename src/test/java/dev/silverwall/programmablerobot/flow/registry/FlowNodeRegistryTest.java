@@ -19,12 +19,23 @@ class FlowNodeRegistryTest {
     @Test
     void builtInRegistryContainsEveryLegacyNodeOnce() {
         FlowNodeRegistry registry = FlowNodeRegistry.builtIns();
-        assertEquals(7, registry.size());
-        assertEquals(Set.of("START", "MOVE", "WAIT", "BREAK", "LOOK", "USE", "SAY"),
+        assertEquals(15, registry.size());
+        assertEquals(Set.of("START", "MOVE", "WAIT", "BREAK", "LOOK", "USE", "SAY",
+                        "IF", "IF_MERGE", "FOR", "WHILE", "LOOP_END", "TRY", "TRY_MERGE", "SET"),
                 Set.copyOf(registry.ids()));
         assertEquals("legacy.move", registry.require("MOVE").compilerKey());
         assertEquals(FlowNodeCategory.TRIGGER, registry.require("START").category());
         assertEquals("next", registry.require("START").ports().get(0).id());
+    }
+
+    @Test
+    void controlFlowNodesExposeStableCompilerKeys() {
+        FlowNodeRegistry registry = FlowNodeRegistry.builtIns();
+        assertEquals("control.if", registry.require("IF").compilerKey());
+        assertEquals("control.for", registry.require("FOR").compilerKey());
+        assertEquals("control.while", registry.require("WHILE").compilerKey());
+        assertEquals("control.try", registry.require("TRY").compilerKey());
+        assertEquals("control.loop_end", registry.require("LOOP_END").compilerKey());
     }
 
     @Test
