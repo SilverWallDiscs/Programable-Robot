@@ -1162,6 +1162,10 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     /** Maintains a shared 3x3 forced-chunk area around this robot. */
+    private static long chunkKey(int x, int z) {
+        return ((long) z << 32) | (x & 0xFFFFFFFFL);
+    }
+
     private void syncChunkAnchor() {
         if (!(level() instanceof ServerLevel serverLevel)) return;
         Set<Long> desired = new HashSet<>();
@@ -1169,7 +1173,7 @@ public final class RobotEntity extends PathfinderMob {
             int centerX = blockPosition().getX() >> 4;
             int centerZ = blockPosition().getZ() >> 4;
             for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) desired.add(ChunkPos.asLong(centerX + dx, centerZ + dz));
+                for (int dz = -1; dz <= 1; dz++) desired.add(chunkKey(centerX + dx, centerZ + dz));
             }
         }
 
@@ -1243,6 +1247,11 @@ public final class RobotEntity extends PathfinderMob {
         if (!(level() instanceof ServerLevel serverLevel)) return;
         for (long key : new HashSet<>(registeredAnchorChunks)) unregisterAnchorChunk(serverLevel, key);
         ownedAnchorChunks.clear();
+    }
+
+    /** Releases anchor tickets when the robot is actually removed from the world. */
+    public void releaseChunkAnchorsForRemoval() {
+        releaseChunkAnchors();
     }
 
     private void updateComputerLink() {
@@ -1544,7 +1553,6 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public ItemStack createPortableRobotStack() {
-        releaseChunkAnchors();
         ItemStack portable = dev.silverwall.programmablerobot.item.RobotItem.createStack(
                 mainPy, logs, getCustomName() == null ? null : getCustomName().getString(),
                 getProgramFiles(), inventory, getRobotHand(), level().registryAccess(),

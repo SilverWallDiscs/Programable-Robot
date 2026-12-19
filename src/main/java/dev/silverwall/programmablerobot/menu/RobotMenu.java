@@ -277,6 +277,7 @@ public final class RobotMenu extends AbstractContainerMenu {
             dropped.setDefaultPickUpDelay();
             level.addFreshEntity(dropped);
         }
+        robot.releaseChunkAnchorsForRemoval();
         robot.discard();
         return true;
     }

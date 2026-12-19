@@ -1136,6 +1136,8 @@ jobs:
           assert "CHUNK_ANCHOR" in entity and "syncChunkAnchor()" in entity
           assert "ANCHOR_CHUNK_REFERENCES" in entity and "getForceLoadedChunks()" in entity
           assert "updateChunkForced" in entity and "ref.references++" in entity
+          assert "createPortableRobotStack() {" in entity and "releaseChunkAnchors();" not in entity.split("createPortableRobotStack() {", 1)[1].split("}", 1)[0]
+          assert "robot.releaseChunkAnchorsForRemoval();" in (root / "menu/RobotMenu.java").read_text(encoding="utf-8")
           assert "robot_anchor_chunks" in entity and "releaseChunkAnchors()" in entity
           assert "RobotUpgrade.TURBO_SERVOS) ? 600 : 1200" in entity
           assert "LONG_ARM" in api and "? 64 : 32" in api
