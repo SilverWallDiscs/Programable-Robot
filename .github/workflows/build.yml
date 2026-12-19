@@ -897,11 +897,13 @@ jobs:
           assert 'VanillaHudElements.CROSSHAIR' not in hud and 'hideVanillaWhenPiloting(VanillaHudElements.CROSSHAIR)' not in hud
           assert 'blitAtlas(graphics, 0, 36, 64, 64' not in hud, "The HUD atlas reticle must not replace the vanilla crosshair"
           assert 'getDistanceToPod(RobotEntity robot)' in pod
-          assert 'distance < 30.0D' in hud and 'distance - 30.0D' in hud
-          assert '0.20F + progress * 0.79F' in hud, "Static grain opacity must increase from 20% at 30 blocks to 99% at 40 blocks"
+          assert 'distance < noiseStart' in hud and 'distance - noiseStart' in hud
+          assert 'robot.hasUpgrade(RobotUpgrade.ANTENNA) ? 110.0D : 30.0D' in hud
+          assert 'robot.hasUpgrade(RobotUpgrade.ANTENNA) ? 120.0D : 40.0D' in hud
+          assert '0.20F + progress * 0.79F' in hud, "Static grain opacity must increase from 20% at signal threshold to 99% at link limit"
           assert 'y += ATLAS_SIZE' in hud and 'x += ATLAS_SIZE' in hud, "Static grain must be tiled, not stretched"
           assert all(token in hud for token in ('68, 36, 72, 12', '68.0F, 50.0F', '68, 64, 56, 20', '148, 36, 16, 64'))
-          print("ROBOT_REMOTE_HUD_OK atlas=256x256 grain=256x256 tiled=true static=30-40_blocks opacity=99-20 hud=always_while_piloting")
+          print("ROBOT_REMOTE_HUD_OK atlas=256x256 grain=256x256 tiled=true static=30-40_normal/110-120_antenna opacity=99-20 hud=always_while_piloting")
           PY
 
       - name: Verify upgrade item registry, icons and creative tab
