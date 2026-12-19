@@ -30,7 +30,7 @@
   "item.programmable_robot.upgrade_chunk_anchor": "Ancla de chunks",
   "item.programmable_robot.upgrade_long_arm": "Brazo extensible",
   "item.programmable_robot.upgrade_home_beacon": "Baliza de regreso",
-  "itemGroup.programmable_robot.robot_upgrades": "Mejoras del robot programable",
   "key.category.programmable_robot.controls": "Programmable Robot",
-  "key.programmable_robot.toggle_jetpack": "Alternar jetpack del robot"
+  "key.programmable_robot.toggle_jetpack": "Alternar jetpack del robot",
+  "itemGroup.programmable_robot.general": "Robot programable"
 }

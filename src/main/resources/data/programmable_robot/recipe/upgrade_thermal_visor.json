@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "AMA",
+    " S ",
+    "GEG"
+  ],
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "M": "minecraft:magma_cream",
+    "S": "minecraft:spyglass",
+    "G": "minecraft:gold_ingot",
+    "E": "minecraft:ender_pearl"
+  },
+  "result": {
+    "id": "programmable_robot:upgrade_thermal_visor",
+    "count": 1
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " E ",
+    "GDG",
+    "ERE"
+  ],
+  "key": {
+    "E": "minecraft:ender_pearl",
+    "G": "minecraft:gold_ingot",
+    "D": "minecraft:compass",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "programmable_robot:upgrade_home_beacon",
+    "count": 1
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ICI",
+    "IDI",
+    "ICI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:chain",
+    "D": "minecraft:diamond"
+  },
+  "result": {
+    "id": "programmable_robot:upgrade_armor_plating",
+    "count": 1
+  }
+}

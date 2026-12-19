@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "OEO",
+    "RNR",
+    "OEO"
+  ],
+  "key": {
+    "O": "minecraft:obsidian",
+    "E": "minecraft:echo_shard",
+    "R": "minecraft:redstone",
+    "N": "minecraft:nether_star"
+  },
+  "result": {
+    "id": "programmable_robot:upgrade_chunk_anchor",
+    "count": 1
+  }
+}

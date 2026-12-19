@@ -30,7 +30,7 @@
   "item.programmable_robot.upgrade_chunk_anchor": "Chunk Anchor",
   "item.programmable_robot.upgrade_long_arm": "Long Arm",
   "item.programmable_robot.upgrade_home_beacon": "Home Beacon",
-  "itemGroup.programmable_robot.robot_upgrades": "Programmable Robot Upgrades",
   "key.category.programmable_robot.controls": "Programmable Robot",
-  "key.programmable_robot.toggle_jetpack": "Toggle robot Jetpack"
+  "key.programmable_robot.toggle_jetpack": "Toggle robot Jetpack",
+  "itemGroup.programmable_robot.general": "Programmable Robot"
 }

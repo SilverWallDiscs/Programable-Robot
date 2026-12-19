@@ -27,6 +27,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.server.level.ServerLevel;
@@ -70,9 +71,13 @@ public final class RobotItem extends Item {
         tag.putString(LOGS_KEY, logs == null ? "" : logs.substring(0, Math.min(logs.length(), 30_000)));
         tag.putString(FILES_KEY, GSON.toJson(files == null ? Map.of() : files));
         if (robotName != null && !robotName.isBlank()) {
-            tag.putString(NAME_KEY, robotName.substring(0, Math.min(robotName.length(), 32)));
+            String safeName = robotName.substring(0, Math.min(robotName.length(), 32));
+            tag.putString(NAME_KEY, safeName);
+            stack.set(DataComponents.CUSTOM_NAME, Component.literal(safeName));
         }
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(
+                List.of(), List.of(), List.of(RobotEntity.DEFAULT_ROBOT_COLOR), List.of()));
         return stack;
     }
 
@@ -172,7 +177,10 @@ public final class RobotItem extends Item {
         int batteryCapacity = RobotUpgrade.hasUpgrade(upgrades, RobotUpgrade.EXTENDED_BATTERY) ? 250 : 100;
         tag.putInt("robot_battery_capacity", batteryCapacity);
         tag.putInt("robot_battery", Math.max(1, Math.min(batteryCapacity, battery)));
-        tag.putString(COLOR_KEY, RobotEntity.normalizeRobotColor(robotColor));
+        String safeColor = RobotEntity.normalizeRobotColor(robotColor);
+        tag.putString(COLOR_KEY, safeColor);
+        stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(
+                List.of(), List.of(), List.of(safeColor), List.of()));
         RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registries);
 
         tag.put(INVENTORY_KEY, encodeSlotStorage(inventory, 27, ops, false));

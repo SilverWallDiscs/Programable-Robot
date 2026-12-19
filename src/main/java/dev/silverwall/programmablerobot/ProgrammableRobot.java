@@ -12,9 +12,7 @@ import dev.silverwall.programmablerobot.registry.ModMenus;
 import dev.silverwall.programmablerobot.registry.ModSounds;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents;
-import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.CreativeModeTabs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -51,13 +49,5 @@ public final class ProgrammableRobot implements ModInitializer {
         RobotInteractions.register();
         StasisPodNetworking.register();
 
-        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS)
-                .register(entries -> {
-                    entries.accept(ModItems.COMPUTER);
-                    entries.accept(ModItems.ROBOT);
-                    entries.accept(ModItems.CHARGING_STATION);
-                    entries.accept(ModItems.STASIS_POD);
-                    entries.accept(ModItems.WINDING_THE_RAM_DISC);
-                });
     }
 }

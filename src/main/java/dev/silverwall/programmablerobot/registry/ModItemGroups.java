@@ -8,15 +8,20 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 
-/** Dedicated creative inventory tab for the robot's fifteen upgrade modules. */
+/** General creative inventory tab containing every item registered by this mod. */
 public final class ModItemGroups {
-    public static final CreativeModeTab ROBOT_UPGRADES = Registry.register(
+    public static final CreativeModeTab PROGRAMMABLE_ROBOT = Registry.register(
             BuiltInRegistries.CREATIVE_MODE_TAB,
-            ProgrammableRobot.id("robot_upgrades"),
+            ProgrammableRobot.id("robot"),
             FabricCreativeModeTab.builder()
-                    .title(Component.translatable("itemGroup.programmable_robot.robot_upgrades"))
-                    .icon(() -> new ItemStack(ModItems.UPGRADE_ANTENNA))
+                    .title(Component.translatable("itemGroup.programmable_robot.general"))
+                    .icon(() -> new ItemStack(ModItems.ROBOT))
                     .displayItems((parameters, output) -> {
+                        output.accept(ModItems.COMPUTER);
+                        output.accept(ModItems.ROBOT);
+                        output.accept(ModItems.CHARGING_STATION);
+                        output.accept(ModItems.STASIS_POD);
+                        output.accept(ModItems.WINDING_THE_RAM_DISC);
                         output.accept(ModItems.UPGRADE_ANTENNA);
                         output.accept(ModItems.UPGRADE_JETPACK);
                         output.accept(ModItems.UPGRADE_EXTENDED_BATTERY);
@@ -39,6 +44,6 @@ public final class ModItemGroups {
     private ModItemGroups() {}
 
     public static void register() {
-        // Force static initialization after ModItems has registered every module.
+        // Force static initialization after ModItems has registered every item.
     }
 }

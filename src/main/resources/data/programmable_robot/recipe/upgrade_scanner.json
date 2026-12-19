@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " A ",
+    "RSG",
+    " A "
+  ],
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "R": "minecraft:redstone",
+    "S": "minecraft:spyglass",
+    "G": "minecraft:gold_ingot"
+  },
+  "result": {
+    "id": "programmable_robot:upgrade_scanner",
+    "count": 1
+  }
+}
