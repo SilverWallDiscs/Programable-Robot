@@ -74,7 +74,7 @@ public final class StasisPodSessions {
         private final float originalSaturation;
         private int robotEntityId = -1;
         private int previousButtons;
-        private boolean cameraHandoffComplete;
+        private boolean previousJetpackToggle;
         private long lastControlGameTime = Long.MIN_VALUE;
 
         private Session(ServerPlayer player, ServerLevel level, BlockPos podPos) {
@@ -192,12 +192,14 @@ public final class StasisPodSessions {
             return;
         }
 
-        // The client only sends control packets after the white transition has
-        // been fully displayed and the local camera has switched to the robot.
-        if (!session.cameraHandoffComplete) {
-            player.setCamera(robot);
-            session.cameraHandoffComplete = true;
+        // The camera is client-owned. Calling ServerPlayer.setCamera(robot) here
+        // would also move/synchronize the server player to the robot's position.
+        // The local client follows the robot without changing the player's entity.
+        boolean jetpackTogglePressed = payload.toggleJetpack();
+        if (jetpackTogglePressed && !session.previousJetpackToggle) {
+            robot.setJetpackEnabled(!robot.isJetpackEnabled());
         }
+        session.previousJetpackToggle = jetpackTogglePressed;
 
         float rawYaw = Float.isFinite(payload.yaw()) ? payload.yaw() : robot.getYRot();
         float rawPitch = Float.isFinite(payload.pitch()) ? payload.pitch() : robot.getXRot();
@@ -296,7 +298,7 @@ public final class StasisPodSessions {
             session.level.setBlock(session.podPos, state.setValue(StasisPodBlock.OPEN, false),
                     net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
         }
-        session.cameraHandoffComplete = false;
+        session.previousJetpackToggle = false;
         ServerPlayNetworking.send(player, new StasisPodLinkPayload(true, robot.getId(), false));
     }
 
@@ -468,7 +470,7 @@ public final class StasisPodSessions {
         }
         session.robotEntityId = -1;
         session.previousButtons = 0;
-        session.cameraHandoffComplete = false;
+        session.previousJetpackToggle = false;
     }
 
     private static void restore(ServerPlayer player, Session session, boolean notifyClient) {
