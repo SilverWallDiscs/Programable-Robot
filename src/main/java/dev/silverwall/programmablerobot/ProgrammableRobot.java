@@ -6,6 +6,7 @@ import dev.silverwall.programmablerobot.network.StasisPodNetworking;
 import dev.silverwall.programmablerobot.registry.ModBlockEntities;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModEntities;
+import dev.silverwall.programmablerobot.registry.ModItemGroups;
 import dev.silverwall.programmablerobot.registry.ModItems;
 import dev.silverwall.programmablerobot.registry.ModMenus;
 import dev.silverwall.programmablerobot.registry.ModSounds;
@@ -30,6 +31,7 @@ public final class ProgrammableRobot implements ModInitializer {
         ModSounds.register();
         ModBlockEntities.register();
         ModItems.register();
+        ModItemGroups.register();
         ModEntities.register();
         ModMenus.register();
         RobotNetworking.register();

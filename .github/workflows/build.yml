@@ -877,6 +877,65 @@ jobs:
           print("ROBOT_REMOTE_HUD_OK atlas=256x256 grain=256x256 tiled=true static=30-40_blocks opacity=99-20 hud=always_while_piloting")
           PY
 
+      - name: Verify upgrade item registry, icons and creative tab
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import struct
+          from pathlib import Path
+
+          names = ["antenna","jetpack","extended_battery","solar_panel","turbo_servos","scanner","network_module","armor_plating","magnet","security_lock","thermal_visor","farming_module","chunk_anchor","long_arm","home_beacon"]
+          root = Path("src/main/resources/assets/programmable_robot")
+          items_source = Path("src/main/java/dev/silverwall/programmablerobot/registry/ModItems.java").read_text(encoding="utf-8")
+          groups_source = Path("src/main/java/dev/silverwall/programmablerobot/registry/ModItemGroups.java").read_text(encoding="utf-8")
+          initializer = Path("src/main/java/dev/silverwall/programmablerobot/ProgrammableRobot.java").read_text(encoding="utf-8")
+          english = json.loads((root / "lang/en_us.json").read_text(encoding="utf-8"))
+          spanish = json.loads((root / "lang/es_es.json").read_text(encoding="utf-8"))
+          assert "ModItemGroups.register();" in initializer, "Dedicated robot upgrade tab is not initialized"
+          assert "FabricCreativeModeTab.builder()" in groups_source
+          assert 'ProgrammableRobot.id("robot_upgrades")' in groups_source
+          assert "itemGroup.programmable_robot.robot_upgrades" in groups_source
+
+          for name in names:
+              field = "UPGRADE_" + name.upper()
+              item_id = "upgrade_" + name
+              assert field in items_source and f'registerUpgrade("{item_id}")' in items_source, (
+                  f"Upgrade item {item_id} is not registered"
+              )
+              assert f"output.accept(ModItems.{field});" in groups_source, (
+                  f"Upgrade item {item_id} is missing from the creative tab"
+              )
+              assert f"item.programmable_robot.{item_id}" in english
+              assert f"item.programmable_robot.{item_id}" in spanish
+
+              item_definition = json.loads((root / f"items/{item_id}.json").read_text(encoding="utf-8"))
+              item_model = json.loads((root / f"models/item/{item_id}.json").read_text(encoding="utf-8"))
+              assert item_definition["model"]["type"] == "minecraft:model"
+              assert item_definition["model"]["model"] == f"programmable_robot:item/{item_id}"
+              assert item_model["parent"] == "minecraft:item/generated"
+              assert item_model["textures"]["layer0"] == f"programmable_robot:item/{item_id}"
+
+              texture = root / f"textures/item/{item_id}.png"
+              raw = texture.read_bytes()
+              assert raw.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])), f"Invalid PNG: {texture}"
+              width, height = struct.unpack(">II", raw[16:24])
+              assert (width, height, raw[24], raw[25]) == (16, 16, 8, 6), (
+                  f"Upgrade icon must be 16x16 RGBA8: {texture}"
+              )
+
+          for folder in (Path("src/main/java"), Path("src/client/java")):
+              if folder.exists():
+                  for source in folder.rglob("*.java"):
+                      assert "Temporal_file" not in source.read_text(encoding="utf-8"), (
+                          f"Runtime code must not reference the temporary asset folder: {source}"
+                      )
+
+          assert "programmable_robot:upgrade_" not in initializer, "Item registration must remain centralized in ModItems"
+          print("UPGRADE_ITEMS_OK registered=15 icons=15 item_models=15 translations=en+es creative_tab=15 temporal_runtime_refs=0")
+          PY
+
       - name: Build shaded mod JAR
         shell: bash
         run: |

@@ -14,5 +14,21 @@
   "subtitles.programmable_robot.voice": "El robot habla",
   "subtitles.programmable_robot.hurt": "Robot herido",
   "subtitles.programmable_robot.winding_the_ram": "Winding the RAM",
-  "key.programmable_robot.remote_inventory": "Abrir inventario del robot"
+  "key.programmable_robot.remote_inventory": "Abrir inventario del robot",
+  "item.programmable_robot.upgrade_antenna": "Mejora de antena",
+  "item.programmable_robot.upgrade_jetpack": "Mini propulsor",
+  "item.programmable_robot.upgrade_extended_battery": "Batería ampliada",
+  "item.programmable_robot.upgrade_solar_panel": "Panel solar",
+  "item.programmable_robot.upgrade_turbo_servos": "Servos turbo",
+  "item.programmable_robot.upgrade_scanner": "Escáner",
+  "item.programmable_robot.upgrade_network_module": "Módulo de red",
+  "item.programmable_robot.upgrade_armor_plating": "Blindaje",
+  "item.programmable_robot.upgrade_magnet": "Imán",
+  "item.programmable_robot.upgrade_security_lock": "Cerradura de seguridad",
+  "item.programmable_robot.upgrade_thermal_visor": "Visor térmico",
+  "item.programmable_robot.upgrade_farming_module": "Módulo agrícola",
+  "item.programmable_robot.upgrade_chunk_anchor": "Ancla de chunks",
+  "item.programmable_robot.upgrade_long_arm": "Brazo extensible",
+  "item.programmable_robot.upgrade_home_beacon": "Baliza de regreso",
+  "itemGroup.programmable_robot.robot_upgrades": "Mejoras del robot programable"
 }
