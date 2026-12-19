@@ -15,7 +15,7 @@ public final class MoveNode implements FlowNodeDefinition {
         return new FlowNodeType("MOVE", FlowNodeCategory.MOVEMENT, "Move", "move",
                 "Moves the robot one step in a horizontal direction.", "The robot faces and walks in the selected relative or cardinal direction.",
                 List.of(Port.flowInput("in", "In", true), Port.flowOutput("next", "Next")),
-                List.of(FlowParameterDefinition.direction("direction", "Direction", true, "forward",
+                List.of(FlowParameterDefinition.direction("value", "Direction", true, "forward",
                         List.of("forward", "backward", "left", "right", "north", "south", "east", "west"),
                         "Relative direction or cardinal compass direction.")),
                 Set.of(), "legacy.move");

@@ -30,23 +30,28 @@ class FlowNodeRegistryTest {
     @Test
     void typedParametersValidateTheirValuesAndLimits() {
         FlowNodeType move = FlowNodeRegistry.builtIns().require("MOVE");
-        FlowParameterDefinition direction = move.findParameter("direction");
+        FlowParameterDefinition direction = move.findParameter("value");
         assertNotNull(direction);
         assertTrue(direction.isValid("forward"));
         assertTrue(direction.isValid("west"));
         assertFalse(direction.isValid("up"));
         assertTrue(direction.validationError("up").orElseThrow().contains("expected one of"));
 
-        FlowParameterDefinition wait = FlowNodeRegistry.builtIns().require("WAIT").findParameter("seconds");
+        FlowParameterDefinition wait = FlowNodeRegistry.builtIns().require("WAIT").findParameter("value");
         assertTrue(wait.isValid("1.25"));
         assertTrue(wait.isValid("0"));
         assertFalse(wait.isValid("-0.1"));
         assertFalse(wait.isValid("31"));
         assertFalse(wait.isValid("NaN"));
 
-        FlowParameterDefinition message = FlowNodeRegistry.builtIns().require("SAY").findParameter("message");
+        FlowParameterDefinition message = FlowNodeRegistry.builtIns().require("SAY").findParameter("value");
         assertTrue(message.isValid("hello"));
         assertFalse(message.isValid("  "));
+
+        // V1 migration stores all legacy node values under "value".
+        for (String nodeId : List.of("MOVE", "WAIT", "LOOK", "SAY")) {
+            assertNotNull(FlowNodeRegistry.builtIns().require(nodeId).findParameter("value"));
+        }
     }
 
     @Test

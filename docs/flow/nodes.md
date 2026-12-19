@@ -8,10 +8,10 @@ This catalog describes the node SDK currently registered in the mod. The Robot A
 |---|---|---|---|---|---|---|
 |START|Triggers|Start|OUT Next [FLOW]|None|None|legacy.start|
 |MOVE|Movement|Move|IN In [FLOW, required]; OUT Next [FLOW]|Direction [DIRECTION] required default: forward options: forward/backward/left/right/north/south/east/west|None|legacy.move|
-|WAIT|Flow control|Wait|IN In [FLOW, required]; OUT Next [FLOW]|Seconds [DURATION_SECONDS] required default: 1.0|None|legacy.wait|
 |BREAK|Actions|Break block|IN In [FLOW, required]; OUT Next [FLOW]|None|None|legacy.break_block|
 |LOOK|Actions|Look|IN In [FLOW, required]; OUT Next [FLOW]|Direction [DIRECTION] required default: north options: north/east/south/west|None|legacy.look|
 |USE|Actions|Use|IN In [FLOW, required]; OUT Next [FLOW]|None|None|legacy.use|
+|WAIT|Flow control|Wait|IN In [FLOW, required]; OUT Next [FLOW]|Seconds [DURATION_SECONDS] required default: 1.0|None|legacy.wait|
 |SAY|System|Say|IN In [FLOW, required]; OUT Next [FLOW]|Message [STRING] required default: Hello from RobOS!|None|legacy.say|
 
 ## Node descriptions
@@ -31,14 +31,6 @@ Moves the robot one step in a horizontal direction.
 **Tooltip:** The robot faces and walks in the selected relative or cardinal direction.
 
 **Icon key:** move
-
-### WAIT — Wait
-
-Pauses the current workflow for a duration.
-
-**Tooltip:** Wait duration is expressed in seconds and is limited to 30 seconds by the legacy node.
-
-**Icon key:** timer
 
 ### BREAK — Break block
 
@@ -63,6 +55,14 @@ Uses the item in the robot's hand on its current target.
 **Tooltip:** Calls use() and returns to the next flow node after the interaction completes.
 
 **Icon key:** hand
+
+### WAIT — Wait
+
+Pauses the current workflow for a duration.
+
+**Tooltip:** Wait duration is expressed in seconds and is limited to 30 seconds by the legacy node.
+
+**Icon key:** timer
 
 ### SAY — Say
 

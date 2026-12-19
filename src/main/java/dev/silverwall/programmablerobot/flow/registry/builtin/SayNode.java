@@ -15,7 +15,7 @@ public final class SayNode implements FlowNodeDefinition {
         return new FlowNodeType("SAY", FlowNodeCategory.SYSTEM, "Say", "message-square",
                 "Broadcasts a short message from the robot.", "Calls say(message). Message text is capped by the Robot API.",
                 List.of(Port.flowInput("in", "In", true), Port.flowOutput("next", "Next")),
-                List.of(FlowParameterDefinition.string("message", "Message", true, "Hello from RobOS!",
+                List.of(FlowParameterDefinition.string("value", "Message", true, "Hello from RobOS!",
                         "Text to broadcast.")),
                 Set.of(), "legacy.say");
     }

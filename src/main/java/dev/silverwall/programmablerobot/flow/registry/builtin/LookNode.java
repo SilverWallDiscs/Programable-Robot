@@ -15,7 +15,7 @@ public final class LookNode implements FlowNodeDefinition {
         return new FlowNodeType("LOOK", FlowNodeCategory.ACTION, "Look", "compass",
                 "Turns the robot to face a cardinal direction.", "Accepts north, east, south or west and calls look(direction).",
                 List.of(Port.flowInput("in", "In", true), Port.flowOutput("next", "Next")),
-                List.of(FlowParameterDefinition.direction("direction", "Direction", true, "north",
+                List.of(FlowParameterDefinition.direction("value", "Direction", true, "north",
                         List.of("north", "east", "south", "west"), "Cardinal direction to face.")),
                 Set.of(), "legacy.look");
     }

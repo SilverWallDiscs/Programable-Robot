@@ -15,7 +15,7 @@ public final class WaitNode implements FlowNodeDefinition {
         return new FlowNodeType("WAIT", FlowNodeCategory.FLOW, "Wait", "timer",
                 "Pauses the current workflow for a duration.", "Wait duration is expressed in seconds and is limited to 30 seconds by the legacy node.",
                 List.of(Port.flowInput("in", "In", true), Port.flowOutput("next", "Next")),
-                List.of(FlowParameterDefinition.duration("seconds", "Seconds", true, "1.0", 0.0D, 30.0D,
+                List.of(FlowParameterDefinition.duration("value", "Seconds", true, "1.0", 0.0D, 30.0D,
                         "Duration to wait, in seconds.")),
                 Set.of(), "legacy.wait");
     }
