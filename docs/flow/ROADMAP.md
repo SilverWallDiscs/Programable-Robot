@@ -43,9 +43,9 @@
 - [x] Add multi-selection, marquee selection, group dragging, duplicate, undo/redo, frames and comment cards.
 - [x] Add graph validation feedback and generated-Python preview; preserve save/run/stop actions.
 - [x] Preserve RobOSTheme, GUI scale, workspace windows and the existing Python editor.
-- [ ] Extract FlowEditorWidget, FlowCanvas, FlowPalette and inspector into separate UI classes.
+- [x] Extract FlowEditorWidget, FlowCanvas, FlowPalette and inspector into separate UI classes.
 - [x] Add clipboard copy/cut/paste, keyboard shortcuts, and editable/deletable frame and comment tools.
-- [ ] Add direct Python export and import workflow actions; generated Python preview is available and file-based .rflow opening remains supported.
+- [x] Add reversible Python export/import actions using an embedded RobOS Flow graph marker; ordinary external Python remains read-only for graph import.
 
 ## Phase 6 — Server-authoritative execution
 - [ ] Send the graph instead of generated Python.
@@ -60,7 +60,7 @@
 
 ## Phase 8 — Templates and subworkflows
 - [ ] Add patrol, mining, farming, inventory-return, route and recharge templates.
-- [ ] Add reusable modules and explicit Python export.
+- [ ] Add reusable modules and subworkflow references.
 
 ## Phase 9 — Main workflow integration
 - [ ] Define main.rflow and main.py relationship.

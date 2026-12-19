@@ -64,6 +64,14 @@ public final class RobOSScreen extends Screen {
     private String entriesText;
     private String pendingOpenFile;
     private String pendingRobotRoot;
+    private String pendingPythonExportPath;
+    private String pendingPythonExportContent;
+    private String pendingPythonExportRoot;
+    private String pendingPythonImportSourcePath;
+    private String pendingPythonImportRoot;
+    private String pendingFlowImportTargetPath;
+    private String pendingFlowImportContent;
+    private String pendingFlowImportRoot;
     private String selectedIconId;
     private String focusedWindowId;
     private int nextWindowId = 1;
@@ -176,6 +184,62 @@ public final class RobOSScreen extends Screen {
             rebuildDesktopIcons();
         }
         if (newStatus != null && !newStatus.isBlank()) status = newStatus;
+
+        if (pendingPythonExportPath != null && pendingPythonExportPath.equals(file)) {
+            String root = pendingPythonExportRoot;
+            String exported = pendingPythonExportContent;
+            pendingPythonExportPath = null;
+            pendingPythonExportContent = null;
+            pendingPythonExportRoot = null;
+            ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "save", file, exported));
+            openLoadedFile(root, file, exported, "EXPORTED FROM ROBOS FLOW");
+            return;
+        }
+
+        if (pendingPythonImportSourcePath != null && pendingPythonImportSourcePath.equals(file)) {
+            String root = pendingPythonImportRoot;
+            pendingPythonImportSourcePath = null;
+            pendingPythonImportRoot = null;
+            pendingOpenFile = null;
+            pendingRobotRoot = null;
+            try {
+                RobOSFlowGraph imported = RobOSFlowGraph.importPythonExport(content == null ? "" : content);
+                String sourceRelative = relativeToRobot(root, file);
+                String stem = sourceRelative.substring(0, sourceRelative.length() - 3);
+                String targetRelative = stem + ".imported.rflow";
+                int suffix = 2;
+                while (robotFileExists(root, targetRelative)) {
+                    targetRelative = stem + ".imported-" + suffix++ + ".rflow";
+                }
+                String targetPath = root + "/" + targetRelative;
+                if (targetPath.length() > 128) {
+                    throw new IllegalArgumentException("Imported workflow path is too long");
+                }
+                pendingFlowImportTargetPath = targetPath;
+                pendingFlowImportContent = imported.serialize();
+                pendingFlowImportRoot = root;
+                pendingOpenFile = targetPath;
+                pendingRobotRoot = root;
+                status = "CREATING IMPORTED WORKFLOW...";
+                ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "create_file", targetPath, ""));
+            } catch (RuntimeException exception) {
+                status = "IMPORT FAILED: " + shorten(exception.getMessage(), 110);
+            }
+            return;
+        }
+
+        if (pendingFlowImportTargetPath != null && pendingFlowImportTargetPath.equals(file)) {
+            String root = pendingFlowImportRoot;
+            String imported = pendingFlowImportContent;
+            pendingFlowImportTargetPath = null;
+            pendingFlowImportContent = null;
+            pendingFlowImportRoot = null;
+            pendingOpenFile = null;
+            pendingRobotRoot = null;
+            ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "save", file, imported));
+            openLoadedFile(root, file, imported, "IMPORTED FROM PYTHON · GRAPH RESTORED");
+            return;
+        }
 
         if (pendingOpenFile != null && pendingOpenFile.equals(file)) {
             String root = pendingRobotRoot;
@@ -675,8 +739,8 @@ public final class RobOSScreen extends Screen {
         String lower = target.name().toLowerCase(java.util.Locale.ROOT);
         if (lower.endsWith(".py")) {
             showContextMenu(target.name(), List.of(
-                    "Open with Python", "Edit with RobOS Flow", "New file here…", "New folder here…"
-            ), List.of("open-python", "edit-flow", "new-file", "new-folder"),
+                    "Open with Python", "Edit with RobOS Flow", "Import to RobOS Flow", "New file here…", "New folder here…"
+            ), List.of("open-python", "edit-flow", "import-flow-python", "new-file", "new-folder"),
                     mouseX, mouseY);
         } else if (lower.endsWith(".rflow")) {
             showContextMenu(target.name(), List.of(
@@ -732,9 +796,11 @@ public final class RobOSScreen extends Screen {
         contextMenuFlowNodeId = null;
         showContextMenu("FLOW CANVAS", List.of(
                 "Open node palette", "Add comment", "Group selected nodes", "Select all nodes",
-                "Copy selection", "Cut selection", "Paste", "Validate workflow", "Undo", "Redo"
+                "Copy selection", "Cut selection", "Paste", "Export Python...",
+                "Validate workflow", "Undo", "Redo"
         ), List.of("flow-open-palette", "flow-comment", "flow-frame", "flow-select-all",
-                "flow-copy", "flow-cut", "flow-paste", "flow-validate", "flow-undo", "flow-redo"),
+                "flow-copy", "flow-cut", "flow-paste", "flow-export",
+                "flow-validate", "flow-undo", "flow-redo"),
                 mouseX, mouseY);
     }
 
@@ -773,6 +839,8 @@ public final class RobOSScreen extends Screen {
                 }
             }
             case "edit-flow" -> editPythonWithRobOSFlow(contextMenuRobotRoot, contextMenuPath);
+            case "import-flow-python" -> requestFlowImport(contextMenuRobotRoot, contextMenuPath);
+            case "flow-export" -> openFlowExportDialog(findWindow(contextMenuWindowId));
             case "flow-delete" -> {
                 RobOSWindow window = findWindow(contextMenuWindowId);
                 if (window != null && window.flowGraph != null) {
@@ -971,6 +1039,51 @@ public final class RobOSScreen extends Screen {
         if (!nameDialogOpen || nameDialogWidget == null) return;
         String name = nameDialogWidget.getValue() == null ? "" : nameDialogWidget.getValue().strip();
 
+        if ("flow-export".equals(nameDialogType)) {
+            RobOSWindow window = findWindow(nameDialogFlowWindowId);
+            if (window == null || window.flowGraph == null || nameDialogRobotRoot == null) {
+                status = "WORKFLOW WINDOW NO LONGER EXISTS";
+                closeNameDialog();
+                return;
+            }
+            if (name.isBlank() || name.equals(".") || name.equals("..")
+                    || !name.matches("[A-Za-z0-9 _.-]{1,64}")) {
+                status = "INVALID PYTHON FILENAME";
+                return;
+            }
+            String filename = name.toLowerCase(java.util.Locale.ROOT).endsWith(".py")
+                    ? name.substring(0, name.length() - 3) + ".py" : name + ".py";
+            if (filename.contains("..") || !filename.matches("[A-Za-z0-9 _.-]{1,64}\\.py")) {
+                status = "USE A SIMPLE .PY FILENAME";
+                return;
+            }
+            String relative = nameDialogDirectory.isEmpty() ? filename : nameDialogDirectory + "/" + filename;
+            if (robotFileExists(nameDialogRobotRoot, relative)) {
+                status = "FILE ALREADY EXISTS";
+                return;
+            }
+            String python;
+            try {
+                python = FlowEditorWidget.exportPython(window.flowGraph);
+            } catch (RuntimeException exception) {
+                status = "EXPORT FAILED: " + shorten(exception.getMessage(), 110);
+                window.status = status;
+                return;
+            }
+            String targetPath = nameDialogRobotRoot + "/" + relative;
+            if (targetPath.length() > 128) {
+                status = "PATH IS TOO LONG";
+                return;
+            }
+            pendingPythonExportPath = targetPath;
+            pendingPythonExportContent = python;
+            pendingPythonExportRoot = nameDialogRobotRoot;
+            status = "CREATING PYTHON EXPORT...";
+            ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "create_file", targetPath, ""));
+            closeNameDialog();
+            return;
+        }
+
         if ("flow-comment".equals(nameDialogType) || "flow-frame".equals(nameDialogType)) {
             RobOSWindow window = findWindow(nameDialogFlowWindowId);
             if (window == null || window.flowGraph == null || name.isBlank()) {
@@ -1096,33 +1209,30 @@ public final class RobOSScreen extends Screen {
                 : "flow-search".equals(nameDialogType) ? "SEARCH FLOW NODES"
                 : "flow-comment".equals(nameDialogType) ? "EDIT WORKFLOW COMMENT"
                 : "flow-frame".equals(nameDialogType) ? "RENAME WORKFLOW GROUP"
+                : "flow-export".equals(nameDialogType) ? "EXPORT PYTHON FILE"
                 : nameDialogType.equals("folder") ? "CREATE FOLDER" : "CREATE FILE";
         graphics.text(font, title, x + 12, y + 12, RobOSTheme.CYAN, false);
         String label = "flow-parameter".equals(nameDialogType) ? "Value (validated by node type)"
                 : "flow-search".equals(nameDialogType) ? "Filter by node name, ID or description"
                 : "flow-comment".equals(nameDialogType) ? "Comment text"
                 : "flow-frame".equals(nameDialogType) ? "Group title"
+                : "flow-export".equals(nameDialogType) ? "Destination filename (.py)"
                 : "Name (extension optional)";
         graphics.text(font, label, x + 12, y + 39, RobOSTheme.MUTED, false);
         drawActionButton(graphics, x + 118, y + 87, 62, "CANCEL", RobOSTheme.AMBER);
         drawActionButton(graphics, x + 186, y + 87, 62,
                 ("flow-parameter".equals(nameDialogType) || "flow-search".equals(nameDialogType)
-                        || "flow-comment".equals(nameDialogType) || "flow-frame".equals(nameDialogType))
+                        || "flow-comment".equals(nameDialogType) || "flow-frame".equals(nameDialogType)
+                        || "flow-export".equals(nameDialogType))
                         ? "APPLY" : "CREATE", RobOSTheme.GREEN);
     }
 
     private int[] flowCanvasBounds(RobOSWindow window) {
-        return new int[]{window.x + 12, window.y + 58,
-                Math.max(120, window.width - 222), Math.max(80, window.height - 88)};
+        return FlowCanvas.bounds(window);
     }
 
     private int[] flowScreenToWorld(RobOSWindow window, double mouseX, double mouseY) {
-        int[] bounds = flowCanvasBounds(window);
-        double zoom = Math.max(0.25D, window.flowZoom);
-        return new int[]{
-                (int) Math.floor((mouseX - bounds[0]) / zoom - window.flowPanX),
-                (int) Math.floor((mouseY - bounds[1]) / zoom - window.flowPanY)
-        };
+        return FlowCanvas.screenToWorld(window, mouseX, mouseY);
     }
 
     private RobOSFlowGraph.Node flowNodeAtScreen(RobOSWindow window, double mouseX, double mouseY) {
@@ -1132,22 +1242,12 @@ public final class RobOSScreen extends Screen {
         return window.flowGraph == null ? null : window.flowGraph.nodeAt(world[0], world[1]);
     }
 
-
     private RobOSFlowGraph.PortHit flowPortAtScreen(RobOSWindow window, double mouseX, double mouseY) {
-        int[] bounds = flowCanvasBounds(window);
-        if (!inside(mouseX, mouseY, bounds[0], bounds[1], bounds[2], bounds[3])) return null;
-        int[] world = flowScreenToWorld(window, mouseX, mouseY);
-        int radius = Math.max(7, (int) Math.ceil(10.0D / Math.max(0.25D, window.flowZoom)));
-        return window.flowGraph == null ? null : window.flowGraph.portAt(world[0], world[1], radius);
+        return FlowCanvas.portAtScreen(window, mouseX, mouseY);
     }
 
     private int[] flowPortScreenPosition(RobOSWindow window, RobOSFlowGraph.Node node, Port port) {
-        int[] bounds = flowCanvasBounds(window);
-        RobOSFlowGraph.PortPosition local = window.flowGraph.portPosition(node, port);
-        return new int[]{
-                bounds[0] + (int) Math.round((node.x + local.x() + window.flowPanX) * window.flowZoom),
-                bounds[1] + (int) Math.round((node.y + local.y() + window.flowPanY) * window.flowZoom)
-        };
+        return FlowCanvas.portScreenPosition(window, window.flowGraph, node, port);
     }
 
     private void pushFlowHistory(RobOSWindow window) {
@@ -1259,7 +1359,7 @@ public final class RobOSScreen extends Screen {
 
     private void validateFlowWindow(RobOSWindow window) {
         if (window == null || window.flowGraph == null) return;
-        FlowValidationResult validation = new FlowValidator().validate(window.flowGraph.toWorkflow());
+        FlowValidationResult validation = FlowEditorWidget.validate(window.flowGraph);
         if (validation.hasErrors()) {
             FlowDiagnostic first = validation.diagnostics().stream()
                     .filter(diagnostic -> diagnostic.severity() == FlowDiagnostic.Severity.ERROR)
@@ -1284,6 +1384,41 @@ public final class RobOSScreen extends Screen {
         nameDialogOpen = true;
         refreshEditorWidget();
     }
+
+    private void openFlowExportDialog(RobOSWindow window) {
+        if (window == null || window.flowGraph == null || window.robotRoot == null) return;
+        nameDialogType = "flow-export";
+        nameDialogRobotRoot = window.robotRoot;
+        nameDialogDirectory = parentDirectory(relativeToRobot(window.robotRoot, window.filePath));
+        nameDialogFlowWindowId = window.id;
+        nameDialogFlowNodeId = null;
+        nameDialogFlowParameterId = null;
+        String filename = window.filePath.substring(window.filePath.lastIndexOf('/') + 1);
+        if (filename.toLowerCase(java.util.Locale.ROOT).endsWith(".rflow")) {
+            filename = filename.substring(0, filename.length() - 6);
+        }
+        nameDialogInitialValue = filename + ".py";
+        nameDialogOpen = true;
+        refreshEditorWidget();
+    }
+
+    private void requestFlowImport(String robotRoot, String pythonFile) {
+        if (robotRoot == null || pythonFile == null
+                || !pythonFile.toLowerCase(java.util.Locale.ROOT).endsWith(".py")
+                || !pythonFile.startsWith(robotRoot + "/")) {
+            status = "SELECT A PYTHON EXPORT FROM THIS ROBOT";
+            return;
+        }
+        if (pendingOpenFile != null || pendingPythonImportSourcePath != null) {
+            status = "WAITING FOR FILE SYSTEM";
+            return;
+        }
+        pendingPythonImportSourcePath = pythonFile;
+        pendingPythonImportRoot = robotRoot;
+        requestFile(robotRoot, relativeToRobot(robotRoot, pythonFile));
+        status = "READING ROBOS FLOW PYTHON EXPORT...";
+    }
+
 
 
     private void openFlowCommentDialog(RobOSWindow window, Comment comment) {
@@ -1350,7 +1485,7 @@ public final class RobOSScreen extends Screen {
     private void previewFlowWindow(RobOSWindow window) {
         if (window == null || window.flowGraph == null) return;
         try {
-            String generated = window.flowGraph.generatePython();
+            String generated = FlowEditorWidget.generatePython(window.flowGraph);
             RobOSWindow preview = createWindow(RobOSWindow.Type.FILE_VIEWER,
                     window.title + " — Python Preview", window.robotRoot);
             preview.filePath = "generated-preview.py";
@@ -1397,7 +1532,7 @@ public final class RobOSScreen extends Screen {
         if (window == null || window.type != RobOSWindow.Type.FLOW || window.flowGraph == null) return;
         String generated;
         try {
-            generated = window.flowGraph.generatePython();
+            generated = FlowEditorWidget.generatePython(window.flowGraph);
         } catch (RuntimeException exception) {
             String message = exception.getMessage();
             window.status = message == null || message.isBlank()
@@ -1457,28 +1592,20 @@ public final class RobOSScreen extends Screen {
             return true;
         }
 
-        if (window.flowPaletteOpen) {
+        if (window.flowPaletteOpen && inside(mx, my, inspectorX, inspectorY + 31, 188,
+                Math.max(1, window.height - 122))) {
             if (inside(mx, my, inspectorX + 6, inspectorY + 31, 176, 21)) {
                 openFlowSearchDialog(window);
                 return true;
             }
             if (inside(mx, my, inspectorX + 6, inspectorY + 55, 176, 21)) {
-                int tabWidth = 24;
-                int tab = Math.max(0, Math.min(FlowNodeCategory.values().length - 1,
-                        (int) ((mx - inspectorX - 6) / tabWidth)));
-                window.flowPaletteCategory = FlowNodeCategory.values()[tab];
+                window.flowPaletteCategory = FlowPalette.categoryAt(mx, inspectorX);
                 window.flowPaletteScroll = 0;
                 return true;
             }
-            String query = window.flowPaletteSearch == null ? "" : window.flowPaletteSearch.strip().toLowerCase(java.util.Locale.ROOT);
-            List<FlowNodeType> types = window.flowGraph.nodeTypes(window.flowPaletteCategory).stream()
-                    .filter(type -> query.isEmpty() || type.id().toLowerCase(java.util.Locale.ROOT).contains(query)
-                            || type.title().toLowerCase(java.util.Locale.ROOT).contains(query)
-                            || type.summary().toLowerCase(java.util.Locale.ROOT).contains(query)
-                            || type.tooltip().toLowerCase(java.util.Locale.ROOT).contains(query))
-                    .toList();
+            List<FlowNodeType> types = FlowPalette.visibleTypes(window);
             int listY = inspectorY + 80;
-            int visibleRows = Math.max(1, (window.height - 188) / 30);
+            int visibleRows = Math.max(1, (window.height - 184) / 30);
             int row = (int) ((my - listY) / 30.0D);
             if (mx >= inspectorX + 6 && mx <= inspectorX + 182
                     && row >= 0 && row < visibleRows && row + window.flowPaletteScroll < types.size()) {
@@ -1486,21 +1613,15 @@ public final class RobOSScreen extends Screen {
                 int[] bounds = flowCanvasBounds(window);
                 addFlowNode(window, type.id(), bounds[0] + bounds[2] / 2.0D,
                         bounds[1] + bounds[3] / 2.0D);
-                return true;
             }
             return true;
         }
 
         RobOSFlowGraph.Node selected = window.flowGraph.find(window.selectedFlowNodeId);
         if (selected != null) {
-            FlowNodeType definition = selected.definition();
-            int parameterCount = definition == null ? 0 : definition.parameters().size();
-            int visibleRows = Math.max(1, Math.min(7, (window.height - 260) / 28));
-            int parameterY = inspectorY + 78;
-            int row = (int) ((my - parameterY) / 28.0D);
-            if (mx >= inspectorX + 6 && mx <= inspectorX + 182
-                    && row >= 0 && row < visibleRows && row + window.flowInspectorScroll < parameterCount) {
-                FlowParameterDefinition parameter = definition.parameters().get(row + window.flowInspectorScroll);
+            FlowParameterDefinition parameter = FlowNodeInspector.parameterAt(
+                    window, inspectorX, inspectorY, mx, my);
+            if (parameter != null) {
                 editFlowParameter(window, selected, parameter);
                 return true;
             }
@@ -1618,300 +1739,24 @@ public final class RobOSScreen extends Screen {
 
     private void drawFlowEditor(GuiGraphicsExtractor graphics, RobOSWindow window) {
         if (window.flowGraph == null) window.flowGraph = RobOSFlowGraph.createDefault();
-        int x = window.x, y = window.y;
-        drawActionButton(graphics, x + 10, y + 31, 48, "SAVE", RobOSTheme.CYAN_DIM);
-        drawActionButton(graphics, x + 64, y + 31, 48, "RUN", RobOSTheme.GREEN);
-        drawActionButton(graphics, x + 118, y + 31, 48, "STOP", RobOSTheme.AMBER);
-        drawActionButton(graphics, x + 172, y + 31, 40, "UNDO", 0xFF46657D);
-        drawActionButton(graphics, x + 216, y + 31, 40, "REDO", 0xFF46657D);
-        drawActionButton(graphics, x + 260, y + 31, 56, "NODES", window.flowPaletteOpen
-                ? RobOSTheme.CYAN : 0xFF31516A);
-        drawActionButton(graphics, x + 320, y + 31, 62, "PREVIEW", 0xFF46657D);
-        graphics.text(font, shorten(window.filePath, window.width - 405),
-                x + 390, y + 36, RobOSTheme.CYAN, false);
+        FlowEditorWidget.drawToolbar(graphics, font, window);
 
-        int[] bounds = flowCanvasBounds(window);
-        int canvasX = bounds[0], canvasY = bounds[1], canvasW = bounds[2], canvasH = bounds[3];
-        graphics.fill(canvasX, canvasY, canvasX + canvasW, canvasY + canvasH, 0xFF06121D);
-        graphics.fill(canvasX, canvasY, canvasX + canvasW, canvasY + 1, RobOSTheme.BORDER);
-        graphics.fill(canvasX, canvasY + canvasH - 1, canvasX + canvasW, canvasY + canvasH, RobOSTheme.BORDER);
-        graphics.enableScissor(canvasX, canvasY, canvasX + canvasW, canvasY + canvasH);
+        FlowCanvas.draw(graphics, font, window, flowSelecting,
+                flowSelectionStartX, flowSelectionStartY,
+                flowSelectionCurrentX, flowSelectionCurrentY,
+                dragMouseX, dragMouseY, window.id.equals(draggingFlowWireWindowId));
 
-        int spacing = Math.max(10, (int) Math.round(28 * window.flowZoom));
-        int offsetX = Math.floorMod((int) Math.round(window.flowPanX * window.flowZoom), spacing);
-        int offsetY = Math.floorMod((int) Math.round(window.flowPanY * window.flowZoom), spacing);
-        for (int gx = canvasX + offsetX; gx < canvasX + canvasW; gx += spacing) {
-            graphics.fill(gx, canvasY, gx + 1, canvasY + canvasH, 0xFF172F40);
-        }
-        for (int gy = canvasY + offsetY; gy < canvasY + canvasH; gy += spacing) {
-            graphics.fill(canvasX, gy, canvasX + canvasW, gy + 1, 0xFF172F40);
-        }
-
-        // Frames and note cards are kept in the shared .rflow model.
-        for (Frame frame : window.flowGraph.frames()) {
-            int fx = canvasX + (int) Math.round((frame.x() + window.flowPanX) * window.flowZoom);
-            int fy = canvasY + (int) Math.round((frame.y() + window.flowPanY) * window.flowZoom);
-            int fw = Math.max(16, (int) Math.round(frame.width() * window.flowZoom));
-            int fh = Math.max(16, (int) Math.round(frame.height() * window.flowZoom));
-            if (fx + fw < canvasX || fx > canvasX + canvasW || fy + fh < canvasY || fy > canvasY + canvasH) continue;
-            graphics.fill(fx, fy, fx + fw, fy + fh, frame.colorArgb());
-            graphics.fill(fx, fy, fx + fw, fy + 2, 0xFF8DB6D1);
-            graphics.text(font, shorten(frame.title(), fw - 12), fx + 6, fy + 6, RobOSTheme.TEXT, false);
-        }
-        for (Comment comment : window.flowGraph.comments()) {
-            int cx = canvasX + (int) Math.round((comment.x() + window.flowPanX) * window.flowZoom);
-            int cy = canvasY + (int) Math.round((comment.y() + window.flowPanY) * window.flowZoom);
-            int cw = Math.max(36, (int) Math.round(comment.width() * window.flowZoom));
-            int ch = Math.max(24, (int) Math.round(comment.height() * window.flowZoom));
-            if (cx + cw < canvasX || cx > canvasX + canvasW || cy + ch < canvasY || cy > canvasY + canvasH) continue;
-            graphics.fill(cx, cy, cx + cw, cy + ch, 0xD91B2533);
-            graphics.fill(cx, cy, cx + cw, cy + 2, comment.colorArgb());
-            graphics.text(font, shorten(comment.text().replace('\n', ' '), cw - 12),
-                    cx + 6, cy + 8, 0xFFFFDFA0, false);
-        }
-
-        int nodeW = Math.max(104, (int) Math.round(RobOSFlowGraph.NODE_WIDTH * window.flowZoom));
-        int nodeH = Math.max(64, (int) Math.round(RobOSFlowGraph.NODE_HEIGHT * window.flowZoom));
-        for (Connection edge : window.flowGraph.connections()) {
-            RobOSFlowGraph.Node source = window.flowGraph.find(edge.fromNodeId());
-            RobOSFlowGraph.Node target = window.flowGraph.find(edge.toNodeId());
-            if (source == null || target == null) continue;
-            Port output = source.findPort(edge.outputPortId());
-            Port input = target.findPort(edge.inputPortId());
-            if (output == null || input == null) continue;
-            int[] from = flowPortScreenPosition(window, source, output);
-            int[] to = flowPortScreenPosition(window, target, input);
-            if (Math.max(from[0], to[0]) < canvasX || Math.min(from[0], to[0]) > canvasX + canvasW
-                    || Math.max(from[1], to[1]) < canvasY || Math.min(from[1], to[1]) > canvasY + canvasH) continue;
-            drawFlowWire(graphics, from[0], from[1], to[0], to[1], output.dataType().colorArgb());
-        }
-
-        for (RobOSFlowGraph.Node node : window.flowGraph.nodes()) {
-            int nx = canvasX + (int) Math.round((node.x + window.flowPanX) * window.flowZoom);
-            int ny = canvasY + (int) Math.round((node.y + window.flowPanY) * window.flowZoom);
-            FlowNodeType definition = node.definition();
-            int accent = flowAccent(node.type);
-            if (nx + nodeW < canvasX || nx > canvasX + canvasW
-                    || ny + nodeH < canvasY || ny > canvasY + canvasH) continue;
-            boolean selected = window.selectedFlowNodeIds.contains(node.id)
-                    || node.id.equals(window.selectedFlowNodeId);
-            graphics.fill(nx - 4, ny - 4, nx + nodeW + 4, ny + nodeH + 4,
-                    selected ? 0xB04DEBFF : 0x90000000);
-            graphics.fill(nx, ny, nx + nodeW, ny + nodeH, 0xFF10273A);
-            graphics.fill(nx, ny, nx + nodeW, ny + 2, selected ? RobOSTheme.CYAN : accent);
-            graphics.fill(nx, ny + 2, nx + nodeW, ny + 24, 0xFF18364C);
-            String title = definition == null ? node.type : definition.title().toUpperCase(java.util.Locale.ROOT);
-            graphics.text(font, shorten(title, nodeW - 16), nx + 8, ny + 7, accent, false);
-            String summary = definition == null ? node.type : definition.summary();
-            graphics.text(font, shorten(summary, nodeW - 16), nx + 8, ny + 33, RobOSTheme.MUTED, false);
-            graphics.fill(nx + 7, ny + nodeH - 27, nx + nodeW - 7, ny + nodeH - 26, 0xFF29475C);
-            graphics.text(font, shorten(node.displayValue(), nodeW - 16),
-                    nx + 8, ny + nodeH - 19, RobOSTheme.TEXT, false);
-
-            for (Port port : node.ports) {
-                int[] position = flowPortScreenPosition(window, node, port);
-                int radius = Math.max(3, (int) Math.round(4 * window.flowZoom));
-                graphics.fill(position[0] - radius - 2, position[1] - radius - 2,
-                        position[0] + radius + 2, position[1] + radius + 2, 0xFF06121D);
-                graphics.fill(position[0] - radius, position[1] - radius,
-                        position[0] + radius, position[1] + radius, port.dataType().colorArgb());
-                if (window.flowZoom >= 0.78D) {
-                    String portLabel = shorten(port.name(), 45);
-                    int labelX = port.direction() == PortDirection.INPUT
-                            ? position[0] + 7 : position[0] - font.width(portLabel) - 7;
-                    graphics.text(font, portLabel, labelX, position[1] - 3,
-                            port.dataType().colorArgb(), false);
-                }
-            }
-        }
-
-        if (window.connectingFlowNodeId != null && draggingFlowWireWindowId != null) {
-            RobOSFlowGraph.Node source = window.flowGraph.find(window.connectingFlowNodeId);
-            Port port = source == null ? null : source.findPort(window.connectingFlowPortId);
-            if (source != null && port != null) {
-                int[] start = flowPortScreenPosition(window, source, port);
-                drawFlowWire(graphics, start[0], start[1], (int) dragMouseX, (int) dragMouseY,
-                        port.dataType().colorArgb());
-            }
-        }
-        if (flowSelecting) {
-            int left = Math.min(flowSelectionStartX, flowSelectionCurrentX);
-            int top = Math.min(flowSelectionStartY, flowSelectionCurrentY);
-            int right = Math.max(flowSelectionStartX, flowSelectionCurrentX);
-            int bottom = Math.max(flowSelectionStartY, flowSelectionCurrentY);
-            graphics.fill(left, top, right, top + 1, RobOSTheme.CYAN);
-            graphics.fill(left, bottom, right, bottom + 1, RobOSTheme.CYAN);
-            graphics.fill(left, top, left + 1, bottom, RobOSTheme.CYAN);
-            graphics.fill(right, top, right + 1, bottom, RobOSTheme.CYAN);
-        }
-        graphics.disableScissor();
-
-        // Small minimap: click anywhere inside it to recenter the canvas.
-        if (canvasW > 180) {
-            int miniX = canvasX + canvasW - 104, miniY = canvasY + 8;
-            graphics.fill(miniX, miniY, miniX + 96, miniY + 62, 0xE8102435);
-            graphics.fill(miniX, miniY, miniX + 96, miniY + 1, RobOSTheme.CYAN_DIM);
-            List<RobOSFlowGraph.Node> nodes = window.flowGraph.nodes();
-            if (!nodes.isEmpty()) {
-                int minX = nodes.stream().mapToInt(node -> node.x).min().orElse(0);
-                int minY = nodes.stream().mapToInt(node -> node.y).min().orElse(0);
-                int maxX = nodes.stream().mapToInt(node -> node.x + RobOSFlowGraph.NODE_WIDTH).max().orElse(1);
-                int maxY = nodes.stream().mapToInt(node -> node.y + RobOSFlowGraph.NODE_HEIGHT).max().orElse(1);
-                double scale = Math.min(82.0D / Math.max(1, maxX - minX),
-                        48.0D / Math.max(1, maxY - minY));
-                for (RobOSFlowGraph.Node node : nodes) {
-                    int px = miniX + 7 + (int) Math.round((node.x - minX) * scale);
-                    int py = miniY + 7 + (int) Math.round((node.y - minY) * scale);
-                    graphics.fill(px, py, px + 3, py + 3, flowAccent(node.type));
-                }
-            }
-            graphics.text(font, "MAP", miniX + 5, miniY + 49, RobOSTheme.MUTED, false);
-        }
-
-        int inspectorX = x + window.width - 198;
-        int inspectorY = y + 58;
+        int inspectorX = window.x + window.width - 198;
+        int inspectorY = window.y + 58;
         int inspectorH = window.height - 88;
-        graphics.fill(inspectorX, inspectorY, inspectorX + 188, inspectorY + inspectorH, 0xFF0D1E2C);
-        graphics.fill(inspectorX, inspectorY, inspectorX + 188, inspectorY + 1, RobOSTheme.CYAN_DIM);
-        drawActionButton(graphics, inspectorX + 6, inspectorY + 7, 86, "INSPECT",
-                window.flowPaletteOpen ? 0xFF1B3041 : RobOSTheme.CYAN_DIM);
-        drawActionButton(graphics, inspectorX + 96, inspectorY + 7, 86, "NODES",
-                window.flowPaletteOpen ? RobOSTheme.CYAN_DIM : 0xFF1B3041);
-
         if (window.flowPaletteOpen) {
-            drawActionButton(graphics, inspectorX + 6, inspectorY + 31, 176,
-                    "SEARCH: " + (window.flowPaletteSearch.isBlank() ? "ALL NODES" : shorten(window.flowPaletteSearch, 120)),
-                    0xFF29485F);
-            FlowNodeCategory[] categories = FlowNodeCategory.values();
-            String[] codes = {"T", "M", "A", "S", "F", "D", "Y"};
-            for (int i = 0; i < categories.length; i++) {
-                int tx = inspectorX + 6 + i * 24;
-                graphics.fill(tx, inspectorY + 55, tx + 22, inspectorY + 75,
-                        window.flowPaletteCategory == categories[i] ? RobOSTheme.PANEL_HOVER : 0xFF152B3D);
-                graphics.text(font, codes[i], tx + 8, inspectorY + 37,
-                        window.flowPaletteCategory == categories[i] ? RobOSTheme.CYAN : RobOSTheme.MUTED, false);
-            }
-            String query = window.flowPaletteSearch == null ? "" : window.flowPaletteSearch.strip().toLowerCase(java.util.Locale.ROOT);
-            List<FlowNodeType> types = window.flowGraph.nodeTypes(window.flowPaletteCategory).stream()
-                    .filter(type -> query.isEmpty() || type.id().toLowerCase(java.util.Locale.ROOT).contains(query)
-                            || type.title().toLowerCase(java.util.Locale.ROOT).contains(query)
-                            || type.summary().toLowerCase(java.util.Locale.ROOT).contains(query)
-                            || type.tooltip().toLowerCase(java.util.Locale.ROOT).contains(query))
-                    .toList();
-            int listY = inspectorY + 80;
-            int visibleRows = Math.max(1, (inspectorH - 96) / 30);
-            window.flowPaletteScroll = Math.max(0, Math.min(window.flowPaletteScroll,
-                    Math.max(0, types.size() - visibleRows)));
-            for (int row = 0; row < visibleRows && row + window.flowPaletteScroll < types.size(); row++) {
-                FlowNodeType type = types.get(row + window.flowPaletteScroll);
-                int ry = listY + row * 30;
-                graphics.fill(inspectorX + 6, ry, inspectorX + 182, ry + 27, 0xFF142F44);
-                graphics.fill(inspectorX + 6, ry, inspectorX + 8, ry + 27, flowAccent(type.id()));
-                graphics.text(font, shorten(type.title(), 158), inspectorX + 12, ry + 4,
-                        RobOSTheme.TEXT, false);
-                graphics.text(font, shorten(type.summary(), 158), inspectorX + 12, ry + 16,
-                        RobOSTheme.MUTED, false);
-            }
-            graphics.text(font, window.flowPaletteCategory.displayName().toUpperCase(java.util.Locale.ROOT)
-                            + " · " + types.size() + " NODES",
-                    inspectorX + 8, inspectorY + inspectorH - 14, RobOSTheme.CYAN, false);
+            FlowPalette.draw(graphics, font, window, inspectorX, inspectorY, inspectorH);
         } else {
-            RobOSFlowGraph.Node selected = window.flowGraph.find(window.selectedFlowNodeId);
-            if (selected == null) {
-                graphics.text(font, "NO NODE SELECTED", inspectorX + 9, inspectorY + 43, RobOSTheme.MUTED, false);
-                graphics.text(font, "Select a block to", inspectorX + 9, inspectorY + 67, RobOSTheme.TEXT, false);
-                graphics.text(font, "inspect its settings.", inspectorX + 9, inspectorY + 81, RobOSTheme.TEXT, false);
-                graphics.text(font, "Shift-click for multi-select.", inspectorX + 9,
-                        inspectorY + 112, RobOSTheme.MUTED, false);
-                graphics.text(font, "Right-click canvas for tools.", inspectorX + 9,
-                        inspectorY + 126, RobOSTheme.MUTED, false);
-            } else {
-                FlowNodeType definition = selected.definition();
-                graphics.text(font, shorten(definition == null ? selected.type : definition.title().toUpperCase(
-                        java.util.Locale.ROOT), 170), inspectorX + 9, inspectorY + 39,
-                        flowAccent(selected.type), false);
-                String desc = definition == null ? "" : definition.summary();
-                graphics.text(font, shorten(desc, 168), inspectorX + 9, inspectorY + 53, RobOSTheme.MUTED, false);
-                if (definition != null && !definition.requiredUpgrades().isEmpty()) {
-                    graphics.text(font, shorten("REQUIRES " + String.join(", ", definition.requiredUpgrades()),
-                            168), inspectorX + 9, inspectorY + 66, RobOSTheme.AMBER, false);
-                }
-                int listY = inspectorY + 78;
-                int visibleRows = Math.max(1, Math.min(7, (inspectorH - 172) / 28));
-                int parameterCount = definition == null ? 0 : definition.parameters().size();
-                window.flowInspectorScroll = Math.max(0, Math.min(window.flowInspectorScroll,
-                        Math.max(0, parameterCount - visibleRows)));
-                for (int row = 0; row < visibleRows && row + window.flowInspectorScroll < parameterCount; row++) {
-                    FlowParameterDefinition parameter = definition.parameters().get(row + window.flowInspectorScroll);
-                    int ry = listY + row * 28;
-                    String value = selected.parameter(parameter.id(), parameter.defaultValue());
-                    graphics.fill(inspectorX + 6, ry, inspectorX + 182, ry + 25, 0xFF142F44);
-                    graphics.text(font, shorten(parameter.label().toUpperCase(java.util.Locale.ROOT), 164),
-                            inspectorX + 11, ry + 3, RobOSTheme.MUTED, false);
-                    graphics.text(font, shorten(value.isBlank() ? "(empty)" : value, 164),
-                            inspectorX + 11, ry + 14, RobOSTheme.TEXT, false);
-                }
-                int actionY = inspectorY + inspectorH - 31;
-                drawActionButton(graphics, inspectorX + 7, actionY, 84, "DELETE", RobOSTheme.RED);
-                drawActionButton(graphics, inspectorX + 98, actionY, 84, "DUPLICATE", 0xFF426C84);
-            }
-        }
-
-        graphics.text(font, String.format(java.util.Locale.ROOT, "ZOOM %.0f%%", window.flowZoom * 100.0D),
-                canvasX + 8, canvasY + canvasH - 16, RobOSTheme.MUTED, false);
-        String hint = "SHIFT SELECT  ·  CTRL+C/X/V  ·  MIDDLE PAN  ·  SCROLL ZOOM  ·  DRAG TYPED PORTS";
-        graphics.text(font, shorten(hint, canvasW - 16), canvasX + 8, canvasY + canvasH - 30,
-                RobOSTheme.MUTED, false);
-        graphics.text(font, shorten(window.flowDirty ? "UNSAVED CHANGES" : window.status,
-                window.width - 24), x + 12, y + window.height - 17,
-                window.status.startsWith("ERROR") ? RobOSTheme.RED : RobOSTheme.MUTED, false);
-    }
-
-    private void drawFlowWire(GuiGraphicsExtractor graphics, int x1, int y1, int x2, int y2, int color) {
-        double bend = Math.max(24.0D, Math.abs(x2 - x1) * 0.48D);
-        double c1x = x1 + (x2 >= x1 ? bend : -bend);
-        double c2x = x2 - (x2 >= x1 ? bend : -bend);
-        int previousX = x1, previousY = y1;
-        for (int step = 1; step <= 28; step++) {
-            double t = step / 28.0D;
-            double oneMinus = 1.0D - t;
-            double px = oneMinus * oneMinus * oneMinus * x1
-                    + 3 * oneMinus * oneMinus * t * c1x
-                    + 3 * oneMinus * t * t * c2x + t * t * t * x2;
-            double py = oneMinus * oneMinus * oneMinus * y1
-                    + 3 * oneMinus * oneMinus * t * y1
-                    + 3 * oneMinus * t * t * y2 + t * t * t * y2;
-            int nextX = (int) Math.round(px), nextY = (int) Math.round(py);
-            int steps = Math.max(Math.abs(nextX - previousX), Math.abs(nextY - previousY));
-            for (int index = 0; index <= steps; index++) {
-                double ratio = steps == 0 ? 0.0D : index / (double) steps;
-                int lx = (int) Math.round(previousX + (nextX - previousX) * ratio);
-                int ly = (int) Math.round(previousY + (nextY - previousY) * ratio);
-                graphics.fill(lx - 1, ly - 1, lx + 2, ly + 2, color);
-            }
-            previousX = nextX;
-            previousY = nextY;
+            FlowNodeInspector.draw(graphics, font, window, inspectorX, inspectorY, inspectorH);
         }
     }
 
-    private int flowAccent(String type) {
-        FlowNodeType definition = windowNodeType(type);
-        if (definition == null) return RobOSTheme.TEXT;
-        return switch (definition.category()) {
-            case TRIGGER -> RobOSTheme.GREEN;
-            case MOVEMENT -> RobOSTheme.CYAN;
-            case ACTION -> 0xFFFF9E70;
-            case SENSOR -> 0xFFB58BFF;
-            case FLOW -> RobOSTheme.AMBER;
-            case DATA -> 0xFF79D6A6;
-            case SYSTEM -> 0xFFFFC76A;
-        };
-    }
 
-    private FlowNodeType windowNodeType(String type) {
-        return dev.silverwall.programmablerobot.flow.registry.FlowNodeRegistry.builtIns()
-                .find(type).orElse(null);
-    }
 
     private void drawWorkspace(GuiGraphicsExtractor graphics, RobOSWindow window) {
         int x = window.x + 12, y = window.y + 37, right = window.x + window.width - 12;

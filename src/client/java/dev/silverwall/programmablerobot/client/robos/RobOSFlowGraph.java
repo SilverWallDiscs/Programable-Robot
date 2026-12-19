@@ -14,6 +14,7 @@ import dev.silverwall.programmablerobot.flow.registry.FlowNodeRegistry;
 import dev.silverwall.programmablerobot.flow.registry.FlowNodeType;
 import dev.silverwall.programmablerobot.flow.registry.FlowParameterDefinition;
 import dev.silverwall.programmablerobot.flow.serialization.FlowSerializer;
+import dev.silverwall.programmablerobot.flow.serialization.FlowPythonExport;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -163,6 +164,14 @@ final class RobOSFlowGraph {
         if (source == null || source.isBlank()) return createDefault();
         boolean legacy = "ROBOS_FLOW|1".equals(source.split("\\R", 2)[0]);
         return new RobOSFlowGraph(FlowSerializer.deserialize(source), legacy);
+    }
+
+    static RobOSFlowGraph importPythonExport(String pythonSource) {
+        return new RobOSFlowGraph(FlowPythonExport.importWorkflow(pythonSource), false);
+    }
+
+    String exportPythonContent() {
+        return FlowPythonExport.export(generatePython(), toWorkflow(), 32_768);
     }
 
     boolean migratedFromV1() { return migratedFromV1; }
