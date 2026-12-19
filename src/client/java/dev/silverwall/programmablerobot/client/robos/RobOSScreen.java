@@ -78,6 +78,7 @@ public final class RobOSScreen extends Screen {
     private double dragMouseX, dragMouseY;
     private int flowLastDragWorldX, flowLastDragWorldY;
     private boolean flowSelecting;
+    private static String flowClipboard = "";
     private String flowSelectionWindowId;
     private int flowSelectionStartX, flowSelectionStartY;
     private int flowSelectionCurrentX, flowSelectionCurrentY;
@@ -95,6 +96,8 @@ public final class RobOSScreen extends Screen {
     private String contextMenuPath;
     private boolean contextMenuTargetDirectory;
     private String contextMenuFlowNodeId;
+    private String contextMenuFlowCommentId;
+    private String contextMenuFlowFrameId;
     private String contextMenuDesktopIconId;
 
     private String lastWorkspaceRobotRoot;
@@ -693,24 +696,46 @@ public final class RobOSScreen extends Screen {
         contextMenuWindowId = window.id;
         contextMenuRobotRoot = window.robotRoot;
         contextMenuPath = window.filePath;
+        contextMenuFlowCommentId = null;
+        contextMenuFlowFrameId = null;
         RobOSFlowGraph.Node node = flowNodeAtScreen(window, mouseX, mouseY);
-        contextMenuFlowNodeId = node == null ? null : node.id;
         if (node != null) {
+            contextMenuFlowNodeId = node.id;
             window.selectedFlowNodeId = node.id;
             if (!window.selectedFlowNodeIds.contains(node.id)) {
                 window.selectedFlowNodeIds.clear();
                 window.selectedFlowNodeIds.add(node.id);
             }
             showContextMenu(node.type + " NODE", List.of(
-                    "Edit first parameter", "Duplicate selection", "Disconnect node", "Delete node"
-            ), List.of("flow-edit", "flow-duplicate", "flow-disconnect", "flow-delete"), mouseX, mouseY);
-        } else {
-            showContextMenu("FLOW CANVAS", List.of(
-                    "Open node palette", "Add comment", "Group selected nodes", "Select all nodes",
-                    "Validate workflow", "Undo", "Redo"
-            ), List.of("flow-open-palette", "flow-comment", "flow-frame", "flow-select-all",
-                    "flow-validate", "flow-undo", "flow-redo"), mouseX, mouseY);
+                    "Edit first parameter", "Copy selection", "Cut selection", "Paste",
+                    "Duplicate selection", "Disconnect node", "Delete node"
+            ), List.of("flow-edit", "flow-copy", "flow-cut", "flow-paste",
+                    "flow-duplicate", "flow-disconnect", "flow-delete"), mouseX, mouseY);
+            return;
         }
+
+        int[] world = flowScreenToWorld(window, mouseX, mouseY);
+        Comment comment = window.flowGraph.commentAt(world[0], world[1]);
+        if (comment != null) {
+            contextMenuFlowCommentId = comment.id();
+            showContextMenu("WORKFLOW COMMENT", List.of("Edit comment", "Delete comment"),
+                    List.of("flow-comment-edit", "flow-comment-delete"), mouseX, mouseY);
+            return;
+        }
+        Frame frame = window.flowGraph.frameAt(world[0], world[1]);
+        if (frame != null) {
+            contextMenuFlowFrameId = frame.id();
+            showContextMenu("WORKFLOW GROUP", List.of("Rename group", "Delete group"),
+                    List.of("flow-frame-edit", "flow-frame-delete"), mouseX, mouseY);
+            return;
+        }
+        contextMenuFlowNodeId = null;
+        showContextMenu("FLOW CANVAS", List.of(
+                "Open node palette", "Add comment", "Group selected nodes", "Select all nodes",
+                "Copy selection", "Cut selection", "Paste", "Validate workflow", "Undo", "Redo"
+        ), List.of("flow-open-palette", "flow-comment", "flow-frame", "flow-select-all",
+                "flow-copy", "flow-cut", "flow-paste", "flow-validate", "flow-undo", "flow-redo"),
+                mouseX, mouseY);
     }
 
     private void handleContextMenuAction(String action) {
@@ -778,14 +803,33 @@ public final class RobOSScreen extends Screen {
                     window.flowPaletteScroll = 0;
                 }
             }
+            case "flow-copy" -> copyFlowSelection(findWindow(contextMenuWindowId), false);
+            case "flow-cut" -> copyFlowSelection(findWindow(contextMenuWindowId), true);
+            case "flow-paste" -> pasteFlowSelection(findWindow(contextMenuWindowId));
             case "flow-comment" -> {
                 RobOSWindow window = findWindow(contextMenuWindowId);
                 if (window != null && window.flowGraph != null) {
                     int[] world = flowScreenToWorld(window, contextMenuAnchorX, contextMenuAnchorY);
                     pushFlowHistory(window);
-                    window.flowGraph.addComment(world[0], world[1], "Workflow note");
+                    Comment comment = window.flowGraph.addComment(world[0], world[1], "Workflow note");
                     window.flowDirty = true;
                     window.status = "COMMENT ADDED";
+                    openFlowCommentDialog(window, comment);
+                }
+            }
+            case "flow-comment-edit" -> {
+                RobOSWindow window = findWindow(contextMenuWindowId);
+                Comment comment = window == null || window.flowGraph == null ? null
+                        : window.flowGraph.findComment(contextMenuFlowCommentId);
+                if (comment != null) openFlowCommentDialog(window, comment);
+            }
+            case "flow-comment-delete" -> {
+                RobOSWindow window = findWindow(contextMenuWindowId);
+                if (window != null && window.flowGraph != null && contextMenuFlowCommentId != null) {
+                    pushFlowHistory(window);
+                    window.flowGraph.removeComment(contextMenuFlowCommentId);
+                    window.flowDirty = true;
+                    window.status = "COMMENT DELETED";
                 }
             }
             case "flow-frame" -> {
@@ -795,6 +839,22 @@ public final class RobOSScreen extends Screen {
                     Frame frame = window.flowGraph.addFrameFor(window.selectedFlowNodeIds, "Group");
                     window.status = frame == null ? "SELECT NODES TO CREATE A FRAME" : "FRAME CREATED";
                     window.flowDirty |= frame != null;
+                    if (frame != null) openFlowFrameDialog(window, frame);
+                }
+            }
+            case "flow-frame-edit" -> {
+                RobOSWindow window = findWindow(contextMenuWindowId);
+                Frame frame = window == null || window.flowGraph == null ? null
+                        : window.flowGraph.findFrame(contextMenuFlowFrameId);
+                if (frame != null) openFlowFrameDialog(window, frame);
+            }
+            case "flow-frame-delete" -> {
+                RobOSWindow window = findWindow(contextMenuWindowId);
+                if (window != null && window.flowGraph != null && contextMenuFlowFrameId != null) {
+                    pushFlowHistory(window);
+                    window.flowGraph.removeFrame(contextMenuFlowFrameId);
+                    window.flowDirty = true;
+                    window.status = "GROUP DELETED";
                 }
             }
             case "flow-select-all" -> {
@@ -898,7 +958,8 @@ public final class RobOSScreen extends Screen {
                 .setShowDecorations(false)
                 .build(font, 216, 20, Component.literal("Name"));
         nameDialogWidget.setCharacterLimit(nameDialogType != null
-                && (nameDialogType.equals("flow-parameter") || nameDialogType.equals("flow-search")) ? 512 : 64);
+                && (nameDialogType.equals("flow-parameter") || nameDialogType.equals("flow-search")
+                || nameDialogType.equals("flow-comment") || nameDialogType.equals("flow-frame")) ? 512 : 64);
         nameDialogWidget.setLineLimit(1);
         nameDialogWidget.setValue(nameDialogInitialValue == null ? "" : nameDialogInitialValue);
         if (editorWidget != null) editorWidget.setFocused(false);
@@ -909,6 +970,26 @@ public final class RobOSScreen extends Screen {
     private void submitNameDialog() {
         if (!nameDialogOpen || nameDialogWidget == null) return;
         String name = nameDialogWidget.getValue() == null ? "" : nameDialogWidget.getValue().strip();
+
+        if ("flow-comment".equals(nameDialogType) || "flow-frame".equals(nameDialogType)) {
+            RobOSWindow window = findWindow(nameDialogFlowWindowId);
+            if (window == null || window.flowGraph == null || name.isBlank()) {
+                status = "A NON-EMPTY VALUE IS REQUIRED";
+                return;
+            }
+            pushFlowHistory(window);
+            boolean updated = "flow-comment".equals(nameDialogType)
+                    ? window.flowGraph.updateComment(nameDialogFlowNodeId, name)
+                    : window.flowGraph.updateFrameTitle(nameDialogFlowNodeId, name);
+            if (!updated) {
+                window.status = "WORKFLOW ITEM NO LONGER EXISTS";
+            } else {
+                window.flowDirty = true;
+                window.status = "flow-comment".equals(nameDialogType) ? "COMMENT UPDATED" : "GROUP RENAMED";
+            }
+            closeNameDialog();
+            return;
+        }
 
         if ("flow-search".equals(nameDialogType)) {
             RobOSWindow window = findWindow(nameDialogFlowWindowId);
@@ -1013,15 +1094,20 @@ public final class RobOSScreen extends Screen {
         graphics.fill(x, y, x + 260, y + 2, RobOSTheme.CYAN);
         String title = "flow-parameter".equals(nameDialogType) ? "EDIT NODE PARAMETER"
                 : "flow-search".equals(nameDialogType) ? "SEARCH FLOW NODES"
+                : "flow-comment".equals(nameDialogType) ? "EDIT WORKFLOW COMMENT"
+                : "flow-frame".equals(nameDialogType) ? "RENAME WORKFLOW GROUP"
                 : nameDialogType.equals("folder") ? "CREATE FOLDER" : "CREATE FILE";
         graphics.text(font, title, x + 12, y + 12, RobOSTheme.CYAN, false);
         String label = "flow-parameter".equals(nameDialogType) ? "Value (validated by node type)"
                 : "flow-search".equals(nameDialogType) ? "Filter by node name, ID or description"
+                : "flow-comment".equals(nameDialogType) ? "Comment text"
+                : "flow-frame".equals(nameDialogType) ? "Group title"
                 : "Name (extension optional)";
         graphics.text(font, label, x + 12, y + 39, RobOSTheme.MUTED, false);
         drawActionButton(graphics, x + 118, y + 87, 62, "CANCEL", RobOSTheme.AMBER);
         drawActionButton(graphics, x + 186, y + 87, 62,
-                ("flow-parameter".equals(nameDialogType) || "flow-search".equals(nameDialogType))
+                ("flow-parameter".equals(nameDialogType) || "flow-search".equals(nameDialogType)
+                        || "flow-comment".equals(nameDialogType) || "flow-frame".equals(nameDialogType))
                         ? "APPLY" : "CREATE", RobOSTheme.GREEN);
     }
 
@@ -1197,6 +1283,68 @@ public final class RobOSScreen extends Screen {
         nameDialogInitialValue = window.flowPaletteSearch;
         nameDialogOpen = true;
         refreshEditorWidget();
+    }
+
+
+    private void openFlowCommentDialog(RobOSWindow window, Comment comment) {
+        if (window == null || comment == null) return;
+        nameDialogType = "flow-comment";
+        nameDialogRobotRoot = window.robotRoot;
+        nameDialogDirectory = "";
+        nameDialogFlowWindowId = window.id;
+        nameDialogFlowNodeId = comment.id();
+        nameDialogFlowParameterId = null;
+        nameDialogInitialValue = comment.text();
+        nameDialogOpen = true;
+        refreshEditorWidget();
+    }
+
+    private void openFlowFrameDialog(RobOSWindow window, Frame frame) {
+        if (window == null || frame == null) return;
+        nameDialogType = "flow-frame";
+        nameDialogRobotRoot = window.robotRoot;
+        nameDialogDirectory = "";
+        nameDialogFlowWindowId = window.id;
+        nameDialogFlowNodeId = frame.id();
+        nameDialogFlowParameterId = null;
+        nameDialogInitialValue = frame.title();
+        nameDialogOpen = true;
+        refreshEditorWidget();
+    }
+
+    private void copyFlowSelection(RobOSWindow window, boolean cut) {
+        if (window == null || window.flowGraph == null) return;
+        Set<String> selection = new LinkedHashSet<>(window.selectedFlowNodeIds);
+        if (selection.isEmpty() && window.selectedFlowNodeId != null) selection.add(window.selectedFlowNodeId);
+        flowClipboard = window.flowGraph.copySelection(selection);
+        if (flowClipboard.isBlank()) {
+            window.status = "NO NODES TO COPY";
+            return;
+        }
+        if (cut) {
+            pushFlowHistory(window);
+            for (String nodeId : selection) window.flowGraph.remove(nodeId);
+            window.selectedFlowNodeIds.clear();
+            window.selectedFlowNodeId = null;
+            window.flowDirty = true;
+            window.status = "NODES CUT TO CLIPBOARD";
+        } else {
+            window.status = selection.size() + " NODES COPIED";
+        }
+    }
+
+    private void pasteFlowSelection(RobOSWindow window) {
+        if (window == null || window.flowGraph == null || flowClipboard.isBlank()) return;
+        int[] bounds = flowCanvasBounds(window);
+        int[] world = flowScreenToWorld(window, bounds[0] + bounds[2] / 2.0D,
+                bounds[1] + bounds[3] / 2.0D);
+        pushFlowHistory(window);
+        List<RobOSFlowGraph.Node> pasted = window.flowGraph.pasteSelection(flowClipboard, world[0], world[1]);
+        window.selectedFlowNodeIds.clear();
+        for (RobOSFlowGraph.Node node : pasted) window.selectedFlowNodeIds.add(node.id);
+        window.selectedFlowNodeId = pasted.isEmpty() ? null : pasted.get(0).id;
+        window.flowDirty |= !pasted.isEmpty();
+        window.status = pasted.isEmpty() ? "NOTHING PASTED" : pasted.size() + " NODES PASTED";
     }
 
     private void previewFlowWindow(RobOSWindow window) {
@@ -1711,7 +1859,7 @@ public final class RobOSScreen extends Screen {
 
         graphics.text(font, String.format(java.util.Locale.ROOT, "ZOOM %.0f%%", window.flowZoom * 100.0D),
                 canvasX + 8, canvasY + canvasH - 16, RobOSTheme.MUTED, false);
-        String hint = "SHIFT-DRAG SELECT  ·  MIDDLE-DRAG PAN  ·  SCROLL ZOOM  ·  DRAG TYPED PORTS";
+        String hint = "SHIFT SELECT  ·  CTRL+C/X/V  ·  MIDDLE PAN  ·  SCROLL ZOOM  ·  DRAG TYPED PORTS";
         graphics.text(font, shorten(hint, canvasW - 16), canvasX + 8, canvasY + canvasH - 30,
                 RobOSTheme.MUTED, false);
         graphics.text(font, shorten(window.flowDirty ? "UNSAVED CHANGES" : window.status,
@@ -2667,7 +2815,7 @@ public final class RobOSScreen extends Screen {
                 int[] bounds = flowCanvasBounds(window);
                 if (!inside(mouseX, mouseY, bounds[0], bounds[1], bounds[2], bounds[3])) return true;
                 double oldZoom = window.flowZoom;
-                double newZoom = Math.max(0.35D, Math.min(2.5D,
+                double newZoom = Math.max(0.50D, Math.min(2.5D,
                         oldZoom * Math.pow(1.12D, scrollY)));
                 if (Math.abs(newZoom - oldZoom) > 1.0E-4D) {
                     double worldX = (mouseX - bounds[0]) / oldZoom - window.flowPanX;
@@ -2709,6 +2857,54 @@ public final class RobOSScreen extends Screen {
             return true;
         }
         if (nameDialogOpen) return super.keyPressed(event);
+        RobOSWindow flowWindow = focusedWindow();
+        if (flowWindow != null && flowWindow.type == RobOSWindow.Type.FLOW && flowWindow.flowGraph != null) {
+            if (event.hasControlDown()) {
+                int key = event.key();
+                if (key == InputConstants.KEY_C) {
+                    copyFlowSelection(flowWindow, false);
+                    return true;
+                }
+                if (key == InputConstants.KEY_X) {
+                    copyFlowSelection(flowWindow, true);
+                    return true;
+                }
+                if (key == InputConstants.KEY_V) {
+                    pasteFlowSelection(flowWindow);
+                    return true;
+                }
+                if (key == InputConstants.KEY_Z) {
+                    restoreFlowHistory(flowWindow, false);
+                    return true;
+                }
+                if (key == InputConstants.KEY_Y) {
+                    restoreFlowHistory(flowWindow, true);
+                    return true;
+                }
+                if (key == InputConstants.KEY_A) {
+                    flowWindow.selectedFlowNodeIds.clear();
+                    flowWindow.flowGraph.nodes().forEach(node -> flowWindow.selectedFlowNodeIds.add(node.id));
+                    flowWindow.selectedFlowNodeId = flowWindow.selectedFlowNodeIds.stream().findFirst().orElse(null);
+                    flowWindow.status = flowWindow.selectedFlowNodeIds.size() + " NODES SELECTED";
+                    return true;
+                }
+            }
+            if (event.key() == InputConstants.KEY_DELETE || event.key() == InputConstants.KEY_BACKSPACE) {
+                Set<String> selection = new LinkedHashSet<>(flowWindow.selectedFlowNodeIds);
+                if (selection.isEmpty() && flowWindow.selectedFlowNodeId != null) {
+                    selection.add(flowWindow.selectedFlowNodeId);
+                }
+                if (!selection.isEmpty()) {
+                    pushFlowHistory(flowWindow);
+                    for (String id : selection) flowWindow.flowGraph.remove(id);
+                    flowWindow.selectedFlowNodeIds.clear();
+                    flowWindow.selectedFlowNodeId = null;
+                    flowWindow.flowDirty = true;
+                    flowWindow.status = "SELECTED NODES DELETED";
+                    return true;
+                }
+            }
+        }
         return super.keyPressed(event);
     }
 

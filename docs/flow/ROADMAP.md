@@ -44,8 +44,8 @@
 - [x] Add graph validation feedback and generated-Python preview; preserve save/run/stop actions.
 - [x] Preserve RobOSTheme, GUI scale, workspace windows and the existing Python editor.
 - [ ] Extract FlowEditorWidget, FlowCanvas, FlowPalette and inspector into separate UI classes.
-- [ ] Add clipboard copy/paste and editable/deletable frame and comment tools.
-- [ ] Add direct Python export and import workflow actions; file-based .rflow opening remains supported.
+- [x] Add clipboard copy/cut/paste, keyboard shortcuts, and editable/deletable frame and comment tools.
+- [ ] Add direct Python export and import workflow actions; generated Python preview is available and file-based .rflow opening remains supported.
 
 ## Phase 6 — Server-authoritative execution
 - [ ] Send the graph instead of generated Python.

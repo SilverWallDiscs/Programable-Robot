@@ -366,6 +366,147 @@ final class RobOSFlowGraph {
         }
     }
 
+
+    Comment findComment(String id) {
+        if (id == null) return null;
+        return comments.stream().filter(comment -> comment.id().equals(id)).findFirst().orElse(null);
+    }
+
+    Comment commentAt(int x, int y) {
+        for (int i = comments.size() - 1; i >= 0; i--) {
+            Comment comment = comments.get(i);
+            if (x >= comment.x() && x <= comment.x() + comment.width()
+                    && y >= comment.y() && y <= comment.y() + comment.height()) return comment;
+        }
+        return null;
+    }
+
+    boolean updateComment(String id, String text) {
+        Comment old = findComment(id);
+        if (old == null) return false;
+        comments.set(comments.indexOf(old), new Comment(old.id(), old.x(), old.y(), old.width(),
+                old.height(), text == null ? "" : text, old.colorArgb()));
+        return true;
+    }
+
+    boolean removeComment(String id) {
+        return comments.removeIf(comment -> comment.id().equals(id));
+    }
+
+    Frame findFrame(String id) {
+        if (id == null) return null;
+        return frames.stream().filter(frame -> frame.id().equals(id)).findFirst().orElse(null);
+    }
+
+    Frame frameAt(int x, int y) {
+        for (int i = frames.size() - 1; i >= 0; i--) {
+            Frame frame = frames.get(i);
+            if (x >= frame.x() && x <= frame.x() + frame.width()
+                    && y >= frame.y() && y <= frame.y() + frame.height()) return frame;
+        }
+        return null;
+    }
+
+    boolean updateFrameTitle(String id, String title) {
+        Frame old = findFrame(id);
+        if (old == null) return false;
+        frames.set(frames.indexOf(old), new Frame(old.id(), title == null ? "" : title,
+                old.x(), old.y(), old.width(), old.height(), old.colorArgb(), old.nodeIds()));
+        return true;
+    }
+
+    boolean removeFrame(String id) {
+        return frames.removeIf(frame -> frame.id().equals(id));
+    }
+
+    String copySelection(Set<String> selection) {
+        if (selection == null || selection.isEmpty()) return "";
+        List<Node> selected = nodes.stream().filter(node -> selection.contains(node.id)).toList();
+        if (selected.isEmpty()) return "";
+        Set<String> selectedIds = new HashSet<>();
+        selected.forEach(node -> selectedIds.add(node.id));
+
+        Workflow fragment = new Workflow("clipboard", "Flow selection");
+        for (Variable variable : variables) fragment.addVariable(variable);
+        for (Node node : selected) fragment.addNode(node.toModel());
+        for (Connection edge : connections) {
+            if (selectedIds.contains(edge.fromNodeId()) && selectedIds.contains(edge.toNodeId())) {
+                fragment.addConnection(edge);
+            }
+        }
+
+        int minX = selected.stream().mapToInt(node -> node.x).min().orElse(0);
+        int minY = selected.stream().mapToInt(node -> node.y).min().orElse(0);
+        int maxX = selected.stream().mapToInt(node -> node.x + NODE_WIDTH).max().orElse(minX);
+        int maxY = selected.stream().mapToInt(node -> node.y + NODE_HEIGHT).max().orElse(minY);
+        for (Comment comment : comments) {
+            if (comment.x() + comment.width() >= minX && comment.x() <= maxX
+                    && comment.y() + comment.height() >= minY && comment.y() <= maxY) {
+                fragment.addComment(comment);
+            }
+        }
+        for (Frame frame : frames) {
+            List<String> members = frame.nodeIds().stream().filter(selectedIds::contains).toList();
+            if (!members.isEmpty()) fragment.addFrame(frame.withNodeIds(members));
+        }
+        return FlowSerializer.serializeForStorage(fragment);
+    }
+
+    List<Node> pasteSelection(String serialized, int anchorX, int anchorY) {
+        if (serialized == null || serialized.isBlank() || nodes.size() >= MAX_NODES) return List.of();
+        Workflow fragment = FlowSerializer.deserialize(serialized);
+        List<dev.silverwall.programmablerobot.flow.model.Node> sourceNodes = fragment.nodes();
+        if (sourceNodes.isEmpty()) return List.of();
+
+        int minX = sourceNodes.stream().mapToInt(dev.silverwall.programmablerobot.flow.model.Node::x).min().orElse(0);
+        int minY = sourceNodes.stream().mapToInt(dev.silverwall.programmablerobot.flow.model.Node::y).min().orElse(0);
+        int maxX = sourceNodes.stream().mapToInt(node -> node.x() + NODE_WIDTH).max().orElse(minX);
+        int maxY = sourceNodes.stream().mapToInt(node -> node.y() + NODE_HEIGHT).max().orElse(minY);
+        int dx = anchorX - (minX + maxX) / 2;
+        int dy = anchorY - (minY + maxY) / 2;
+
+        Map<String, String> ids = new LinkedHashMap<>();
+        List<Node> pasted = new ArrayList<>();
+        for (dev.silverwall.programmablerobot.flow.model.Node model : sourceNodes) {
+            if (nodes.size() >= MAX_NODES) break;
+            if ("START".equals(model.typeId()) && nodes.stream().anyMatch(node -> "START".equals(node.type))) continue;
+            String newId = "node-" + nextId++;
+            Node node = new Node(newId, model.typeId(),
+                    Math.max(0, Math.min(4096, model.x() + dx)),
+                    Math.max(0, Math.min(4096, model.y() + dy)),
+                    model.ports(), model.parameters());
+            nodes.add(node);
+            pasted.add(node);
+            ids.put(model.id(), newId);
+        }
+
+        for (Variable variable : fragment.variables()) {
+            if (variables.stream().noneMatch(existing -> existing.id().equals(variable.id()))) {
+                variables.add(variable);
+            }
+        }
+        for (Connection edge : fragment.connections()) {
+            String from = ids.get(edge.fromNodeId());
+            String to = ids.get(edge.toNodeId());
+            if (from != null && to != null) connect(from, edge.outputPortId(), to, edge.inputPortId());
+        }
+        for (Comment comment : fragment.comments()) {
+            comments.add(new Comment("comment-" + nextCommentId++, Math.max(0, comment.x() + dx),
+                    Math.max(0, comment.y() + dy), comment.width(), comment.height(),
+                    comment.text(), comment.colorArgb()));
+        }
+        for (Frame frame : fragment.frames()) {
+            List<String> members = frame.nodeIds().stream().map(ids::get)
+                    .filter(java.util.Objects::nonNull).toList();
+            if (!members.isEmpty()) {
+                frames.add(new Frame("frame-" + nextFrameId++, frame.title(),
+                        Math.max(0, frame.x() + dx), Math.max(0, frame.y() + dy),
+                        frame.width(), frame.height(), frame.colorArgb(), members));
+            }
+        }
+        return List.copyOf(pasted);
+    }
+
     String serialize() {
         return FlowSerializer.serializeForStorage(toWorkflow());
     }
