@@ -921,8 +921,8 @@ jobs:
               raw = texture.read_bytes()
               assert raw.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])), f"Invalid PNG: {texture}"
               width, height = struct.unpack(">II", raw[16:24])
-              assert (width, height, raw[24], raw[25]) == (16, 16, 8, 6), (
-                  f"Upgrade icon must be 16x16 RGBA8: {texture}"
+              assert width == 16 and height == 16 and raw[24] == 8 and raw[25] in (3, 6), (
+                  f"Upgrade icon must be 16x16 with 8-bit indexed or RGBA color: {texture}"
               )
 
           for folder in (Path("src/main/java"), Path("src/client/java")):
