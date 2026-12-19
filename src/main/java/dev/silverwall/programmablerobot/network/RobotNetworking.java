@@ -38,8 +38,10 @@ public final class RobotNetworking {
             String file = payload.file();
 
             if (action.equals("open")) {
-                if (file.equals("config/info.txt")) {
-                    send(player, level, computer, file, computer.readFile(file), "COMPUTER CONFIG");
+                if (file.startsWith("help/")) {
+                    String helpContent = computer.readFile(file);
+                    send(player, level, computer, file, helpContent,
+                            helpContent == null ? "HELP DOCUMENT NOT FOUND" : "COMPUTER HELP");
                     return;
                 }
                 RobotRoute route = resolveRoute(level, pos, file);
@@ -124,7 +126,7 @@ public final class RobotNetworking {
                 requested.startsWith("/") || requested.contains("\\\\") ||
                 requested.contains("..") || requested.contains(":")) return null;
         String path = requested.strip();
-        if (file && !path.endsWith(".py") && !path.endsWith(".txt")) path += ".py";
+        if (file && !path.endsWith(".py") && !path.endsWith(".txt") && !path.endsWith(".rtf")) path += ".py";
         return path;
     }
 

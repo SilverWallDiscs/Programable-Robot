@@ -748,34 +748,44 @@ jobs:
           assert "HELP_DIRECTORIES" in computer_guide and "HELP_FILES" in computer_guide
           assert "help/commands" in computer_guide and "help/examples" in computer_guide
           assert "help/tutorials" in computer_guide and "getResourceAsStream" in computer_guide
-          assert "drawInfoLine" in computer_screen and "legacyTextColor" in computer_screen
-          assert 'file == null ? "help/info.txt" : file' in computer_screen
+          computer_networking = (root / "network/RobotNetworking.java").read_text(encoding="utf-8")
+          assert "HELP_DIRECTORIES" in computer_guide and "HELP_FILES" in computer_guide
+          assert "help/commands" in computer_guide and "help/examples" in computer_guide
+          assert "help/tutorials" in computer_guide and "getResourceAsStream" in computer_guide
+          assert "drawRichTextLine" in computer_screen and "parseRtfDocument" in computer_screen
+          assert "explorerScrollRow" in computer_screen and "maxExplorerScrollRow" in computer_screen
+          assert "thenComparing(Entry::directory, Comparator.reverseOrder())" in computer_screen
+          assert 'file == null ? "help/info.rtf" : file' in computer_screen
           assert 'currentFile.startsWith("help/")' in computer_screen
           assert 'selectedPath.startsWith("help/")' in computer_screen
-          assert 'new ComputerOpenPayload(pos, "help/info.txt"' in interactions
+          assert 'new ComputerOpenPayload(pos, "help/info.rtf"' in interactions
+          assert 'if (file.startsWith("help/"))' in computer_networking and "computer.readFile(file)" in computer_networking
           help_root = Path("src/main/resources/assets/programmable_robot/computer")
           required_help = [
-              "help/info.txt", "help/upgrades.txt", "help/examples.txt", "help/tutorial.txt",
-              "help/commands/movement.txt", "help/commands/perception.txt",
-              "help/commands/world_actions.txt", "help/commands/inventory.txt",
-              "help/commands/files_and_output.txt", "help/commands/automation_and_status.txt",
-              "help/commands/upgrade_tools.txt", "help/examples/01_patrol.txt",
-              "help/examples/02_mining.txt", "help/examples/03_farming.txt",
-              "help/examples/04_storage.txt", "help/examples/05_scanner.txt",
-              "help/examples/06_network.txt", "help/examples/07_return_home.txt",
-              "help/tutorials/01_first_program.txt", "help/tutorials/02_move_and_turn.txt",
-              "help/tutorials/03_sensing.txt", "help/tutorials/04_mining_using.txt",
-              "help/tutorials/05_inventory_chests.txt", "help/tutorials/06_modules_files.txt",
-              "help/tutorials/07_upgrade_walkthrough.txt", "help/tutorials/08_safe_long_running.txt",
-              "help/tutorials/09_jetpack_remote_control.txt",
+              "help/info.rtf", "help/upgrades.rtf", "help/examples.rtf", "help/tutorial.rtf",
+              "help/commands/movement.rtf", "help/commands/perception.rtf",
+              "help/commands/world_actions.rtf", "help/commands/inventory.rtf",
+              "help/commands/files_and_output.rtf", "help/commands/automation_and_status.rtf",
+              "help/commands/upgrade_tools.rtf", "help/examples/01_patrol.rtf",
+              "help/examples/02_mining.rtf", "help/examples/03_farming.rtf",
+              "help/examples/04_storage.rtf", "help/examples/05_scanner.rtf",
+              "help/examples/06_network.rtf", "help/examples/07_return_home.rtf",
+              "help/tutorials/01_first_program.rtf", "help/tutorials/02_move_and_turn.rtf",
+              "help/tutorials/03_sensing.rtf", "help/tutorials/04_mining_using.rtf",
+              "help/tutorials/05_inventory_chests.rtf", "help/tutorials/06_modules_files.rtf",
+              "help/tutorials/07_upgrade_walkthrough.rtf", "help/tutorials/08_safe_long_running.rtf",
+              "help/tutorials/09_jetpack_remote_control.rtf",
           ]
           for relative in required_help:
               document = help_root / relative
-              assert document.is_file(), f"Missing built-in computer guide: {relative}"
-              content = document.read_text(encoding="utf-8")
-              assert "§" in content and len(content) > 100, f"Guide must be populated and color-formatted: {relative}"
+              assert document.is_file(), f"Missing built-in RTF guide: {relative}"
+              content = document.read_text(encoding="ascii")
+              assert content.startswith("{\\rtf1") and "\\colortbl" in content
+              assert "\\cf" in content and "\\b" in content and "\\ul" in content
+              assert len(content) > 200, f"Guide must be populated and formatted: {relative}"
+          assert not list((help_root / "help").rglob("*.txt")), "Built-in help resources must use RTF"
           combined_commands = "\\n".join(
-              (help_root / relative).read_text(encoding="utf-8")
+              (help_root / relative).read_text(encoding="ascii")
               for relative in required_help if "/commands/" in relative
           )
           for command in ("move(", "look(", "jump(", "move_to(", "follow_path(",
@@ -787,7 +797,7 @@ jobs:
                           "jetpack(", "wander(", "stop_wander(", "name(", "say(", "log(",
                           "sleep("):
               assert command in combined_commands, f"Missing command documentation: {command}"
-          print(f"COMPUTER_HELP_OK documents={len(required_help)} directories=4 colored=true readonly=true")
+          print(f"COMPUTER_HELP_OK documents={len(required_help)} directories=4 rtf=true colored=true bold=true underline=true readonly=true")
           assert "PICK UP" in screen and "EntityPortraitWidget" in screen
           assert "SCREEN_WIDTH = 196" in screen and "SCREEN_HEIGHT = 276" in screen, "Robot screen is not compact"
           assert "drawSlotGrid" in screen, "Inventory slot grids are not drawn"
