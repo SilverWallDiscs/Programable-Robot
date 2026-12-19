@@ -116,6 +116,8 @@ public final class StasisPodHud {
         int servoX = width - 88;
         graphics.text(client.font, "SERVO MONITOR", servoX, 34, 0xFFD2ECFF);
         graphics.text(client.font, "ALL SYSTEMS", servoX, 72, 0xFF75BFFF);
+        graphics.text(client.font, "JETPACK  " + (robot.isJetpackEnabled() ? "ON" : "OFF"),
+                servoX, 88, robot.isJetpackEnabled() ? 0xFF73E6A3 : 0xFF9AAAB8);
 
         String linkText = "POD LINK  " + Math.round(podDistance) + "m";
         graphics.text(client.font, linkText, 42, height - 34, 0xFFB7DFFF);
