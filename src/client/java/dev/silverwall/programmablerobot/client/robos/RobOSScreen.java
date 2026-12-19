@@ -272,11 +272,23 @@ public final class RobOSScreen extends Screen {
                 }
             } else if (window.type == RobOSWindow.Type.FLOW) {
                 window.content = content == null ? "" : content;
+                if (window.flowDirty) {
+                    // A run/save acknowledgement clears the dirty flag only when the server
+                    // returns the exact graph currently shown. Rejections keep local edits.
+                    try {
+                        window.flowDirty = window.flowGraph == null ||
+                                !window.content.equals(window.flowGraph.serialize());
+                    } catch (RuntimeException ignored) {
+                        window.flowDirty = true;
+                    }
+                }
                 if (!window.flowDirty) {
                     window.flowGraph = RobOSFlowGraph.parse(window.content);
                     window.flowDirty = window.flowGraph.migratedFromV1();
                 }
-                window.status = window.flowDirty ? "MIGRATING V1 WORKFLOW..." : (newStatus == null ? "SAVED" : newStatus);
+                window.status = window.flowDirty
+                        ? (newStatus == null ? "LOCAL CHANGES" : newStatus)
+                        : (newStatus == null ? "SAVED" : newStatus);
             } else {
                 window.content = content == null ? "" : content;
                 window.status = newStatus == null ? window.status : newStatus;
@@ -1549,7 +1561,8 @@ public final class RobOSScreen extends Screen {
         // The server validates and compiles this exact graph, then persists it atomically
         // with the run request. No client-generated Python crosses the trust boundary.
         window.content = serialized;
-        window.flowDirty = false;
+        // Keep the graph dirty until the server acknowledges this exact serialized document.
+        // If server validation rejects it, the user's in-memory edits must remain intact.
         window.status = "SENDING WORKFLOW TO SERVER...";
         ClientPlayNetworking.send(new ComputerActionPayload(
                 computerPos, "run_flow", window.filePath, serialized
