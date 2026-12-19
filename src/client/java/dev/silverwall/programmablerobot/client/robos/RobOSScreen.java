@@ -531,6 +531,41 @@ public final class RobOSScreen extends Screen {
         return virtualPath.substring(root.length() + 1);
     }
 
+    private boolean robotFileExists(String robotRoot, String relativePath) {
+        if (robotRoot == null || relativePath == null) return false;
+        String expectedPath = robotRoot + "/" + relativePath;
+        for (String line : entriesText.split("\\\\R")) {
+            String[] parts = line.split("\\\\|", 3);
+            if (parts.length >= 2 && parts[0].equals("F") && parts[1].equals(expectedPath)) return true;
+        }
+        return false;
+    }
+
+    private void editPythonWithRobOSFlow(String robotRoot, String pythonFile) {
+        if (robotRoot == null || pythonFile == null ||
+                !pythonFile.startsWith(robotRoot + "/") ||
+                !pythonFile.toLowerCase(java.util.Locale.ROOT).endsWith(".py")) {
+            status = "INVALID PYTHON FILE";
+            return;
+        }
+        String relativePython = relativeToRobot(robotRoot, pythonFile);
+        String pairedFlow = relativePython.substring(0, relativePython.length() - 3) + ".rflow";
+        if (robotFileExists(robotRoot, pairedFlow)) {
+            requestFile(robotRoot, pairedFlow);
+            return;
+        }
+        if (pendingOpenFile != null) {
+            status = "WAITING FOR FILE SYSTEM";
+            return;
+        }
+        pendingRobotRoot = robotRoot;
+        pendingOpenFile = robotRoot + "/" + pairedFlow;
+        status = "CREATING " + pairedFlow;
+        ClientPlayNetworking.send(new ComputerActionPayload(
+                computerPos, "create_file", pendingOpenFile, ""));
+    }
+
+
     private String parentDirectory(String relativePath) {
         if (relativePath == null) return "";
         int slash = relativePath.lastIndexOf('/');
@@ -1001,12 +1036,11 @@ public final class RobOSScreen extends Screen {
     private void drawFlowEditor(GuiGraphicsExtractor graphics, RobOSWindow window) {
         if (window.flowGraph == null) window.flowGraph = RobOSFlowGraph.createDefault();
         int x = window.x, y = window.y;
-        graphics.text(font, window.filePath, x + 12, y + 36, RobOSTheme.CYAN, false);
         drawActionButton(graphics, x + 10, y + 31, 48, "SAVE", RobOSTheme.CYAN_DIM);
         drawActionButton(graphics, x + 64, y + 31, 48, "RUN", RobOSTheme.GREEN);
         drawActionButton(graphics, x + 118, y + 31, 48, "STOP", RobOSTheme.AMBER);
-        graphics.text(font, "RIGHT-CLICK CANVAS TO ADD NODES",
-                x + 176, y + 36, RobOSTheme.MUTED, false);
+        graphics.text(font, shorten(window.filePath, window.width - 210),
+                x + 176, y + 36, RobOSTheme.CYAN, false);
 
         int[] bounds = flowCanvasBounds(window);
         int canvasX = bounds[0], canvasY = bounds[1], canvasW = bounds[2], canvasH = bounds[3];
@@ -1770,10 +1804,14 @@ public final class RobOSScreen extends Screen {
         }
 
         if (flowWireCandidateWindowId != null) {
-            draggingFlowWireWindowId = flowWireCandidateWindowId;
-            dragMouseX = mouseX;
-            dragMouseY = mouseY;
-            return true;
+            RobOSWindow wireWindow = findWindow(flowWireCandidateWindowId);
+            if (wireWindow != null && wireWindow.type == RobOSWindow.Type.FLOW) {
+                draggingFlowWireWindowId = flowWireCandidateWindowId;
+                dragMouseX = mouseX;
+                dragMouseY = mouseY;
+                return true;
+            }
+            flowWireCandidateWindowId = null;
         }
 
         if (draggingWindowId != null) {
