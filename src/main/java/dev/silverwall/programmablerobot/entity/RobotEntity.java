@@ -5,6 +5,7 @@ import com.google.gson.reflect.TypeToken;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModItems;
 import dev.silverwall.programmablerobot.registry.ModSounds;
+import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
@@ -62,6 +63,16 @@ public final class RobotEntity extends PathfinderMob {
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_BATTERY =
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_UPGRADE_MASK =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<String> DATA_ROBOT_COLOR =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.STRING);
+
+    public static final String DEFAULT_ROBOT_COLOR = "light_blue";
+    private static final Set<String> ROBOT_COLORS = Set.of(
+            "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+            "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"
+    );
 
     private enum Action {
         NONE,
@@ -156,6 +167,8 @@ public final class RobotEntity extends PathfinderMob {
         builder.define(DATA_DANCING, false);
         builder.define(DATA_CHARGING, false);
         builder.define(DATA_BATTERY, 100);
+        builder.define(DATA_UPGRADE_MASK, 0);
+        builder.define(DATA_ROBOT_COLOR, DEFAULT_ROBOT_COLOR);
     }
 
     @Override
@@ -1144,6 +1157,42 @@ public final class RobotEntity extends PathfinderMob {
         return upgrades;
     }
 
+    /** The server-synchronized bit mask used by the client renderer for installed modules. */
+    public int getRobotUpgradeMask() {
+        return getEntityData().get(DATA_UPGRADE_MASK);
+    }
+
+    public void setRobotUpgrade(int slot, ItemStack stack) {
+        if (slot < 0 || slot >= upgrades.size()) return;
+        ItemStack safe = stack == null || stack.isEmpty() ? ItemStack.EMPTY : stack.copyWithCount(1);
+        upgrades.set(slot, safe);
+        syncRobotUpgradeMask();
+    }
+
+    private void syncRobotUpgradeMask() {
+        if (level().isClientSide()) return;
+        int mask = RobotUpgrade.maskOf(upgrades);
+        if (getEntityData().get(DATA_UPGRADE_MASK) != mask) getEntityData().set(DATA_UPGRADE_MASK, mask);
+    }
+
+    public String getRobotColor() {
+        return getEntityData().get(DATA_ROBOT_COLOR);
+    }
+
+    public void setRobotColor(String color) {
+        if (level().isClientSide()) return;
+        String safe = normalizeRobotColor(color);
+        if (!safe.equals(getEntityData().get(DATA_ROBOT_COLOR))) getEntityData().set(DATA_ROBOT_COLOR, safe);
+    }
+
+    public static String normalizeRobotColor(String color) {
+        return color != null && ROBOT_COLORS.contains(color) ? color : DEFAULT_ROBOT_COLOR;
+    }
+
+    public static boolean isSupportedRobotColor(String color) {
+        return color != null && ROBOT_COLORS.contains(color);
+    }
+
     public ItemStack getRobotHand() {
         return getItemInHand(InteractionHand.MAIN_HAND);
     }
@@ -1174,6 +1223,7 @@ public final class RobotEntity extends PathfinderMob {
         output.putString("main_py", mainPy);
         output.putString("robot_logs", logs);
         output.putInt("robot_battery", battery);
+        output.putString("robot_color", getRobotColor());
         output.putString("robot_program_files", GSON.toJson(programFiles));
         output.putString("robot_program_directories", GSON.toJson(programDirectories));
         output.putBoolean("has_linked_computer", linkedComputerPos != null);
@@ -1203,6 +1253,7 @@ public final class RobotEntity extends PathfinderMob {
         logs = input.getStringOr("robot_logs", logs);
         battery = Math.max(1, Math.min(100, input.getIntOr("robot_battery", 100)));
         syncBatteryData();
+        setRobotColor(input.getStringOr("robot_color", DEFAULT_ROBOT_COLOR));
         programFiles.clear();
         String savedFiles = input.getStringOr("robot_program_files", "");
         try {
@@ -1242,13 +1293,14 @@ public final class RobotEntity extends PathfinderMob {
             ItemStack restored = input.read("robot_upgrade_slot_" + slot, ItemStack.CODEC).orElse(fallback);
             upgrades.set(slot, restored.isEmpty() ? ItemStack.EMPTY : restored.copyWithCount(1));
         }
+        syncRobotUpgradeMask();
     }
 
     public ItemStack createPortableRobotStack() {
         return dev.silverwall.programmablerobot.item.RobotItem.createStack(
                 mainPy, logs, getCustomName() == null ? null : getCustomName().getString(),
                 getProgramFiles(), inventory, getRobotHand(), level().registryAccess(),
-                getProgramDirectories(), getBatteryLevel(), upgrades);
+                getProgramDirectories(), getBatteryLevel(), upgrades, getRobotColor());
     }
 
     @Override

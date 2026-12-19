@@ -33,7 +33,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/pack_robot_model.py src/main/resources/assets/programmable_robot/blockbench/industrial_service_robot_vivos_fixed.bbmodel
+          python3 tools/pack_robot_model.py src/main/resources/assets/programmable_robot/blockbench/industrial_service_robot_vivos_upgrades.bbmodel
 
       # Static open/closed states are baked from the Blockbench locator model.
       - name: Pack Stasis Pod Blockbench model
@@ -80,10 +80,21 @@ jobs:
               for clip in clips.values()
               for animator in clip["animators"].values()
           )
-          assert len(source["elements"]) == 51, "Unexpected robot cube count"
-          assert len(source["groups"]) == 20, "Unexpected robot bone count"
+          assert len(source["elements"]) == 156, "Unexpected upgraded robot cube count"
+          assert len(source["groups"]) == 47, "Unexpected upgraded robot group count"
           assert keyframes == 7607, f"Unexpected keyframe count: {keyframes}"
-          print(f"BLOCKBENCH_MODEL_OK cubes=51 bones=20 clips=8 keyframes={keyframes}")
+
+          manifest = json.loads((root / "blockbench/upgrade_manifest.json").read_text(encoding="utf-8"))
+          assert len(manifest) == 15, f"Expected 15 upgrade manifest entries, got {len(manifest)}"
+          for upgrade, definition in manifest.items():
+              assert definition.get("groups"), f"{upgrade} has no model groups"
+              assert definition.get("parents"), f"{upgrade} has no parent bones"
+              assert set(definition["groups"]) <= groups, f"{upgrade} references missing groups"
+              assert set(definition["parents"]) <= groups, f"{upgrade} references missing parent bones"
+          assert sum(definition["cubes"] for definition in manifest.values()) == 105, (
+              "Upgrade cube metadata does not match the supplied module set"
+          )
+          print(f"BLOCKBENCH_MODEL_OK cubes=156 bones=47 clips=8 keyframes={keyframes} upgrades=15 upgrade_cubes=105")
           PY
 
       - name: Verify Stasis Pod geometry, textures and body locator
@@ -818,10 +829,26 @@ jobs:
                           checked.add(texture)
 
           # Entity texture is also referenced by RobotRenderer.
-          robot_texture = root / "textures/entity/robot.png"
-          assert robot_texture.is_file()
-          validate_png(robot_texture)
-          print(f"MODEL_TEXTURES_OK models=2 faces={total_faces} pngs={len(checked) + 1}")
+          robot_texture_dir = root / "textures/entity/robot"
+          robot_colors = [
+              "light_blue", "black", "blue", "brown", "cyan", "gray", "green", "light_gray",
+              "lime", "magenta", "orange", "pink", "purple", "red", "white", "yellow",
+          ]
+          for color in robot_colors:
+              filename = "industrial_service_robot.png" if color == "light_blue" else f"industrial_service_robot_{color}.png"
+              texture = robot_texture_dir / filename
+              assert texture.is_file(), f"Missing robot color texture: {texture}"
+              width, height = validate_png(texture)
+              assert (width, height) == (128, 128), f"Robot texture must be 128x128: {texture}"
+
+          import base64
+          bbmodel = json.loads((root / "blockbench/industrial_service_robot_vivos_upgrades.bbmodel").read_text(encoding="utf-8"))
+          embedded_source = bbmodel["textures"][0]["source"].split(",", 1)[1]
+          embedded_texture = base64.b64decode(embedded_source, validate=True)
+          assert embedded_texture == (robot_texture_dir / "industrial_service_robot.png").read_bytes(), (
+              "Default light-blue texture must match the embedded Blockbench texture"
+          )
+          print(f"MODEL_TEXTURES_OK models=2 faces={total_faces} block_pngs={len(checked)} robot_colors={len(robot_colors)}")
           PY
 
       - name: Verify robot remote HUD textures and rendering rules
@@ -934,6 +961,60 @@ jobs:
 
           assert "programmable_robot:upgrade_" not in initializer, "Item registration must remain centralized in ModItems"
           print("UPGRADE_ITEMS_OK registered=15 icons=15 item_models=15 translations=en+es creative_tab=15 temporal_runtime_refs=0")
+          PY
+
+      - name: Verify upgraded robot model, module visibility and dye colors
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("src/main/resources/assets/programmable_robot")
+          entity = Path("src/main/java/dev/silverwall/programmablerobot/entity/RobotEntity.java").read_text(encoding="utf-8")
+          item = Path("src/main/java/dev/silverwall/programmablerobot/item/RobotItem.java").read_text(encoding="utf-8")
+          interactions = Path("src/main/java/dev/silverwall/programmablerobot/interaction/RobotInteractions.java").read_text(encoding="utf-8")
+          menu = Path("src/main/java/dev/silverwall/programmablerobot/menu/RobotMenu.java").read_text(encoding="utf-8")
+          model = Path("src/client/java/dev/silverwall/programmablerobot/client/RobotModel.java").read_text(encoding="utf-8")
+          renderer = Path("src/client/java/dev/silverwall/programmablerobot/client/RobotRenderer.java").read_text(encoding="utf-8")
+          state = Path("src/client/java/dev/silverwall/programmablerobot/client/RobotRenderState.java").read_text(encoding="utf-8")
+          upgrade_type = Path("src/main/java/dev/silverwall/programmablerobot/upgrade/RobotUpgrade.java").read_text(encoding="utf-8")
+
+          expected = [
+              "antenna", "jetpack", "extended_battery", "solar_panel", "turbo_servos",
+              "scanner", "network_module", "armor_plating", "magnet", "security_lock",
+              "thermal_visor", "farming_module", "chunk_anchor", "long_arm", "home_beacon",
+          ]
+          manifest = json.loads((root / "blockbench/upgrade_manifest.json").read_text(encoding="utf-8"))
+          assert list(manifest) == expected, "Upgrade manifest order/contents changed"
+          assert all(f'"{name}"' in upgrade_type for name in expected)
+          assert "DATA_UPGRADE_MASK" in entity and "DATA_ROBOT_COLOR" in entity
+          assert "syncRobotUpgradeMask()" in entity and "RobotUpgrade.maskOf(upgrades)" in entity
+          assert 'output.putString("robot_color", getRobotColor())' in entity
+          assert 'input.getStringOr("robot_color", DEFAULT_ROBOT_COLOR)' in entity
+          assert "RobotUpgrade.isUpgradeItem(stack)" in menu
+          assert "setRobotUpgrade(slot - UPGRADE_SLOT_START, safe)" in menu
+          assert 'COLOR_KEY = "robot_color"' in item
+          assert "getRobotColor(ItemStack stack)" in item and "robotColor" in item
+          assert "robot.setRobotColor(getRobotColor(held))" in item
+          assert "getRobotDyeColor" in interactions and "BuiltInRegistries.ITEM" in interactions
+          assert "held.shrink(1)" in interactions and "instabuild" in interactions
+          assert "loadUpgradeGroups()" in model and "upgrade_manifest.json" in model
+          assert "part.visible = false" in model and "applyUpgradeVisibility(state.upgradeMask)" in model
+          assert "part.visible = installed" in model
+          assert "getRobotUpgradeMask()" in renderer and "getRobotColor()" in renderer
+          assert "industrial_service_robot" in renderer and "suffix" in renderer
+          assert "upgradeMask" in state and "robotColor" in state
+          assert "for (int index = 0; index < 64; index++)" in model
+
+          for folder in (Path("src/main/java"), Path("src/client/java")):
+              for source in folder.rglob("*.java"):
+                  assert "Temporal_file" not in source.read_text(encoding="utf-8"), (
+                      f"Runtime code must not reference temporary resources: {source}"
+                  )
+          print("ROBOT_UPGRADE_MODEL_OK manifest=15 groups=all_hidden_by_default server_mask_synced=true")
+          print("ROBOT_DYE_COLORS_OK default=light_blue colors=16 dye_consumption=true portable_persistence=true")
           PY
 
       - name: Build shaded mod JAR

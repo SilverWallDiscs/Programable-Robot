@@ -37,6 +37,7 @@ public final class RobotItem extends Item {
     private static final String INVENTORY_KEY = "robot_inventory";
     private static final String HAND_KEY = "robot_hand";
     private static final String UPGRADES_KEY = "robot_upgrades";
+    private static final String COLOR_KEY = "robot_color";
     private static final String DIRECTORIES_KEY = "robot_program_dirs";
     private static final Gson GSON = new Gson();
     private static final Type FILES_TYPE = new TypeToken<LinkedHashMap<String, String>>() {}.getType();
@@ -90,6 +91,12 @@ public final class RobotItem extends Item {
         return data.copyTag().getString(NAME_KEY).orElse("");
     }
 
+    public static String getRobotColor(ItemStack stack) {
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null || data.isEmpty()) return RobotEntity.DEFAULT_ROBOT_COLOR;
+        return RobotEntity.normalizeRobotColor(data.copyTag().getString(COLOR_KEY).orElse(RobotEntity.DEFAULT_ROBOT_COLOR));
+    }
+
     public static Map<String, String> getProgramFiles(ItemStack stack) {
         CustomData data = stack.get(DataComponents.CUSTOM_DATA);
         if (data == null || data.isEmpty()) return Map.of();
@@ -130,10 +137,20 @@ public final class RobotItem extends Item {
                                         Map<String, String> files, List<ItemStack> inventory,
                                         ItemStack hand, HolderLookup.Provider registries,
                                         Set<String> directories, int battery, List<ItemStack> upgrades) {
+        return createStack(program, logs, robotName, files, inventory, hand, registries,
+                directories, battery, upgrades, RobotEntity.DEFAULT_ROBOT_COLOR);
+    }
+
+    public static ItemStack createStack(String program, String logs, String robotName,
+                                        Map<String, String> files, List<ItemStack> inventory,
+                                        ItemStack hand, HolderLookup.Provider registries,
+                                        Set<String> directories, int battery, List<ItemStack> upgrades,
+                                        String robotColor) {
         ItemStack stack = createStack(program, logs, robotName, files);
         CompoundTag tag = stack.get(DataComponents.CUSTOM_DATA).copyTag();
         tag.putString(DIRECTORIES_KEY, GSON.toJson(directories == null ? DEFAULT_DIRECTORIES : directories));
         tag.putInt("robot_battery", Math.max(1, Math.min(100, battery)));
+        tag.putString(COLOR_KEY, RobotEntity.normalizeRobotColor(robotColor));
         RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, registries);
 
         tag.put(INVENTORY_KEY, encodeSlotStorage(inventory, 27, ops, false));
@@ -281,8 +298,9 @@ public final class RobotItem extends Item {
         List<ItemStack> savedUpgrades = getRobotUpgrades(held, serverLevel.registryAccess());
         for (int slot = 0; slot < Math.min(robot.getRobotUpgrades().size(), savedUpgrades.size()); slot++) {
             ItemStack upgrade = savedUpgrades.get(slot);
-            robot.getRobotUpgrades().set(slot, upgrade.isEmpty() ? ItemStack.EMPTY : upgrade.copyWithCount(1));
+            robot.setRobotUpgrade(slot, upgrade);
         }
+        robot.setRobotColor(getRobotColor(held));
         robot.setBatteryLevel(getBatteryLevel(held));
         // Only consume the portable item after the entity was accepted by the world.
         if (!serverLevel.addFreshEntity(robot)) return InteractionResult.FAIL;

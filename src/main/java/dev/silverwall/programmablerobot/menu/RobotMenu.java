@@ -4,6 +4,7 @@ import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.registry.ModMenus;
 import dev.silverwall.programmablerobot.remote.StasisPodSessions;
+import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -335,7 +336,7 @@ public final class RobotMenu extends AbstractContainerMenu {
 
             if (slot < ROBOT_INVENTORY_SIZE) robot.getRobotInventory().set(slot, safe);
             else if (slot == EQUIPPED_SLOT) robot.setRobotHand(safe);
-            else robot.getRobotUpgrades().set(slot - UPGRADE_SLOT_START, safe);
+            else robot.setRobotUpgrade(slot - UPGRADE_SLOT_START, safe);
             setChanged();
         }
 
@@ -362,7 +363,8 @@ public final class RobotMenu extends AbstractContainerMenu {
 
         @Override
         public boolean canPlaceItem(int slot, ItemStack stack) {
-            return slot >= 0 && slot < ROBOT_STORAGE_SIZE && stack != null && !stack.isEmpty();
+            if (slot < 0 || slot >= ROBOT_STORAGE_SIZE || stack == null || stack.isEmpty()) return false;
+            return slot < UPGRADE_SLOT_START || RobotUpgrade.isUpgradeItem(stack);
         }
     }
 }
