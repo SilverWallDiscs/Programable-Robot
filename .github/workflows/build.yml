@@ -1084,6 +1084,38 @@ jobs:
           print("ROBOT_SECURITY_LOCK_OK persistent_owner=true portable_owner=true menu_and_control_protected=true")
           PY
 
+      - name: Verify jetpack physics, Python API and remote controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          entity = (root / "entity/RobotEntity.java").read_text(encoding="utf-8")
+          api = (root / "python/RobotApi.java").read_text(encoding="utf-8")
+          runtime = (root / "python/RobotPythonRuntime.java").read_text(encoding="utf-8")
+          sessions = (root / "remote/StasisPodSessions.java").read_text(encoding="utf-8")
+          client = Path("src/client/java/dev/silverwall/programmablerobot/client/StasisPodClient.java").read_text(encoding="utf-8")
+          payload = (root / "network/StasisControlPayload.java").read_text(encoding="utf-8")
+
+          assert "DATA_JETPACK" in entity and "builder.define(DATA_JETPACK, false)" in entity
+          assert "setJetpackEnabled(boolean enabled)" in entity and "RobotUpgrade.JETPACK" in entity
+          assert "Action.VERTICAL" in entity and "beginVerticalMove(int direction)" in entity
+          assert "case VERTICAL -> tickVertical()" in entity and "move(MoverType.SELF, new Vec3(0.0D, step, 0.0D))" in entity
+          assert "if (jetpackEnabled && battery > 1)" in entity
+          assert "(jetpackEnabled ? 100 : 1200)" in entity and "if (jetpackEnabled) setJetpackEnabled(false)" in entity
+          assert "ParticleTypes.SOUL_FIRE_FLAME" in entity
+          assert "public boolean jetpack(boolean enabled)" in api and "public boolean up()" in api and "public boolean down()" in api
+          assert "jetpack = robot.jetpack" in runtime and "up = robot.up" in runtime and "down = robot.down" in runtime
+          assert "private static final int DOWN = 128" in sessions and "| DOWN" in sessions
+          assert "setRemoteControlInput(forward, strafe, jumpPressed, downPressed)" in sessions
+          assert "private static final int DOWN = 128" in client and "keyShift.isDown()" in client
+          assert "int buttons" in payload
+          print("ROBOT_JETPACK_OK synced=true gravity_toggle=true vertical_collision_actions=true battery_drain=100 auto_off=1 particles=true")
+          print("ROBOT_JETPACK_API_OK jetpack=True up() down() stasis=SPACE+SHIFT")
+          PY
+
       - name: Build shaded mod JAR
         shell: bash
         run: |

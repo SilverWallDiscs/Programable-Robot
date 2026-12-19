@@ -78,6 +78,21 @@ public final class RobotApi {
     }
 
     @HostAccess.Export
+    public boolean jetpack(boolean enabled) {
+        return onServer(() -> robot.setJetpackEnabled(enabled));
+    }
+
+    @HostAccess.Export
+    public boolean up() {
+        return awaitAction(onServer(() -> robot.beginVerticalMove(1)));
+    }
+
+    @HostAccess.Export
+    public boolean down() {
+        return awaitAction(onServer(() -> robot.beginVerticalMove(-1)));
+    }
+
+    @HostAccess.Export
     public boolean walk_force() {
         return walk_force("forward");
     }

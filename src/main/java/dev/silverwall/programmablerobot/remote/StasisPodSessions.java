@@ -55,6 +55,7 @@ public final class StasisPodSessions {
     private static final int JUMP = 16;
     private static final int ATTACK = 32;
     private static final int USE = 64;
+    private static final int DOWN = 128;
 
     private record PodKey(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
                           BlockPos pos) {}
@@ -216,11 +217,12 @@ public final class StasisPodSessions {
             return;
         }
 
-        int buttons = payload.buttons() & (FORWARD | BACK | LEFT | RIGHT | JUMP | ATTACK | USE);
+        int buttons = payload.buttons() & (FORWARD | BACK | LEFT | RIGHT | JUMP | ATTACK | USE | DOWN);
         boolean attackPressed = (buttons & ATTACK) != 0;
         boolean attackWasPressed = (session.previousButtons & ATTACK) != 0;
         boolean usePressed = (buttons & USE) != 0;
         boolean jumpPressed = (buttons & JUMP) != 0;
+        boolean downPressed = (buttons & DOWN) != 0;
         RobotApi api = new RobotApi(robot, session.level);
 
         try {
@@ -249,7 +251,7 @@ public final class StasisPodSessions {
                 - ((buttons & BACK) != 0 ? 1.0F : 0.0F);
         float strafe = ((buttons & LEFT) != 0 ? 1.0F : 0.0F)
                 - ((buttons & RIGHT) != 0 ? 1.0F : 0.0F);
-        robot.setRemoteControlInput(forward, strafe, jumpPressed);
+        robot.setRemoteControlInput(forward, strafe, jumpPressed, downPressed);
         session.previousButtons = buttons;
     }
 

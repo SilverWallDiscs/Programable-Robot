@@ -30,6 +30,7 @@ public final class StasisPodClient {
     private static final int JUMP = 16;
     private static final int ATTACK = 32;
     private static final int USE = 64;
+    private static final int DOWN = 128;
     private static final int TRANSITION_TICKS = 24;
 
     private static boolean podSession;
@@ -225,6 +226,7 @@ public final class StasisPodClient {
         if (client.options.keyJump.isDown()) buttons |= JUMP;
         if (client.options.keyAttack.isDown()) buttons |= ATTACK;
         if (client.options.keyUse.isDown()) buttons |= USE;
+        if (client.options.keyShift.isDown()) buttons |= DOWN;
 
         if (!(client.level.getEntity(remoteRobotId) instanceof RobotEntity cameraRobot)) {
             pendingInventoryOpen = false;

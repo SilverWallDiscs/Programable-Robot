@@ -36,6 +36,9 @@ public final class RobotPythonRuntime {
             import importlib.util as _util
 
             move = robot.move
+            jetpack = robot.jetpack
+            up = robot.up
+            down = robot.down
             walk_force = robot.walk_force
             look = robot.look
             looking = robot.looking

@@ -30,6 +30,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.core.particles.ParticleTypes;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
@@ -67,6 +68,8 @@ public final class RobotEntity extends PathfinderMob {
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> DATA_ROBOT_COLOR =
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Boolean> DATA_JETPACK =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
 
     public static final String DEFAULT_ROBOT_COLOR = "light_blue";
     private static final Set<String> ROBOT_COLORS = Set.of(
@@ -78,7 +81,8 @@ public final class RobotEntity extends PathfinderMob {
         NONE,
         WALK,
         JUMP,
-        MINE
+        MINE,
+        VERTICAL
     }
 
     private String mainPy = """
@@ -115,7 +119,9 @@ public final class RobotEntity extends PathfinderMob {
     private float remoteForward;
     private float remoteStrafe;
     private boolean remoteJump;
+    private boolean remoteDown;
     private boolean remoteJumpWasDown;
+    private boolean jetpackEnabled;
     private int remoteInputTicks;
     private int remoteActionTicks;
 
@@ -125,6 +131,7 @@ public final class RobotEntity extends PathfinderMob {
     private CompletableFuture<Boolean> actionFuture;
     private Direction actionDirection;
     private double targetX;
+    private double targetY;
     private double targetZ;
     private double verticalVelocity;
     private double jumpDistance;
@@ -170,6 +177,7 @@ public final class RobotEntity extends PathfinderMob {
         builder.define(DATA_BATTERY, 100);
         builder.define(DATA_UPGRADE_MASK, 0);
         builder.define(DATA_ROBOT_COLOR, DEFAULT_ROBOT_COLOR);
+        builder.define(DATA_JETPACK, false);
     }
 
     @Override
@@ -180,7 +188,16 @@ public final class RobotEntity extends PathfinderMob {
     @Override
     public void tick() {
         super.tick();
-        if (!level().isClientSide()) {
+        if (level().isClientSide()) {
+            if (getEntityData().get(DATA_JETPACK) && tickCount % 2 == 0) {
+                level().addParticle(ParticleTypes.SOUL_FIRE_FLAME,
+                        getX() - 0.12D, getY() + 0.08D, getZ(),
+                        0.0D, -0.025D, 0.0D);
+                level().addParticle(ParticleTypes.SOUL_FIRE_FLAME,
+                        getX() + 0.12D, getY() + 0.08D, getZ(),
+                        0.0D, -0.025D, 0.0D);
+            }
+        } else {
             tickPowerSystem();
             tickPose();
             tickWander();
@@ -207,10 +224,15 @@ public final class RobotEntity extends PathfinderMob {
 
     /** Applies held WASD input continuously on the authoritative server tick. */
     public void setRemoteControlInput(float forward, float strafe, boolean jump) {
+        setRemoteControlInput(forward, strafe, jump, false);
+    }
+
+    public void setRemoteControlInput(float forward, float strafe, boolean jump, boolean down) {
         if (level().isClientSide() || robotRemoteController == null) return;
         remoteForward = Math.max(-1.0F, Math.min(1.0F, forward));
         remoteStrafe = Math.max(-1.0F, Math.min(1.0F, strafe));
         remoteJump = jump;
+        remoteDown = down;
         remoteInputTicks = 4;
     }
 
@@ -221,6 +243,7 @@ public final class RobotEntity extends PathfinderMob {
             remoteForward = 0.0F;
             remoteStrafe = 0.0F;
             remoteJump = false;
+            remoteDown = false;
         }
 
         getEntityData().set(DATA_SITTING, false);
@@ -248,7 +271,9 @@ public final class RobotEntity extends PathfinderMob {
             getEntityData().set(DATA_WALKING, false);
         }
 
-        if (remoteJump && !remoteJumpWasDown && onGround()) {
+        if (jetpackEnabled && battery > 1) {
+            verticalVelocity = remoteJump ? 0.13D : (remoteDown ? -0.13D : 0.0D);
+        } else if (remoteJump && !remoteJumpWasDown && onGround()) {
             verticalVelocity = 0.42D;
             remoteActionTicks = 0;
         }
@@ -266,7 +291,9 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     private void moveWithGravity(double dx, double dz) {
-        if (onGround() && verticalVelocity <= 0.0D) {
+        if (jetpackEnabled && battery > 1) {
+            // Active jetpack holds altitude unless an explicit vertical input is held.
+        } else if (onGround() && verticalVelocity <= 0.0D) {
             // A tiny downward probe keeps ground contact accurate at ledges.
             verticalVelocity = -0.08D;
         } else if (!onGround()) {
@@ -292,6 +319,7 @@ public final class RobotEntity extends PathfinderMob {
             case WALK -> tickWalk();
             case JUMP -> tickJump();
             case MINE -> tickMine();
+            case VERTICAL -> tickVertical();
             case NONE -> moveWithGravity(0.0D, 0.0D);
         }
     }
@@ -363,6 +391,29 @@ public final class RobotEntity extends PathfinderMob {
         if (actionTicks > 2 && onGround() && verticalVelocity <= 0.0D) {
             finishAction(!actionBlocked);
         }
+    }
+
+    private void tickVertical() {
+        if (!jetpackEnabled || battery <= 1 || actionTicks > 40) {
+            finishAction(false);
+            return;
+        }
+        double remaining = targetY - getY();
+        if (Math.abs(remaining) <= 0.015D) {
+            finishAction(true);
+            return;
+        }
+        double step = Math.copySign(Math.min(0.10D, Math.abs(remaining)), remaining);
+        double beforeY = getY();
+        move(MoverType.SELF, new Vec3(0.0D, step, 0.0D));
+        double moved = getY() - beforeY;
+        if (Math.abs(moved - step) > 1.0E-4D) {
+            verticalVelocity = 0.0D;
+            finishAction(false);
+            return;
+        }
+        getEntityData().set(DATA_JUMPING, true);
+        if (Math.abs(targetY - getY()) <= 0.015D) finishAction(true);
     }
 
     private void tickMine() {
@@ -555,6 +606,36 @@ public final class RobotEntity extends PathfinderMob {
         return getEntityData().get(DATA_BATTERY);
     }
 
+    public boolean isJetpackEnabled() {
+        return getEntityData().get(DATA_JETPACK);
+    }
+
+    public boolean setJetpackEnabled(boolean enabled) {
+        if (level().isClientSide()) return false;
+        if (enabled && (!hasUpgrade(RobotUpgrade.JETPACK) || battery <= 1)) {
+            appendLog("[JETPACK] Mini jetpack upgrade required and battery must be above 1%.");
+            return false;
+        }
+        jetpackEnabled = enabled;
+        getEntityData().set(DATA_JETPACK, enabled);
+        if (!enabled) {
+            remoteDown = false;
+            if (!onGround() && verticalVelocity == 0.0D) verticalVelocity = -0.08D;
+        }
+        appendLog(enabled ? "[JETPACK] Activated." : "[JETPACK] Deactivated.");
+        return true;
+    }
+
+    public CompletableFuture<Boolean> beginVerticalMove(int direction) {
+        if ((direction != -1 && direction != 1) || !jetpackEnabled || battery <= 1) {
+            return CompletableFuture.completedFuture(false);
+        }
+        CompletableFuture<Boolean> future = beginAction(Action.VERTICAL);
+        if (future.isDone()) return future;
+        targetY = getY() + direction;
+        return future;
+    }
+
     public boolean hasUpgrade(RobotUpgrade upgrade) {
         return RobotUpgrade.hasUpgrade(upgrades, upgrade);
     }
@@ -667,13 +748,14 @@ public final class RobotEntity extends PathfinderMob {
         } else {
             chargeTicks = 0;
             if (wasCharging) appendLog("[POWER] Charging stopped. Battery " + battery + "/" + capacity + ".");
-            if ((running || action != Action.NONE || robotRemoteController != null)
-                    && battery > 1 && ++batteryDrainTicks >= 1200) {
+            if ((running || action != Action.NONE || robotRemoteController != null || jetpackEnabled)
+                    && battery > 1 && ++batteryDrainTicks >= (jetpackEnabled ? 100 : 1200)) {
                 batteryDrainTicks = 0;
                 battery--;
                 if (battery % 10 == 0) appendLog("[BATTERY] " + battery + "/" + capacity);
                 if (battery == 1) {
                     appendLog("[POWER] Battery critically low. Recharge at a charging station.");
+                    if (jetpackEnabled) setJetpackEnabled(false);
                     cancelRobotAction();
                 }
             }
@@ -1175,6 +1257,7 @@ public final class RobotEntity extends PathfinderMob {
             remoteForward = 0.0F;
             remoteStrafe = 0.0F;
             remoteJump = false;
+            remoteDown = false;
             remoteJumpWasDown = false;
             remoteInputTicks = 0;
             getEntityData().set(DATA_WALKING, false);
@@ -1205,6 +1288,9 @@ public final class RobotEntity extends PathfinderMob {
         if (slot < 0 || slot >= upgrades.size()) return;
         ItemStack safe = stack == null || stack.isEmpty() ? ItemStack.EMPTY : stack.copyWithCount(1);
         upgrades.set(slot, safe);
+        if (!hasUpgrade(RobotUpgrade.JETPACK) && jetpackEnabled) setJetpackEnabled(false);
+        battery = Math.min(battery, getBatteryCapacity());
+        syncBatteryData();
         syncRobotUpgradeMask();
     }
 
