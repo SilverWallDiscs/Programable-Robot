@@ -63,7 +63,8 @@ public final class FlowSerializer {
         for (Frame frame : workflow.frames()) {
             out.append("FRAME|").append(encode(frame.id())).append('|').append(encode(frame.title()))
                     .append('|').append(frame.x()).append('|').append(frame.y()).append('|')
-                    .append(frame.width()).append('|').append(frame.height()).append('|').append(frame.colorArgb()).append('\n');
+                    .append(frame.width()).append('|').append(frame.height()).append('|')
+                    .append(frame.colorArgb()).append('|').append(encodeIds(frame.nodeIds())).append('\n');
         }
 
         String result = out.toString();
@@ -168,10 +169,13 @@ public final class FlowSerializer {
                                 Integer.parseInt(fields[4]), Integer.parseInt(fields[5]), decode(fields[6]), Integer.parseInt(fields[7])));
                     }
                     case "FRAME" -> {
-                        requireFields(fields, 8, lineNumber);
+                        if (fields.length != 8 && fields.length != 9) {
+                            throw new IllegalArgumentException("Expected 8 or 9 fields at line " + (lineNumber + 1));
+                        }
+                        List<String> nodeIds = fields.length == 9 ? decodeIds(fields[8]) : List.of();
                         frames.add(new Frame(decode(fields[1]), decode(fields[2]), Integer.parseInt(fields[3]),
                                 Integer.parseInt(fields[4]), Integer.parseInt(fields[5]), Integer.parseInt(fields[6]),
-                                Integer.parseInt(fields[7])));
+                                Integer.parseInt(fields[7]), nodeIds));
                     }
                     default -> throw new IllegalArgumentException("Unknown record " + fields[0]);
                 }
@@ -188,6 +192,7 @@ public final class FlowSerializer {
         for (Comment comment : comments) workflow.addComment(comment);
         for (Frame frame : frames) workflow.addFrame(frame);
         validateConnections(workflow);
+        validateFrames(workflow);
         return workflow;
     }
 
@@ -200,8 +205,34 @@ public final class FlowSerializer {
             if (output.direction() != PortDirection.OUTPUT || input.direction() != PortDirection.INPUT) {
                 throw new IllegalArgumentException("Connection must point from output to input");
             }
+            if (!Port.canConnect(output, input)) {
+                throw new IllegalArgumentException("Connection has incompatible port types");
+            }
         }
     }
+    private static void validateFrames(Workflow workflow) {
+        for (Frame frame : workflow.frames()) {
+            for (String nodeId : frame.nodeIds()) {
+                if (workflow.findNode(nodeId) == null) {
+                    throw new IllegalArgumentException("Frame references a missing node: " + nodeId);
+                }
+            }
+        }
+    }
+
+    private static String encodeIds(List<String> ids) {
+        List<String> encoded = new ArrayList<>();
+        for (String id : ids) encoded.add(encode(id));
+        return String.join(",", encoded);
+    }
+
+    private static List<String> decodeIds(String encoded) {
+        if (encoded == null || encoded.isBlank()) return List.of();
+        List<String> decoded = new ArrayList<>();
+        for (String value : encoded.split(",", -1)) decoded.add(decode(value));
+        return List.copyOf(decoded);
+    }
+
     private static Node requireNode(Map<String, Node> byId, String id) {
         Node node = byId.get(id);
         if (node == null) throw new IllegalArgumentException("Record references an undeclared node: " + id);

@@ -7,12 +7,12 @@
 
 ## Phase 1 — Shared v2 model
 - [x] Shared model in src/main/.../flow/model, independent of Minecraft.
-- [x] Typed flow/data ports, named connections, variables, comments and frames.
+- [x] Typed flow/data ports, named connections, variables, comments and frames with member-node tracking.
 - [x] Versioned ROBOS_FLOW|2 line format and v1 migration.
 - [x] Bounded GZIP + Base64 storage for large .rflow files.
 - [x] Larger .rflow limits while preserving the Python file limit.
 - [x] Unit tests for model round-trip, v1 migration, types and decompression limits.
-- [ ] Confirm GitHub Actions build and tests.
+- [x] Confirm GitHub Actions build and tests.
 
 ## Phase 2 — Node SDK and registry
 - [ ] Add FlowNodeType, FlowNodeRegistry, typed parameters and upgrade metadata.

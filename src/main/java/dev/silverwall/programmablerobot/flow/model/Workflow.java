@@ -46,6 +46,9 @@ public final class Workflow {
     public void removeNode(String nodeId) {
         nodes.removeIf(node -> node.id().equals(nodeId));
         connections.removeIf(edge -> edge.fromNodeId().equals(nodeId) || edge.toNodeId().equals(nodeId));
+        for (int index = 0; index < frames.size(); index++) {
+            frames.set(index, frames.get(index).withoutNode(nodeId));
+        }
     }
     public void replaceConnections(Collection<Connection> replacement) {
         connections.clear();

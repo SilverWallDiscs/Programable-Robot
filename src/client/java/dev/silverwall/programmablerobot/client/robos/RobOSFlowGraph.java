@@ -61,7 +61,7 @@ final class RobOSFlowGraph {
 
     static RobOSFlowGraph parse(String source) {
         if (source == null || source.isBlank()) return createDefault();
-        boolean legacy = source.startsWith("ROBOS_FLOW|1\n") || source.equals("ROBOS_FLOW|1");
+        boolean legacy = "ROBOS_FLOW|1".equals(source.split("\\R", 2)[0]);
         return new RobOSFlowGraph(FlowSerializer.deserialize(source), legacy);
     }
 

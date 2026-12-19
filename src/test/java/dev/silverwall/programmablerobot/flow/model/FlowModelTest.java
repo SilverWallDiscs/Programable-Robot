@@ -32,7 +32,8 @@ class FlowModelTest {
         workflow.addVariable(new Variable("var-battery", "battery", FlowDataType.NUMBER, "100"));
         workflow.addVariable(new Variable("var-position", "home", FlowDataType.POS, "0,64,0"));
         workflow.addComment(new Comment("note-1", 80, 240, 220, 110, "Remember to recharge", 0xFF34495E));
-        workflow.addFrame(new Frame("frame-1", "Startup", 20, 20, 600, 300, 0xFF1C3B50));
+        workflow.addFrame(new Frame("frame-1", "Startup", 20, 20, 600, 300, 0xFF1C3B50,
+                List.of("start", "branch")));
 
         Workflow decoded = FlowSerializer.deserialize(FlowSerializer.serialize(workflow));
         assertEquals(workflow.id(), decoded.id());
@@ -42,6 +43,7 @@ class FlowModelTest {
         assertEquals(workflow.variables(), decoded.variables());
         assertEquals(workflow.comments(), decoded.comments());
         assertEquals(workflow.frames(), decoded.frames());
+        assertEquals(List.of("start", "branch"), decoded.frames().get(0).nodeIds());
         Node branch = decoded.findNode("branch");
         assertEquals(5, branch.ports().size());
         assertEquals("inventory_full", branch.parameter("expression", ""));
@@ -96,6 +98,44 @@ class FlowModelTest {
         String migratedText = FlowSerializer.serializeForStorage(migrated);
         assertTrue(migratedText.startsWith(FlowSerializer.V2_HEADER));
         assertEquals(7, FlowSerializer.deserialize(migratedText).nodes().size());
+    }
+
+    @Test
+    void migrationAcceptsWindowsLineEndingsAndDoesNotReserveMalformedNodeIds() {
+        String value = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("hello".getBytes(StandardCharsets.UTF_8));
+        String old = "ROBOS_FLOW|1\\r\\n"
+                + "NODE|node-2|MOVE|bad-x|0||\\r\\n"
+                + "NODE|node-1|START|10|20||node-2\\r\\n"
+                + "NODE|node-2|SAY|30|40|" + value + "|\\r\\n";
+
+        Workflow migrated = FlowSerializer.deserialize(old);
+        assertEquals(2, migrated.nodes().size());
+        assertEquals("SAY", migrated.findNode("node-2").typeId());
+        assertEquals("hello", migrated.findNode("node-2").parameter("value", ""));
+        assertEquals(1, migrated.connections().size());
+    }
+
+    @Test
+    void serializerRejectsIncompatiblePortTypes() {
+        Workflow workflow = new Workflow("bad", "Bad connection");
+        workflow.addNode(new Node("source", "NUMBER", 0, 0,
+                List.of(Port.dataOutput("value", "Value", FlowDataType.NUMBER)), Map.of()));
+        workflow.addNode(new Node("target", "POSITION", 0, 0,
+                List.of(Port.dataInput("position", "Position", FlowDataType.POS, true)), Map.of()));
+        workflow.addConnection(new Connection("source", "value", "target", "position"));
+        assertThrows(IllegalArgumentException.class, () -> FlowSerializer.serialize(workflow));
+    }
+
+    @Test
+    void removingNodeAlsoRemovesFrameMembership() {
+        Workflow workflow = new Workflow("frames", "Frames");
+        workflow.addNode(new Node("kept", "SAY", 0, 0));
+        workflow.addNode(new Node("removed", "SAY", 0, 0));
+        workflow.addFrame(new Frame("frame", "Group", 0, 0, 100, 100, 0xFF123456,
+                List.of("kept", "removed")));
+        workflow.removeNode("removed");
+        assertEquals(List.of("kept"), workflow.frames().get(0).nodeIds());
     }
 
     @Test

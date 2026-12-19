@@ -20,7 +20,8 @@ public final class FlowV1Migrator {
     public static Workflow migrate(String source) { return migrate(source, FlowLimits.DEFAULT); }
 
     public static Workflow migrate(String source, FlowLimits limits) {
-        if (source == null || !source.startsWith("ROBOS_FLOW|1\n") && !source.equals("ROBOS_FLOW|1")) {
+        String header = source == null ? "" : source.split("\\R", 2)[0];
+        if (!"ROBOS_FLOW|1".equals(header)) {
             throw new IllegalArgumentException("Not a ROBOS_FLOW|1 document");
         }
         if (source.getBytes(StandardCharsets.UTF_8).length > limits.maxSerializedBytes()) {
@@ -35,11 +36,12 @@ public final class FlowV1Migrator {
             if (fields.length < 7) continue;
             try {
                 String id = fields[1], type = fields[2];
-                if (id.isBlank() || type.isBlank() || !ids.add(id)) continue;
+                if (id.isBlank() || type.isBlank() || ids.contains(id)) continue;
                 int x = clamp(Integer.parseInt(fields[3]), 0, 4096);
                 int y = clamp(Integer.parseInt(fields[4]), 0, 4096);
                 String value = new String(Base64.getUrlDecoder().decode(fields[5]), StandardCharsets.UTF_8);
                 String nextId = fields[6].isBlank() ? null : fields[6];
+                ids.add(id);
                 legacyNodes.add(new LegacyNode(id, type, x, y, value, nextId));
             } catch (RuntimeException ignored) {
                 // Retain the legacy parser's tolerant handling of malformed individual NODE records.
