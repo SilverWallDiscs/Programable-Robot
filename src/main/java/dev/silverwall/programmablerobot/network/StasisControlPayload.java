@@ -6,7 +6,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 public record StasisControlPayload(int robotEntityId, int buttons, float yaw, float pitch,
-                                   boolean openInventory) implements CustomPacketPayload {
+                                   boolean openInventory, boolean toggleJetpack) implements CustomPacketPayload {
     public static final Type<StasisControlPayload> TYPE =
             new Type<>(ProgrammableRobot.id("stasis_control"));
     public static final StreamCodec<RegistryFriendlyByteBuf, StasisControlPayload> CODEC = StreamCodec.of(
@@ -16,9 +16,10 @@ public record StasisControlPayload(int robotEntityId, int buttons, float yaw, fl
                 buffer.writeFloat(value.yaw());
                 buffer.writeFloat(value.pitch());
                 buffer.writeBoolean(value.openInventory());
+                buffer.writeBoolean(value.toggleJetpack());
             },
             buffer -> new StasisControlPayload(buffer.readVarInt(), buffer.readVarInt(),
-                    buffer.readFloat(), buffer.readFloat(), buffer.readBoolean())
+                    buffer.readFloat(), buffer.readFloat(), buffer.readBoolean(), buffer.readBoolean())
     );
 
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
