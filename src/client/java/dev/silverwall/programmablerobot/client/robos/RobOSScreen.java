@@ -195,8 +195,10 @@ public final class RobOSScreen extends Screen {
     private void addIcon(String id, String label, DesktopIcon.Type type, String root,
                          String color, int x, int y, Map<String, Point> old) {
         Point point = old.get(id);
-        icons.add(new DesktopIcon(id, label, type, root, color,
-                point == null ? x : point.x(), point == null ? y : point.y()));
+        int safeX = Math.max(0, Math.min(width - ICON_WIDTH, point == null ? x : point.x()));
+        int safeY = Math.max(28, Math.min(desktopBottom() - ICON_HEIGHT,
+                point == null ? y : point.y()));
+        icons.add(new DesktopIcon(id, label, type, root, color, safeX, safeY));
     }
 
     @Override
@@ -431,12 +433,16 @@ public final class RobOSScreen extends Screen {
         List<FileInfo> files = directChildren(window);
         int listY = y + (window.currentDirectory.isEmpty() ? 23 : 38);
         int firstRow = Math.min(window.scrollLine, Math.max(0, files.size() - 1));
+        FileInfo dropTarget = draggingFilePath == null ? null : fileAt(window, dragMouseX, dragMouseY);
         for (int i = firstRow; i < files.size(); i++) {
             FileInfo file = files.get(i);
             int fy = listY + (i - firstRow) * 17;
             if (fy > window.y + window.height - 26) break;
             if (file.path().equals(window.selectedFile)) {
                 graphics.fill(x - 3, fy - 2, right, fy + 13, 0xFF17364D);
+            }
+            if (dropTarget != null && dropTarget.directory() && dropTarget.path().equals(file.path())) {
+                graphics.fill(x - 3, fy - 2, right, fy + 13, 0xFF1B5366);
             }
             String glyph = file.directory() ? "▣" : file.name().endsWith(".py") ? "PY" :
                     file.name().endsWith(".log") ? "LOG" : "TXT";
@@ -666,9 +672,11 @@ public final class RobOSScreen extends Screen {
         int w = Math.min(type == RobOSWindow.Type.EDITOR ? 530 : 460, width - 26);
         int h = Math.min(type == RobOSWindow.Type.EDITOR ? 360 : 300, height - TASKBAR_HEIGHT - 30);
         int offset = (windows.size() % 5) * 18;
+        int maxX = Math.max(8, width - w - 8);
+        int maxY = Math.max(30, height - TASKBAR_HEIGHT - h - 6);
         RobOSWindow window = new RobOSWindow("window-" + nextWindowId++, type, title,
-                Math.max(8, (width - w) / 2 + offset),
-                Math.max(30, (height - TASKBAR_HEIGHT - h) / 2 + offset),
+                Math.max(8, Math.min(maxX, (width - w) / 2 + offset)),
+                Math.max(30, Math.min(maxY, (height - TASKBAR_HEIGHT - h) / 2 + offset)),
                 w, h, zCounter++, robotRoot);
         windows.add(window);
         return window;
@@ -676,11 +684,27 @@ public final class RobOSScreen extends Screen {
 
     private void focusWindow(RobOSWindow window) {
         if (window == null) return;
+        boolean wasFocused = window.id.equals(focusedWindowId) && !window.minimized;
+        if (!wasFocused) saveFocusedEditorIfDirty();
         window.minimized = false;
         window.z = ++zCounter;
         focusedWindowId = window.id;
         startMenuOpen = false;
-        refreshEditorWidget();
+        if (!wasFocused) refreshEditorWidget();
+    }
+
+    private void saveFocusedEditorIfDirty() {
+        if (editorWidget == null || editorWidgetWindowId == null) return;
+        RobOSWindow active = findWindow(editorWidgetWindowId);
+        if (active == null) return;
+        String value = editorWidget.getValue();
+        active.editorCode = value;
+        if (!value.equals(active.lastSentCode)) {
+            active.lastSentCode = value;
+            active.status = "SAVING...";
+            active.autoSaveTicks = 0;
+            sendAction("save", active, value);
+        }
     }
 
     private RobOSWindow focusedWindow() {
@@ -727,6 +751,7 @@ public final class RobOSScreen extends Screen {
     private void closeWindow(RobOSWindow window) {
         if (window == null) return;
         if (editorWidget != null && window.id.equals(editorWidgetWindowId)) {
+            saveFocusedEditorIfDirty();
             window.editorCode = editorWidget.getValue();
             editorWidget = null;
             editorWidgetWindowId = null;
@@ -740,6 +765,7 @@ public final class RobOSScreen extends Screen {
     private void minimizeWindow(RobOSWindow window) {
         if (window == null) return;
         if (editorWidget != null && window.id.equals(editorWidgetWindowId)) {
+            saveFocusedEditorIfDirty();
             window.editorCode = editorWidget.getValue();
             editorWidget = null;
             editorWidgetWindowId = null;
@@ -859,6 +885,7 @@ public final class RobOSScreen extends Screen {
                         inside(mx, my, window.x + 8, window.y + 54, 54, 18)) {
                     int slash = window.currentDirectory.lastIndexOf('/');
                     window.currentDirectory = slash < 0 ? "" : window.currentDirectory.substring(0, slash);
+                    window.scrollLine = 0;
                     return true;
                 }
                 List<FileInfo> files = directChildren(window);
