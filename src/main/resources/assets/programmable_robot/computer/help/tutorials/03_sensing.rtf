@@ -1,0 +1,35 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 TUTORIAL 03 // SENSE THE WORLD\par
+\cf1\b0\ul0 Goal: inspect blocks and entities before acting.\par
+\par
+\cf3\b\ul STEP 1 - LOOK\par
+\cf7\b\ul0 look("north")\par
+\cf7\b\ul0 print(looking())\par
+\cf1\b0\ul0 looking() returns the ID of the first target along the sight line.\par
+\par
+\cf3\b\ul STEP 2 - INSPECT A BLOCK\par
+\cf7\b\ul0 details = inspect("front")\par
+\cf7\b\ul0 print(details["block"])\par
+\cf7\b\ul0 print("Hardness:", details["hardness"])\par
+\cf7\b\ul0 print("Light:", details["light"])\par
+\par
+\cf3\b\ul STEP 3 - CHECK NEARBY BLOCKS\par
+\cf7\b\ul0 view = surround()\par
+\cf7\b\ul0 print(view["up"], view["down"])\par
+\cf7\b\ul0 print(view["forward"])\par
+\par
+\cf3\b\ul STEP 4 - FIND ENTITIES\par
+\cf7\b\ul0 entities = scan_entities(10)\par
+\cf7\b\ul0 for entity in entities:\par
+\cf7\b\ul0     print(entity["name"], entity["x"], entity["y"], entity["z"])\par
+\par
+\cf3\b\ul STEP 5 - SCAN A BLOCK TYPE\par
+\cf1\b0\ul0 With SCANNER installed:\par
+\cf7\b\ul0 ore_list = scan_blocks("minecraft:diamond_ore", 24)\par
+\cf7\b\ul0 print(ore_list)\par
+\par
+\cf4\b\ul0 REMEMBER\par
+\cf1\b0\ul0 scan_blocks() checks loaded chunks and returns at most 32 hits.\par
+\par
+}

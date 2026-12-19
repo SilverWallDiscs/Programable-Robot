@@ -1,0 +1,32 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 TUTORIAL 04 // MINE, USE AND PLACE\par
+\cf1\b0\ul0 Goal: perform a safe action on a visible target.\par
+\par
+\cf3\b\ul STEP 1 - EQUIP A TOOL\par
+\cf7\b\ul0 if has("minecraft:iron_pickaxe"):\par
+\cf7\b\ul0     equip("minecraft:iron_pickaxe")\par
+\par
+\cf3\b\ul STEP 2 - AIM AT THE BLOCK\par
+\cf7\b\ul0 look("north")\par
+\cf7\b\ul0 print("Target:", looking(6))\par
+\par
+\cf3\b\ul STEP 3 - MINE\par
+\cf7\b\ul0 if break_block():\par
+\cf7\b\ul0     print("Block mined")\par
+\cf7\b\ul0 else:\par
+\cf7\b\ul0     print("Mining did not succeed")\par
+\par
+\cf3\b\ul STEP 4 - USE AN ITEM\par
+\cf7\b\ul0 use("minecraft:bone_meal")\par
+\cf1\b0\ul0 The item can be in the hand or robot inventory.\par
+\par
+\cf3\b\ul STEP 5 - PLACE A BLOCK\par
+\cf7\b\ul0 if place_block():\par
+\cf7\b\ul0     print("Block placed")\par
+\par
+\cf8\b\ul0 SAFETY\par
+\cf1\b0\ul0 Check the target and inventory before mining or placing.\par
+\cf1\b0\ul0 LONG ARM increases mining reach from 6 to 12 blocks.\par
+\par
+}
