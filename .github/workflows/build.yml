@@ -505,8 +505,8 @@ jobs:
           assert "session.lastControlGameTime == gameTime" in sessions, (
               "Remote controls must be rate-limited to one packet per server tick"
           )
-          assert "robot.position().distanceToSqr(Vec3.atCenterOf(session.podPos)) > RANGE * RANGE" in sessions, (
-              "The 40-block pod tether must stay enforced after a robot is connected"
+          assert "rangeFor(RobotEntity robot)" in sessions and "inRange(robot, session.podPos)" in sessions, (
+              "The Stasis Pod tether must use the robot's installed antenna range and remain enforced while connected"
           )
           assert "if (event.isEscape()) return true;" in transition, (
               "ESC must not dismiss the camera transition halfway through"
