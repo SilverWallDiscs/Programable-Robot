@@ -1,5 +1,6 @@
 package dev.silverwall.programmablerobot.client;
 
+import dev.silverwall.programmablerobot.block.StasisPodBlock;
 import dev.silverwall.programmablerobot.client.screen.StasisPodScreen;
 import dev.silverwall.programmablerobot.client.screen.StasisTransitionScreen;
 import dev.silverwall.programmablerobot.menu.RobotMenu;
@@ -9,12 +10,14 @@ import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.network.StasisControlPayload;
 import dev.silverwall.programmablerobot.network.StasisPodLinkPayload;
 import dev.silverwall.programmablerobot.network.StasisPodOpenPayload;
+import dev.silverwall.programmablerobot.registry.ModBlocks;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Pose;
 
@@ -43,11 +46,7 @@ public final class StasisPodClient {
     private static boolean previousNoPhysics;
     private static boolean previousNoGravity;
     private static boolean localBodyStateSaved;
-    private static float podPlayerYaw;
-    private static float podPlayerPitch;
-    private static float podPlayerHeadYaw;
-    private static float podPlayerBodyYaw;
-    private static boolean podPlayerRotationCaptured;
+    private static BlockPos podPos;
 
     // Camera yaw/pitch are client-owned while piloting. The camera renderer reads
     // these values independently from the synchronized RobotEntity rotation.
@@ -62,6 +61,7 @@ public final class StasisPodClient {
     public static void initialize() {
         ClientPlayNetworking.registerGlobalReceiver(StasisPodOpenPayload.TYPE, (payload, context) ->
                 context.client().execute(() -> {
+                    podPos = payload.pos().immutable();
                     beginLocalPodSession(context.client());
                     pendingPodScreen = new StasisPodScreen(payload.pos(), payload.robots());
                     if (!transitionActive) {
@@ -120,6 +120,7 @@ public final class StasisPodClient {
                     client.setScreenAndShow(new StasisTransitionScreen(payload.linked(), payload.showPodMenu()));
                 }));
 
+        ClientTickEvents.START_CLIENT_TICK.register(StasisPodClient::pinPodPlayerRotation);
         ClientTickEvents.END_CLIENT_TICK.register(StasisPodClient::tick);
     }
 
@@ -138,32 +139,34 @@ public final class StasisPodClient {
                 previousNoPhysics = client.player.noPhysics;
                 previousNoGravity = client.player.isNoGravity();
                 localBodyStateSaved = true;
-                capturePodPlayerRotation(client.player);
             }
             if (previousCameraType == null) previousCameraType = client.options.getCameraType();
         }
     }
 
-    private static void capturePodPlayerRotation(net.minecraft.client.player.LocalPlayer player) {
-        podPlayerYaw = player.getYRot();
-        podPlayerPitch = player.getXRot();
-        podPlayerHeadYaw = player.getYHeadRot();
-        podPlayerBodyYaw = podPlayerYaw;
-        podPlayerRotationCaptured = true;
-    }
-
     /**
-     * Keep the visible occupant facing the capsule's fixed orientation.
-     * Remote mouse deltas belong exclusively to the robot camera.
+     * Pin only the visible body/head pose to the Stasis Pod's forward direction.
+     * Do not modify player.yRot: the remote robot owns the operator's camera view.
+     * Pitch is kept level so looking up/down with the robot cannot tilt the occupant.
      */
-    private static void keepPodPlayerRotation(net.minecraft.client.player.LocalPlayer player) {
-        if (!podPlayerRotationCaptured) {
-            capturePodPlayerRotation(player);
-        }
-        player.setYRot(podPlayerYaw);
-        player.setXRot(podPlayerPitch);
-        player.setYHeadRot(podPlayerHeadYaw);
-        player.setYBodyRot(podPlayerBodyYaw);
+    public static void pinPodPlayerRotation(Minecraft client) {
+        if (!podSession || podPos == null || client.player == null || client.level == null
+                || !client.level.hasChunkAt(podPos)) return;
+
+        var state = client.level.getBlockState(podPos);
+        if (!state.is(ModBlocks.STASIS_POD) || !state.hasProperty(StasisPodBlock.FACING)) return;
+
+        Direction facing = state.getValue(StasisPodBlock.FACING);
+        float podYaw = facing.toYRot() - 90.0F;
+        var player = client.player;
+
+        player.setYBodyRot(podYaw);
+        player.setYHeadRot(podYaw);
+        player.yBodyRotO = podYaw;
+        player.yHeadRotO = podYaw;
+
+        player.setXRot(0.0F);
+        player.xRotO = 0.0F;
     }
 
     private static void endLocalPodSession(Minecraft client) {
@@ -173,7 +176,7 @@ public final class StasisPodClient {
         remoteCameraRotationInitialized = false;
         remoteMouseInputLogged = false;
         remoteCameraOverrideLogged = false;
-        podPlayerRotationCaptured = false;
+        podPos = null;
         if (client.player != null) client.setCameraEntity(client.player);
         pendingInventoryOpen = false;
         if (client.player != null && localBodyStateSaved) {
@@ -195,7 +198,7 @@ public final class StasisPodClient {
         client.player.setNoGravity(true);
         client.player.setPose(Pose.STANDING);
         client.player.setDeltaMovement(0.0D, 0.0D, 0.0D);
-        keepPodPlayerRotation(client.player);
+        pinPodPlayerRotation(client);
 
         // Mouse deltas update independent camera yaw/pitch through StasisPodMouseMixin.
         if (remoteControl && (!transitionActive || transitionCameraSwitched)) ensureRobotCamera();

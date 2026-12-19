@@ -32,6 +32,7 @@ public abstract class StasisPodPlayerRenderMixin {
         Player player = client.player;
         if (!StasisPodClient.isRemoteControl() || client.level == null || player == null) return;
 
+        StasisPodClient.pinPodPlayerRotation(client);
         TickRateManager tickRateManager = client.level.tickRateManager();
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(
                 !tickRateManager.isEntityFrozen((Entity) player));

@@ -297,9 +297,22 @@ jobs:
               "Camera.alignWithEntity must consume independent camera angles where setRotation is invoked"
           )
           assert "remoteCameraYaw" in client and "remoteCameraPitch" in client
-          assert "capturePodPlayerRotation(client.player)" in client and "keepPodPlayerRotation(client.player)" in client
-          assert "player.setYHeadRot(podPlayerHeadYaw)" in client and "player.setYBodyRot(podPlayerBodyYaw)" in client, (
-              "The rendered pod occupant must retain the fixed head/body orientation captured on entry"
+          assert "podPos = payload.pos().immutable()" in client
+          assert "ClientTickEvents.START_CLIENT_TICK.register(StasisPodClient::pinPodPlayerRotation)" in client
+          assert "pinPodPlayerRotation(client)" in client
+          assert "Direction facing = state.getValue(StasisPodBlock.FACING)" in client
+          assert "player.setYBodyRot(podYaw)" in client and "player.setYHeadRot(podYaw)" in client
+          assert "player.yBodyRotO = podYaw" in client and "player.yHeadRotO = podYaw" in client, (
+              "The rendered pod occupant must keep both current and previous body/head yaw fixed to the pod"
+          )
+          assert "player.setXRot(0.0F)" in client and "player.xRotO = 0.0F" in client, (
+              "The rendered pod occupant must stay level while the robot camera pitches"
+          )
+          assert "player.setYRot(" not in client and "player.setXRot(podPlayer" not in client, (
+              "Pod body pinning must not overwrite the player's camera yaw or reuse a captured pitch"
+          )
+          assert "StasisPodClient.pinPodPlayerRotation(client)" in player_render_mixin, (
+              "The occupant pose must be pinned immediately before extracting its render state"
           )
           assert "remoteCameraYaw, remoteCameraPitch, openInventory" in client, (
               "Control packets must send the same independent camera angles used by Camera.setRotation"
