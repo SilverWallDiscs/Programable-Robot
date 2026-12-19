@@ -511,8 +511,8 @@ public final class RobOSScreen extends Screen {
         contextMenuActions.addAll(actions);
         contextMenuWidth = 190;
         contextMenuHeight = 24 + contextMenuLabels.size() * 21;
-        contextMenuX = Math.max(4, Math.min((int) mouseX, width - contextMenuWidth - 4));
-        contextMenuY = Math.max(28, Math.min((int) mouseY,
+        contextMenuX = Math.max(4, Math.min((int) mouseX + 5, width - contextMenuWidth - 4));
+        contextMenuY = Math.max(28, Math.min((int) mouseY + 5,
                 height - TASKBAR_HEIGHT - contextMenuHeight - 4));
         contextMenuAnchorX = (int) mouseX;
         contextMenuAnchorY = (int) mouseY;
@@ -622,43 +622,28 @@ public final class RobOSScreen extends Screen {
         contextMenuDirectory = target.directory() ? relative : parentDirectory(relative);
         if (target.directory()) {
             showContextMenu(target.name(), List.of(
-                    "Open folder", "New file here…", "New folder here…", "Delete folder"
-            ), List.of("open-folder", "new-file", "new-folder", "delete-selected"),
+                    "Open folder", "New file here…", "New folder here…"
+            ), List.of("open-folder", "new-file", "new-folder"),
                     mouseX, mouseY);
             return;
         }
 
         String lower = target.name().toLowerCase(java.util.Locale.ROOT);
         if (lower.endsWith(".py")) {
-            List<String> labels = new ArrayList<>(List.of(
+            showContextMenu(target.name(), List.of(
                     "Open with Python", "Edit with RobOS Flow", "New file here…", "New folder here…"
-            ));
-            List<String> actions = new ArrayList<>(List.of(
-                    "open-python", "edit-flow", "new-file", "new-folder"
-            ));
-            if (!relative.equals("main.py")) {
-                labels.add("Delete file");
-                actions.add("delete-selected");
-            }
-            showContextMenu(target.name(), labels, actions, mouseX, mouseY);
+            ), List.of("open-python", "edit-flow", "new-file", "new-folder"),
+                    mouseX, mouseY);
         } else if (lower.endsWith(".rflow")) {
             showContextMenu(target.name(), List.of(
-                    "Open with RobOS Flow", "New file here…", "New folder here…", "Delete file"
-            ), List.of("open-flow", "new-file", "new-folder", "delete-selected"),
+                    "Edit with RobOS Flow", "New file here…", "New folder here…"
+            ), List.of("open-flow", "new-file", "new-folder"),
                     mouseX, mouseY);
         } else {
-            List<String> labels = new ArrayList<>(List.of(
+            showContextMenu(target.name(), List.of(
                     "Open file", "New file here…", "New folder here…"
-            ));
-            List<String> actions = new ArrayList<>(List.of(
-                    "open-selected", "new-file", "new-folder"
-            ));
-            if (!relative.equals("main.py") && !relative.equals("info.txt") &&
-                    !relative.equals("logs/latest.log")) {
-                labels.add("Delete file");
-                actions.add("delete-selected");
-            }
-            showContextMenu(target.name(), labels, actions, mouseX, mouseY);
+            ), List.of("open-selected", "new-file", "new-folder"),
+                    mouseX, mouseY);
         }
     }
 
@@ -721,14 +706,6 @@ public final class RobOSScreen extends Screen {
                 }
             }
             case "edit-flow" -> editPythonWithRobOSFlow(contextMenuRobotRoot, contextMenuPath);
-            case "delete-selected" -> {
-                if (contextMenuRobotRoot != null && contextMenuPath != null) {
-                    String activeFile = contextMenuRobotRoot + "/main.py";
-                    ClientPlayNetworking.send(new ComputerActionPayload(
-                            computerPos, "delete", contextMenuPath, activeFile));
-                    status = "DELETING " + contextMenuPath.substring(contextMenuPath.lastIndexOf('/') + 1);
-                }
-            }
             case "flow-delete" -> {
                 RobOSWindow window = findWindow(contextMenuWindowId);
                 if (window != null && window.flowGraph != null &&
@@ -797,6 +774,7 @@ public final class RobOSScreen extends Screen {
         nameDialogWidget.setCharacterLimit(64);
         nameDialogWidget.setLineLimit(1);
         nameDialogWidget.setValue("");
+        if (editorWidget != null) editorWidget.setFocused(false);
         nameDialogWidget.setFocused(true);
         addRenderableWidget(nameDialogWidget);
     }
@@ -821,7 +799,7 @@ public final class RobOSScreen extends Screen {
             }
         }
         String relative = nameDialogDirectory.isEmpty() ? name : nameDialogDirectory + "/" + name;
-        if (relative.length() > 128) {
+        if (relative.length() + nameDialogRobotRoot.length() + 1 > 128) {
             status = "PATH IS TOO LONG";
             return;
         }
@@ -989,6 +967,11 @@ public final class RobOSScreen extends Screen {
         if (node == null) {
             window.selectedFlowNodeId = null;
             window.connectingFlowNodeId = null;
+            panningFlowWindowId = window.id;
+            flowPanStartMouseX = mx;
+            flowPanStartMouseY = my;
+            flowPanStartX = window.flowPanX;
+            flowPanStartY = window.flowPanY;
             return true;
         }
 
