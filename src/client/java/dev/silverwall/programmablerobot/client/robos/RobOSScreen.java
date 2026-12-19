@@ -534,8 +534,8 @@ public final class RobOSScreen extends Screen {
     private boolean robotFileExists(String robotRoot, String relativePath) {
         if (robotRoot == null || relativePath == null) return false;
         String expectedPath = robotRoot + "/" + relativePath;
-        for (String line : entriesText.split("\\\\R")) {
-            String[] parts = line.split("\\\\|", 3);
+        for (String line : entriesText.split("\\R")) {
+            String[] parts = line.split("\\|", 3);
             if (parts.length >= 2 && parts[0].equals("F") && parts[1].equals(expectedPath)) return true;
         }
         return false;
