@@ -73,6 +73,7 @@ public final class RobOSScreen extends Screen {
     private String contextMenuPath;
     private boolean contextMenuTargetDirectory;
     private String contextMenuFlowNodeId;
+    private String contextMenuDesktopIconId;
 
     private String lastWorkspaceRobotRoot;
 
@@ -595,6 +596,18 @@ public final class RobOSScreen extends Screen {
                     "New file…", "New folder…", "Open robot files", "Refresh desktop"
             ), List.of("new-file", "new-folder", "desktop-files", "refresh"),
                     mouseX, mouseY);
+        } else if (robots.size() > 1) {
+            List<String> labels = new ArrayList<>();
+            List<String> actions = new ArrayList<>();
+            for (RobotInfo robot : robots) {
+                labels.add("Open " + robot.name() + " files");
+                actions.add("desktop-files:" + robot.root());
+            }
+            labels.add("Open Robot Hub");
+            actions.add("desktop-hub");
+            labels.add("Refresh desktop");
+            actions.add("refresh");
+            showContextMenu("CHOOSE ROBOT", labels, actions, mouseX, mouseY);
         } else {
             showContextMenu("DESKTOP", List.of(
                     "Open Robot Hub", "Refresh desktop"
@@ -683,11 +696,19 @@ public final class RobOSScreen extends Screen {
                 ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "refresh", "", ""));
                 status = "REFRESHING FILE SYSTEM";
             }
-            case "desktop-files" -> {
+            case "desktop-files", "open-robot-files" -> {
                 RobotInfo robot = findRobot(contextMenuRobotRoot);
                 if (robot != null) openRobotWorkspace(robot);
             }
             case "desktop-hub" -> openWindow(RobOSWindow.Type.HUB, "Robot Hub", null);
+            case "open-icon" -> {
+                DesktopIcon icon = icons.stream()
+                        .filter(candidate -> candidate.id.equals(contextMenuDesktopIconId))
+                        .findFirst().orElse(null);
+                if (icon != null) openDesktopIcon(icon);
+            }
+            case "minimize-window" -> minimizeWindow(findWindow(contextMenuWindowId));
+            case "close-window" -> closeWindow(findWindow(contextMenuWindowId));
             case "open-folder" -> {
                 RobOSWindow workspace = findWindow(contextMenuWindowId);
                 if (workspace != null && workspace.type == RobOSWindow.Type.WORKSPACE) {
@@ -724,7 +745,11 @@ public final class RobOSScreen extends Screen {
                 }
             }
             default -> {
-                if (action.startsWith("flow-add:")) {
+                if (action.startsWith("desktop-files:")) {
+                    contextMenuRobotRoot = action.substring("desktop-files:".length());
+                    RobotInfo robot = findRobot(contextMenuRobotRoot);
+                    if (robot != null) openRobotWorkspace(robot);
+                } else if (action.startsWith("flow-add:")) {
                     RobOSWindow window = findWindow(contextMenuWindowId);
                     if (window == null || window.flowGraph == null) return;
                     String type = action.substring("flow-add:".length());
@@ -1628,6 +1653,12 @@ public final class RobOSScreen extends Screen {
                     showFlowContextMenu(window, mx, my);
                     return true;
                 }
+                contextMenuWindowId = window.id;
+                contextMenuRobotRoot = window.robotRoot;
+                contextMenuDesktopIconId = null;
+                showContextMenu(window.title, List.of(
+                        "Minimize window", "Close window", "Refresh desktop"
+                ), List.of("minimize-window", "close-window", "refresh"), mx, my);
                 return true;
             }
 
@@ -1744,6 +1775,26 @@ public final class RobOSScreen extends Screen {
         }
 
         if (right) {
+            for (int i = icons.size() - 1; i >= 0; i--) {
+                DesktopIcon icon = icons.get(i);
+                if (!inside(mx, my, icon.x, icon.y, ICON_WIDTH, ICON_HEIGHT)) continue;
+                contextMenuDesktopIconId = icon.id;
+                contextMenuWindowId = null;
+                if (icon.type == DesktopIcon.Type.ROBOT) {
+                    contextMenuRobotRoot = icon.root;
+                    contextMenuDirectory = "";
+                    contextMenuPath = null;
+                    showContextMenu(icon.label, List.of(
+                            "Open robot files", "New file…", "New folder…", "Refresh"
+                    ), List.of("open-robot-files", "new-file", "new-folder", "refresh"),
+                            mx, my);
+                } else {
+                    contextMenuRobotRoot = lastWorkspaceRobotRoot;
+                    showContextMenu(icon.label, List.of("Open", "Refresh desktop"),
+                            List.of("open-icon", "refresh"), mx, my);
+                }
+                return true;
+            }
             showDesktopContextMenu(mx, my);
             return true;
         }
