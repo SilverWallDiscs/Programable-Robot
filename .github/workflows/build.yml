@@ -444,7 +444,7 @@ jobs:
           assert "StasisPodSessions.isPlayerInSession(player)" in drop_guard, (
               "The pod occupant must not drop their real inventory when pressing Q"
           )
-          assert "public boolean isPlayerInSession(Player player)" in sessions
+          assert "public static boolean isPlayerInSession(Player player)" in sessions
           assert "containerInput == ContainerInput.SWAP" in menu
           assert "containerInput == ContainerInput.THROW" in menu and "robot.getLookAngle().scale(0.8D)" in menu, (
               "Remote inventory hotkeys must affect the robot's own slots and drop at the robot, never at the pod occupant"
