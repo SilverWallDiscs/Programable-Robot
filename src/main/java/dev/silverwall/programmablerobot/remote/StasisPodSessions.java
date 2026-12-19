@@ -9,6 +9,7 @@ import dev.silverwall.programmablerobot.python.RobotApi;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModMenus;
+import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -38,6 +39,15 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Server-authoritative player bodies, pod occupancy and remote robot leases. */
 public final class StasisPodSessions {
     private static final int RANGE = 40;
+
+    private static int rangeFor(RobotEntity robot) {
+        return robot != null && robot.hasUpgrade(RobotUpgrade.ANTENNA) ? 120 : RANGE;
+    }
+
+    private static boolean inRange(RobotEntity robot, BlockPos podPos) {
+        return robot != null && robot.position().distanceToSqr(Vec3.atCenterOf(podPos))
+                <= (double) rangeFor(robot) * rangeFor(robot);
+    }
     private static final int FORWARD = 1;
     private static final int BACK = 2;
     private static final int LEFT = 4;
@@ -175,7 +185,8 @@ public final class StasisPodSessions {
         session.lastControlGameTime = gameTime;
 
         RobotEntity robot = getControlledRobot(session);
-        if (robot == null || !robot.isRemoteControlledBy(player.getUUID())) {
+        if (robot == null || !robot.isRemoteControlledBy(player.getUUID())
+                || !inRange(robot, session.podPos)) {
             returnToPod(player, true);
             return;
         }
@@ -267,7 +278,7 @@ public final class StasisPodSessions {
         var entity = session.level.getEntity(entityId);
         if (!(entity instanceof RobotEntity robot) || !robot.isAlive() ||
                 robot.level() != session.level ||
-                robot.position().distanceToSqr(Vec3.atCenterOf(session.podPos)) > RANGE * RANGE ||
+                !inRange(robot, session.podPos) ||
                 !robot.tryAcquireRemoteControl(player.getUUID())) {
             showPodMenu(player, session);
             return;
@@ -307,10 +318,9 @@ public final class StasisPodSessions {
         if (session.robotEntityId >= 0) return;
         Vec3 center = Vec3.atCenterOf(session.podPos);
         var nearby = new ArrayList<>(session.level.getEntitiesOfClass(RobotEntity.class,
-                new AABB(session.podPos).inflate(RANGE),
-                robot -> robot.isAlive() &&
-                        robot.position().distanceToSqr(center) <= RANGE * RANGE &&
-                        robot.canAcquireRemoteControl(player.getUUID())));
+                new AABB(session.podPos).inflate(120.0D),
+                robot -> robot.isAlive() && inRange(robot, session.podPos)
+                        && robot.canAcquireRemoteControl(player.getUUID())));
         nearby.sort(Comparator.comparingDouble(robot -> robot.position().distanceToSqr(center)));
 
         StringBuilder roster = new StringBuilder();
@@ -358,7 +368,7 @@ public final class StasisPodSessions {
             }
             if (session.robotEntityId >= 0 &&
                     (robot == null || !robot.isAlive() || robot.getBatteryLevel() <= 1
-                            || robot.position().distanceToSqr(Vec3.atCenterOf(session.podPos)) > RANGE * RANGE)) {
+                            || !inRange(robot, session.podPos))) {
                 returnToPod(player, true);
             }
         }

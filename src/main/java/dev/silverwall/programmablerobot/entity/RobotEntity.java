@@ -102,6 +102,7 @@ public final class RobotEntity extends PathfinderMob {
     private int battery = 100;
     private UUID robotMenuOwner;
     private UUID robotPickupOwner;
+    private UUID robotOwner;
     private UUID robotRemoteController;
     private int batteryDrainTicks;
     private int chargeTicks;
@@ -560,6 +561,19 @@ public final class RobotEntity extends PathfinderMob {
 
     public int getBatteryCapacity() {
         return hasUpgrade(RobotUpgrade.EXTENDED_BATTERY) ? 250 : 100;
+    }
+
+    public UUID getRobotOwner() {
+        return robotOwner;
+    }
+
+    public void setRobotOwner(UUID owner) {
+        if (!level().isClientSide()) robotOwner = owner;
+    }
+
+    public boolean canBeAccessedBy(UUID playerId) {
+        return !hasUpgrade(RobotUpgrade.SECURITY_LOCK) || robotOwner == null
+                || (playerId != null && playerId.equals(robotOwner));
     }
 
     public float getMiningSpeedMultiplier() {
@@ -1042,21 +1056,18 @@ public final class RobotEntity extends PathfinderMob {
 
     private void updateComputerLink() {
         if (!(level() instanceof ServerLevel serverLevel)) return;
-        BlockPos origin = blockPosition();
+        double range = hasUpgrade(RobotUpgrade.ANTENNA) ? 35.0D : 3.0D;
+        double rangeSquared = range * range;
         BlockPos nearest = null;
-        double nearestDistance = 9.0001D;
-        for (int dx = -3; dx <= 3; dx++) {
-            for (int dy = -3; dy <= 3; dy++) {
-                for (int dz = -3; dz <= 3; dz++) {
-                    BlockPos candidate = origin.offset(dx, dy, dz);
-                    if (!serverLevel.hasChunkAt(candidate) ||
-                            !(serverLevel.getBlockEntity(candidate) instanceof dev.silverwall.programmablerobot.block.ComputerBlockEntity)) continue;
-                    double distance = Vec3.atCenterOf(candidate).distanceToSqr(position());
-                    if (distance <= 9.0D && distance < nearestDistance) {
-                        nearest = candidate.immutable();
-                        nearestDistance = distance;
-                    }
-                }
+        double nearestDistance = rangeSquared + 1.0E-4D;
+        for (BlockPos candidate : dev.silverwall.programmablerobot.block.ComputerBlockEntity
+                .getLoadedComputerPositions(serverLevel)) {
+            if (!serverLevel.hasChunkAt(candidate) ||
+                    !(serverLevel.getBlockEntity(candidate) instanceof dev.silverwall.programmablerobot.block.ComputerBlockEntity)) continue;
+            double distance = Vec3.atCenterOf(candidate).distanceToSqr(position());
+            if (distance <= rangeSquared && distance < nearestDistance) {
+                nearest = candidate.immutable();
+                nearestDistance = distance;
             }
         }
         setLinkedComputerPos(nearest);
@@ -1100,7 +1111,7 @@ public final class RobotEntity extends PathfinderMob {
 
     /** Allows only one player to operate this entity's inventory menu at a time. */
     public synchronized boolean tryAcquireRobotMenu(UUID playerId) {
-        if (playerId == null || !isAlive() || robotPickupOwner != null) return false;
+        if (playerId == null || !isAlive() || robotPickupOwner != null || !canBeAccessedBy(playerId)) return false;
         if (robotMenuOwner != null && !robotMenuOwner.equals(playerId)) return false;
         if (robotRemoteController != null && !robotRemoteController.equals(playerId)) return false;
         robotMenuOwner = playerId;
@@ -1108,7 +1119,8 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public synchronized boolean isRobotMenuOwner(UUID playerId) {
-        return playerId != null && playerId.equals(robotMenuOwner) && robotPickupOwner == null;
+        return playerId != null && playerId.equals(robotMenuOwner) && robotPickupOwner == null
+                && canBeAccessedBy(playerId);
     }
 
     public synchronized void releaseRobotMenu(UUID playerId) {
@@ -1129,7 +1141,7 @@ public final class RobotEntity extends PathfinderMob {
 
     /** Grants an exclusive remote-control lease without deleting or moving the robot. */
     public synchronized boolean tryAcquireRemoteControl(UUID playerId) {
-        if (playerId == null || !isAlive() || robotPickupOwner != null) return false;
+        if (playerId == null || !isAlive() || robotPickupOwner != null || !canBeAccessedBy(playerId)) return false;
         if (robotRemoteController != null && !robotRemoteController.equals(playerId)) return false;
         if (robotMenuOwner != null && !robotMenuOwner.equals(playerId)) return false;
         if (action != Action.NONE) cancelRobotAction();
@@ -1144,7 +1156,7 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public synchronized boolean canAcquireRemoteControl(UUID playerId) {
-        return playerId != null && isAlive() && robotPickupOwner == null
+        return playerId != null && isAlive() && canBeAccessedBy(playerId) && robotPickupOwner == null
                 && (robotRemoteController == null || robotRemoteController.equals(playerId))
                 && (robotMenuOwner == null || robotMenuOwner.equals(playerId));
     }
@@ -1251,6 +1263,7 @@ public final class RobotEntity extends PathfinderMob {
         output.putString("robot_logs", logs);
         output.putInt("robot_battery", battery);
         output.putString("robot_color", getRobotColor());
+        if (robotOwner != null) output.putString("robot_owner", robotOwner.toString());
         output.putString("robot_program_files", GSON.toJson(programFiles));
         output.putString("robot_program_directories", GSON.toJson(programDirectories));
         output.putBoolean("has_linked_computer", linkedComputerPos != null);
@@ -1280,6 +1293,9 @@ public final class RobotEntity extends PathfinderMob {
         logs = input.getStringOr("robot_logs", logs);
         battery = Math.max(1, Math.min(250, input.getIntOr("robot_battery", 100)));
         setRobotColor(input.getStringOr("robot_color", DEFAULT_ROBOT_COLOR));
+        String ownerValue = input.getStringOr("robot_owner", "");
+        try { robotOwner = ownerValue.isBlank() ? null : UUID.fromString(ownerValue); }
+        catch (IllegalArgumentException ignored) { robotOwner = null; }
         programFiles.clear();
         String savedFiles = input.getStringOr("robot_program_files", "");
         try {
@@ -1325,10 +1341,12 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public ItemStack createPortableRobotStack() {
-        return dev.silverwall.programmablerobot.item.RobotItem.createStack(
+        ItemStack portable = dev.silverwall.programmablerobot.item.RobotItem.createStack(
                 mainPy, logs, getCustomName() == null ? null : getCustomName().getString(),
                 getProgramFiles(), inventory, getRobotHand(), level().registryAccess(),
                 getProgramDirectories(), getBatteryLevel(), upgrades, getRobotColor());
+        dev.silverwall.programmablerobot.item.RobotItem.setRobotOwner(portable, robotOwner);
+        return portable;
     }
 
     @Override

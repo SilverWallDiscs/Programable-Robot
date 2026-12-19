@@ -161,9 +161,11 @@ public final class RobotNetworking {
         }
         Vec3 center = Vec3.atCenterOf(computerPos);
         RobotEntity robot = level.getEntitiesOfClass(
-                        RobotEntity.class, new AABB(computerPos).inflate(3.0D),
+                        RobotEntity.class, new AABB(computerPos).inflate(35.0D),
                         candidate -> candidate.getUUID().equals(uuid) &&
-                                candidate.position().distanceToSqr(center) <= 9.0D)
+                                candidate.position().distanceToSqr(center) <=
+                                        (candidate.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)
+                                                ? 35.0D * 35.0D : 3.0D * 3.0D))
                 .stream().findFirst().orElse(null);
         if (robot == null) return null;
         robot.setLinkedComputerPos(computerPos);

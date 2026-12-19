@@ -180,6 +180,10 @@ public final class RobotMenu extends AbstractContainerMenu {
         }
 
         super.clicked(slotIndex, buttonNum, containerInput, player);
+        if (robot != null && robot.hasUpgrade(RobotUpgrade.SECURITY_LOCK)
+                && robot.getRobotOwner() == null && player instanceof ServerPlayer serverPlayer) {
+            robot.setRobotOwner(serverPlayer.getUUID());
+        }
     }
 
     /**

@@ -77,6 +77,11 @@ public final class RobotInteractions {
                 return InteractionResult.SUCCESS;
             }
 
+            if (robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.SECURITY_LOCK)) {
+                if (robot.getRobotOwner() == null) robot.setRobotOwner(player.getUUID());
+                if (!robot.canBeAccessedBy(player.getUUID())) return InteractionResult.FAIL;
+            }
+
             // Shift-right-click remains the quick run/stop shortcut. It never picks up
             // or removes the robot; only the menu's Pick Up button can do that.
             if (player.isShiftKeyDown()) {

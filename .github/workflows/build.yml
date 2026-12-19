@@ -1050,6 +1050,40 @@ jobs:
           print("ROBOT_UPGRADE_EFFECTS_OK battery=250 solar=true turbo=true scanner=true network_gate=true armor=30pct magnet_radius=3")
           PY
 
+      - name: Verify antenna range and persistent security lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          computer = (root / "block/ComputerBlockEntity.java").read_text(encoding="utf-8")
+          entity = (root / "entity/RobotEntity.java").read_text(encoding="utf-8")
+          networking = (root / "network/RobotNetworking.java").read_text(encoding="utf-8")
+          sessions = (root / "remote/StasisPodSessions.java").read_text(encoding="utf-8")
+          item = (root / "item/RobotItem.java").read_text(encoding="utf-8")
+          interactions = (root / "interaction/RobotInteractions.java").read_text(encoding="utf-8")
+          menu = (root / "menu/RobotMenu.java").read_text(encoding="utf-8")
+
+          assert "LOADED_COMPUTERS" in computer and "getLoadedComputerPositions" in computer
+          assert "public void onLoad()" in computer and "public void setRemoved()" in computer
+          assert "robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)" in computer
+          assert "getLoadedComputerPositions(serverLevel)" in entity
+          assert "hasUpgrade(RobotUpgrade.ANTENNA) ? 35.0D : 3.0D" in entity
+          assert "candidate.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)" in networking
+          assert "rangeFor(RobotEntity robot)" in sessions and "? 120 : RANGE" in sessions
+          assert "if (!inRange(robot, session.podPos))" in sessions
+          assert "robot_owner" in entity and "output.putString(\"robot_owner\"" in entity
+          assert "OWNER_KEY" in item and "getRobotOwner(ItemStack stack)" in item
+          assert "RobotItem.setRobotOwner(portable, robotOwner)" in entity
+          assert "canBeAccessedBy" in entity and "RobotUpgrade.SECURITY_LOCK" in entity
+          assert "canBeAccessedBy(player.getUUID())" in interactions
+          assert "robot.setRobotOwner(serverPlayer.getUUID())" in menu
+          print("ROBOT_ANTENNA_OK computer_range=35 stasis_range=120 dynamic_disconnect=true indexed_computers=true")
+          print("ROBOT_SECURITY_LOCK_OK persistent_owner=true portable_owner=true menu_and_control_protected=true")
+          PY
+
       - name: Build shaded mod JAR
         shell: bash
         run: |

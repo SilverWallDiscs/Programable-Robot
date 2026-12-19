@@ -15,6 +15,9 @@ import net.minecraft.server.level.ServerLevel;
 
 import java.lang.reflect.Type;
 import java.util.Comparator;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.WeakHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,6 +25,8 @@ import java.util.Map;
 import java.util.Set;
 
 public final class ComputerBlockEntity extends BlockEntity {
+    private static final Map<ServerLevel, Set<BlockPos>> LOADED_COMPUTERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Gson GSON = new Gson();
     private static final Type FILE_MAP_TYPE = new TypeToken<LinkedHashMap<String, String>>() {}.getType();
     private static final Type DIR_SET_TYPE = new TypeToken<LinkedHashSet<String>>() {}.getType();
@@ -153,6 +158,38 @@ public final class ComputerBlockEntity extends BlockEntity {
         super(ModBlockEntities.COMPUTER, pos, state);
     }
 
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level instanceof ServerLevel serverLevel) {
+            synchronized (LOADED_COMPUTERS) {
+                LOADED_COMPUTERS.computeIfAbsent(serverLevel, ignored -> new HashSet<>())
+                        .add(worldPosition.immutable());
+            }
+        }
+    }
+
+    @Override
+    public void setRemoved() {
+        if (level instanceof ServerLevel serverLevel) {
+            synchronized (LOADED_COMPUTERS) {
+                Set<BlockPos> positions = LOADED_COMPUTERS.get(serverLevel);
+                if (positions != null) {
+                    positions.remove(worldPosition);
+                    if (positions.isEmpty()) LOADED_COMPUTERS.remove(serverLevel);
+                }
+            }
+        }
+        super.setRemoved();
+    }
+
+    public static Set<BlockPos> getLoadedComputerPositions(ServerLevel level) {
+        synchronized (LOADED_COMPUTERS) {
+            Set<BlockPos> positions = LOADED_COMPUTERS.get(level);
+            return positions == null ? Set.of() : Set.copyOf(positions);
+        }
+    }
+
     public synchronized String readFile(String path) {
         return "config/info.txt".equals(path) ? INFO_TEXT : null;
     }
@@ -165,8 +202,10 @@ public final class ComputerBlockEntity extends BlockEntity {
         StringBuilder entries = new StringBuilder(getExplorerEntries());
         Vec3 center = Vec3.atCenterOf(worldPosition);
         List<RobotEntity> nearby = level.getEntitiesOfClass(
-                        RobotEntity.class, new AABB(worldPosition).inflate(3.0D),
-                        robot -> robot.isAlive() && robot.position().distanceToSqr(center) <= 9.0D)
+                        RobotEntity.class, new AABB(worldPosition).inflate(35.0D),
+                        robot -> robot.isAlive() && robot.position().distanceToSqr(center)
+                                <= (robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)
+                                    ? 35.0D * 35.0D : 3.0D * 3.0D))
                 .stream()
                 .sorted(Comparator.comparing(RobotEntity::getRobotName, String.CASE_INSENSITIVE_ORDER))
                 .limit(24)

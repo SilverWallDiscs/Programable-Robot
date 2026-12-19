@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.NbtOps;
@@ -39,6 +40,7 @@ public final class RobotItem extends Item {
     private static final String HAND_KEY = "robot_hand";
     private static final String UPGRADES_KEY = "robot_upgrades";
     private static final String COLOR_KEY = "robot_color";
+    private static final String OWNER_KEY = "robot_owner";
     private static final String DIRECTORIES_KEY = "robot_program_dirs";
     private static final Gson GSON = new Gson();
     private static final Type FILES_TYPE = new TypeToken<LinkedHashMap<String, String>>() {}.getType();
@@ -90,6 +92,23 @@ public final class RobotItem extends Item {
         CustomData data = stack.get(DataComponents.CUSTOM_DATA);
         if (data == null || data.isEmpty()) return "";
         return data.copyTag().getString(NAME_KEY).orElse("");
+    }
+
+    public static UUID getRobotOwner(ItemStack stack) {
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null || data.isEmpty()) return null;
+        String raw = data.copyTag().getString(OWNER_KEY).orElse("");
+        try { return raw.isBlank() ? null : UUID.fromString(raw); }
+        catch (IllegalArgumentException ignored) { return null; }
+    }
+
+    public static void setRobotOwner(ItemStack stack, UUID owner) {
+        if (stack == null || stack.isEmpty()) return;
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        CompoundTag tag = data == null ? new CompoundTag() : data.copyTag();
+        if (owner == null) tag.remove(OWNER_KEY);
+        else tag.putString(OWNER_KEY, owner.toString());
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
     }
 
     public static String getRobotColor(ItemStack stack) {
@@ -305,6 +324,9 @@ public final class RobotItem extends Item {
             robot.setRobotUpgrade(slot, upgrade);
         }
         robot.setRobotColor(getRobotColor(held));
+        UUID owner = getRobotOwner(held);
+        if (owner == null && context.getPlayer() != null) owner = context.getPlayer().getUUID();
+        robot.setRobotOwner(owner);
         robot.setBatteryLevel(getBatteryLevel(held));
         // Only consume the portable item after the entity was accepted by the world.
         if (!serverLevel.addFreshEntity(robot)) return InteractionResult.FAIL;
