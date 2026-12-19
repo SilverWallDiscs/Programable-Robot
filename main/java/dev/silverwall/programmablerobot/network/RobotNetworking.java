@@ -1,0 +1,276 @@
+package dev.silverwall.programmablerobot.network;
+
+import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
+import dev.silverwall.programmablerobot.entity.RobotEntity;
+import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
+import dev.silverwall.programmablerobot.registry.ModBlocks;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.UUID;
+
+public final class RobotNetworking {
+    private RobotNetworking() {}
+
+    public static void register() {
+        PayloadTypeRegistry.clientboundPlay().register(ComputerOpenPayload.TYPE, ComputerOpenPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ComputerLogUpdatePayload.TYPE, ComputerLogUpdatePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ComputerDiagnosticPayload.TYPE, ComputerDiagnosticPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ComputerExplorerPayload.TYPE, ComputerExplorerPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ComputerStatusPayload.TYPE, ComputerStatusPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ComputerActionPayload.TYPE, ComputerActionPayload.CODEC);
+
+        ServerPlayNetworking.registerGlobalReceiver(ComputerActionPayload.TYPE, (payload, context) -> {
+            ServerPlayer player = context.player();
+            ServerLevel level = (ServerLevel) player.level();
+            BlockPos pos = payload.pos();
+
+            if (player.distanceToSqr(Vec3.atCenterOf(pos)) > 8.0D * 8.0D ||
+                    !level.hasChunkAt(pos) ||
+                    !level.getBlockState(pos).is(ModBlocks.COMPUTER) ||
+                    !(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) return;
+
+            String action = payload.action();
+            String file = payload.file();
+
+            if (action.equals("status")) {
+                RobotRoute route = resolveRoute(level, pos, file);
+                if (route != null) sendStatus(player, pos, route.robot());
+                return;
+            }
+
+            if (action.equals("open")) {
+                if (file.equals("config/info.txt")) {
+                    send(player, level, computer, file, computer.readFile(file), "COMPUTER CONFIG");
+                    return;
+                }
+                RobotRoute route = resolveRoute(level, pos, file);
+                if (route == null) return;
+                String content = route.robot().getProgramFile(route.path());
+                if (content == null) return;
+                send(player, level, computer, file, content, status(route.robot()));
+                return;
+            }
+
+            if (action.equals("save")) {
+                RobotRoute route = resolveRoute(level, pos, file);
+                if (route == null || payload.code().length() > 32_768 ||
+                        !route.robot().saveProgramFile(route.path(), payload.code())) return;
+                send(player, level, computer, file, route.robot().getProgramFile(route.path()), status(route.robot()));
+                if (route.path().endsWith(".py")) {
+                    RobotPythonRuntime.validateSyntax(level, player, route.robot(), route.path(), payload.code());
+                } else {
+                    sendDiagnostic(player, pos, file, 0, "", payload.code().hashCode());
+                }
+                return;
+            }
+
+            if (action.equals("run")) {
+                RobotRoute route = resolveRoute(level, pos, file);
+                if (route == null || !route.path().equals("main.py") || payload.code().length() > 32_768 ||
+                        !route.robot().saveProgramFile("main.py", payload.code())) return;
+                RobotEntity robot = route.robot();
+                if (robot.isRunning()) {
+                    send(player, level, computer, file, robot.getMainPy(), "ALREADY RUNNING");
+                    return;
+                }
+                computer.migrateLegacyProgramTo(robot);
+                robot.setLinkedComputerPos(pos);
+                robot.setLogs("");
+                robot.appendLog("[RUN] Program started.");
+                RobotPythonRuntime.start(robot);
+                send(player, level, computer, file, robot.getMainPy(), robot.getRuntimeMessage());
+                return;
+            }
+
+            if (action.equals("stop")) {
+                RobotRoute route = resolveRoute(level, pos, file);
+                if (route == null) return;
+                RobotPythonRuntime.stop(route.robot());
+                send(player, level, computer, virtualPath(route.robot(), "main.py"),
+                        route.robot().getMainPy(), status(route.robot()));
+                return;
+            }
+
+            if (action.equals("create_file")) {
+                String newPath = withDefaultExtension(file, true);
+                RobotRoute route = resolveRoute(level, pos, newPath);
+                if (route == null || !route.robot().createProgramFile(route.path())) return;
+                send(player, level, computer, newPath, route.robot().getProgramFile(route.path()),
+                        "CREATED " + route.path());
+                return;
+            }
+
+            if (action.equals("create_dir")) {
+                String newPath = withDefaultExtension(file, false);
+                RobotRoute route = resolveRoute(level, pos, newPath);
+                if (route == null || !route.robot().createProgramDirectory(route.path())) return;
+                String activeFile = safeActiveFile(route.robot(), payload.code());
+                send(player, level, computer, activeFile, route.robot().getProgramFile(relativePath(activeFile)),
+                        "FOLDER CREATED");
+                return;
+            }
+
+            if (action.equals("delete")) {
+                RobotRoute route = resolveRoute(level, pos, file);
+                if (route == null || !route.robot().deleteProgramPath(route.path())) return;
+                String activeFile = safeActiveFile(route.robot(), payload.code());
+                String content = route.robot().getProgramFile(relativePath(activeFile));
+                send(player, level, computer, activeFile, content == null ? "" : content, "DELETED " + route.path());
+            }
+        });
+    }
+
+    private static String withDefaultExtension(String requested, boolean file) {
+        if (requested == null || requested.isBlank() || requested.length() > 128 ||
+                requested.startsWith("/") || requested.contains("\\\\") ||
+                requested.contains("..") || requested.contains(":")) return null;
+        String path = requested.strip();
+        if (file && !path.endsWith(".py") && !path.endsWith(".txt")) path += ".py";
+        return path;
+    }
+
+    private static String safeActiveFile(RobotEntity robot, String requested) {
+        RobotRoute route = routeForRobot(robot, requested);
+        return route == null ? virtualPath(robot, "main.py") : requested;
+    }
+
+    private static String relativePath(String virtualPath) {
+        int slash = virtualPath == null ? -1 : virtualPath.indexOf('/');
+        return slash < 0 ? "" : virtualPath.substring(slash + 1);
+    }
+
+    private static RobotRoute routeForRobot(RobotEntity robot, String virtualPath) {
+        if (robot == null || virtualPath == null) return null;
+        String prefix = "@" + robot.getUUID() + "/";
+        if (!virtualPath.startsWith(prefix)) return null;
+        String relative = virtualPath.substring(prefix.length());
+        if (relative.isBlank() || relative.length() > 128 || relative.contains("..") ||
+                relative.startsWith("/") || relative.contains("\\\\") ||
+                !relative.matches("[A-Za-z0-9 _./-]+")) return null;
+        return new RobotRoute(robot, relative);
+    }
+
+    private static RobotRoute resolveRoute(ServerLevel level, BlockPos computerPos, String virtualPath) {
+        if (virtualPath == null || !virtualPath.startsWith("@")) return null;
+        int slash = virtualPath.indexOf('/');
+        if (slash < 2) return null;
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(virtualPath.substring(1, slash));
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+        Vec3 center = Vec3.atCenterOf(computerPos);
+        RobotEntity robot = level.getEntitiesOfClass(
+                        RobotEntity.class, new AABB(computerPos).inflate(3.0D),
+                        candidate -> candidate.getUUID().equals(uuid) &&
+                                candidate.position().distanceToSqr(center) <= 9.0D)
+                .stream().findFirst().orElse(null);
+        if (robot == null) return null;
+        robot.setLinkedComputerPos(computerPos);
+        if (level.getBlockEntity(computerPos) instanceof ComputerBlockEntity computer) {
+            computer.migrateLegacyProgramTo(robot);
+        }
+        return routeForRobot(robot, virtualPath);
+    }
+
+    public static String virtualPath(RobotEntity robot, String relativePath) {
+        String safe = relativePath == null || relativePath.isBlank() ? "main.py" : relativePath;
+        return "@" + robot.getUUID() + "/" + safe;
+    }
+
+    private static void sendStatus(ServerPlayer player, BlockPos pos, RobotEntity robot) {
+        StringBuilder inv = new StringBuilder();
+        var items = robot.getRobotInventory();
+        for (int i = 0; i < items.size() && i < 27; i++) {
+            var stack = items.get(i);
+            if (stack.isEmpty()) continue;
+            inv.append(i).append(',')
+                    .append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()))
+                    .append(',').append(stack.getCount()).append(';');
+        }
+        var held = robot.getRobotHand();
+        String hand = held.isEmpty() ? "" :
+                net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(held.getItem()) + "," + held.getCount();
+
+        String[] lines = robot.getLogs().split("\\R");
+        StringBuilder tail = new StringBuilder();
+        for (int i = Math.max(0, lines.length - 6); i < lines.length; i++) {
+            String line = lines[i];
+            if (line.isBlank()) continue;
+            if (tail.length() > 0) tail.append('\n');
+            tail.append(line, 0, Math.min(line.length(), 120));
+        }
+
+        String name = robot.getRobotName();
+        ServerPlayNetworking.send(player, new ComputerStatusPayload(
+                pos, "@" + robot.getUUID(), name.substring(0, Math.min(name.length(), 40)),
+                robot.getBatteryLevel(), robot.isRunning(), robot.isCharging(),
+                robot.getBlockX(), robot.getBlockY(), robot.getBlockZ(),
+                robot.getDirection().getName(), hand, inv.toString(),
+                tail.substring(0, Math.min(tail.length(), 1_000))));
+    }
+
+    private static String status(RobotEntity robot) {
+        return robot == null ? "NO ROBOT CONNECTED" : robot.getRuntimeMessage();
+    }
+
+    public static void broadcastLogUpdate(ServerLevel level, BlockPos pos, RobotEntity robot) {
+        if (level == null || pos == null || robot == null || !level.hasChunkAt(pos) ||
+                !(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) return;
+        String file = virtualPath(robot, "logs/latest.log");
+        String entries = computer.getExplorerEntries(level);
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(Vec3.atCenterOf(pos)) <= 8.0D * 8.0D) {
+                ServerPlayNetworking.send(player, new ComputerLogUpdatePayload(
+                        pos, file, robot.getLogs(), status(robot), entries));
+            }
+        }
+    }
+
+    public static void refreshComputerExplorer(ServerLevel level, BlockPos pos) {
+        if (level == null || pos == null || !level.hasChunkAt(pos) ||
+                !(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) return;
+        String entries = computer.getExplorerEntries(level);
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(Vec3.atCenterOf(pos)) <= 8.0D * 8.0D) {
+                ServerPlayNetworking.send(player, new ComputerExplorerPayload(pos, entries));
+            }
+        }
+    }
+
+    public static void sendDiagnostic(ServerPlayer player, BlockPos pos, String file,
+                                       int line, String message, int revision) {
+        if (player == null || player.isRemoved()) return;
+        ServerPlayNetworking.send(player, new ComputerDiagnosticPayload(
+                pos, file, Math.max(0, line),
+                message == null ? "" : message.substring(0, Math.min(message.length(), 240)),
+                revision
+        ));
+    }
+
+    public static void broadcastDiagnostic(ServerLevel level, BlockPos pos, String file,
+                                            int line, String message, int revision) {
+        if (level == null || pos == null) return;
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(Vec3.atCenterOf(pos)) <= 8.0D * 8.0D) {
+                sendDiagnostic(player, pos, file, line, message, revision);
+            }
+        }
+    }
+
+    private static void send(ServerPlayer player, ServerLevel level, ComputerBlockEntity computer,
+                             String file, String content, String status) {
+        ServerPlayNetworking.send(player, new ComputerOpenPayload(
+                computer.getBlockPos(), file, content == null ? "" : content,
+                status == null ? "UNKNOWN" : status, computer.getExplorerEntries(level)));
+    }
+
+    private record RobotRoute(RobotEntity robot, String path) {}
+}
