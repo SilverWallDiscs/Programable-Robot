@@ -43,6 +43,11 @@ public final class StasisPodClient {
     private static boolean previousNoPhysics;
     private static boolean previousNoGravity;
     private static boolean localBodyStateSaved;
+    private static float podPlayerYaw;
+    private static float podPlayerPitch;
+    private static float podPlayerHeadYaw;
+    private static float podPlayerBodyYaw;
+    private static boolean podPlayerRotationCaptured;
 
     // Camera yaw/pitch are client-owned while piloting. The camera renderer reads
     // these values independently from the synchronized RobotEntity rotation.
@@ -133,9 +138,32 @@ public final class StasisPodClient {
                 previousNoPhysics = client.player.noPhysics;
                 previousNoGravity = client.player.isNoGravity();
                 localBodyStateSaved = true;
+                capturePodPlayerRotation(client.player);
             }
             if (previousCameraType == null) previousCameraType = client.options.getCameraType();
         }
+    }
+
+    private static void capturePodPlayerRotation(net.minecraft.client.player.LocalPlayer player) {
+        podPlayerYaw = player.getYRot();
+        podPlayerPitch = player.getXRot();
+        podPlayerHeadYaw = player.getYHeadRot();
+        podPlayerBodyYaw = player.getYBodyRot();
+        podPlayerRotationCaptured = true;
+    }
+
+    /**
+     * Keep the visible occupant facing the capsule's fixed orientation.
+     * Remote mouse deltas belong exclusively to the robot camera.
+     */
+    private static void keepPodPlayerRotation(net.minecraft.client.player.LocalPlayer player) {
+        if (!podPlayerRotationCaptured) {
+            capturePodPlayerRotation(player);
+        }
+        player.setYRot(podPlayerYaw);
+        player.setXRot(podPlayerPitch);
+        player.setYHeadRot(podPlayerHeadYaw);
+        player.setYBodyRot(podPlayerBodyYaw);
     }
 
     private static void endLocalPodSession(Minecraft client) {
@@ -145,6 +173,7 @@ public final class StasisPodClient {
         remoteCameraRotationInitialized = false;
         remoteMouseInputLogged = false;
         remoteCameraOverrideLogged = false;
+        podPlayerRotationCaptured = false;
         if (client.player != null) client.setCameraEntity(client.player);
         pendingInventoryOpen = false;
         if (client.player != null && localBodyStateSaved) {
@@ -166,6 +195,7 @@ public final class StasisPodClient {
         client.player.setNoGravity(true);
         client.player.setPose(Pose.STANDING);
         client.player.setDeltaMovement(0.0D, 0.0D, 0.0D);
+        keepPodPlayerRotation(client.player);
 
         // Mouse deltas update independent camera yaw/pitch through StasisPodMouseMixin.
         if (remoteControl && (!transitionActive || transitionCameraSwitched)) ensureRobotCamera();

@@ -283,6 +283,11 @@ jobs:
           assert "CLOSED_GEOMETRY.podFaces, OPEN_GEOMETRY.podFaces" in renderer and "1.0F - openProgress" in renderer, "Stasis Pod glass and headset animation endpoints must match Blockbench Open/Close direction"
           mouse = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodMouseMixin.java").read_text(encoding="utf-8")
           camera_mixin = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodCameraMixin.java").read_text(encoding="utf-8")
+          player_turn = Path("src/client/java/dev/silverwall/programmablerobot/mixin/client/StasisPodPlayerTurnMixin.java").read_text(encoding="utf-8")
+          assert "@Mixin(Entity.class)" in player_turn and 'method = "turn(DD)V"' in player_turn
+          assert "StasisPodClient.isPodSession()" in player_turn and "ci.cancel()" in player_turn, (
+              "Vanilla Entity.turn must never rotate the player while they occupy the Stasis Pod"
+          )
           assert "@Mixin(MouseHandler.class)" in mouse and "@WrapOperation(" in mouse
           assert 'method = "turnPlayer(D)V"' in mouse and 'target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"' in mouse
           assert "StasisPodClient.applyRemoteMouseLook(deltaYaw, deltaPitch)" in mouse
@@ -292,6 +297,10 @@ jobs:
               "Camera.alignWithEntity must consume independent camera angles where setRotation is invoked"
           )
           assert "remoteCameraYaw" in client and "remoteCameraPitch" in client
+          assert "capturePodPlayerRotation(client.player)" in client and "keepPodPlayerRotation(client.player)" in client
+          assert "player.setYHeadRot(podPlayerHeadYaw)" in client and "player.setYBodyRot(podPlayerBodyYaw)" in client, (
+              "The rendered pod occupant must retain the fixed head/body orientation captured on entry"
+          )
           assert "remoteCameraYaw, remoteCameraPitch, openInventory" in client, (
               "Control packets must send the same independent camera angles used by Camera.setRotation"
           )
