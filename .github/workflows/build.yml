@@ -872,7 +872,7 @@ jobs:
           assert 'distance < 30.0D' in hud and 'distance - 30.0D' in hud
           assert '0.99F - progress * 0.79F' in hud
           assert 'y += ATLAS_SIZE' in hud and 'x += ATLAS_SIZE' in hud, "Static grain must be tiled, not stretched"
-          assert all(token in hud for token in ('68, 36, 72, 12', '68, 50', '68, 64, 56, 20', '148, 36, 16, 64'))
+          assert all(token in hud for token in ('68, 36, 72, 12', '68.0F, 50.0F', '68, 64, 56, 20', '148, 36, 16, 64'))
           print("ROBOT_REMOTE_HUD_OK atlas=256x256 grain=256x256 tiled=true static=30-40_blocks opacity=99-20 hud=always_while_piloting")
           PY
 
