@@ -34,6 +34,12 @@
 §fconfig folder. Robot files belong to that robot and travel with it.
 §fThey remain available when the robot leaves computer range.
 
+§a[ ROBOT CUSTOMIZATION ]
+§fRobots support 16 dye colors. A picked-up robot item keeps its
+§fvisible name, color, program files, inventory and installed modules.
+§fThe general Programmable Robot creative tab groups all five core
+§fitems together with all 15 upgrade modules.
+
 §a[ CONNECTION RANGE ]
 §fWithout ANTENNA: a robot must be within 3 blocks of the computer.
 §fWith ANTENNA: computer connection reaches up to 35 blocks.
