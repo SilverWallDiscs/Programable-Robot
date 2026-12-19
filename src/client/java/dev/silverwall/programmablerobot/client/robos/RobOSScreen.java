@@ -128,6 +128,11 @@ public final class RobOSScreen extends Screen {
         }
 
         for (RobOSWindow window : windows) {
+            if (window.type == RobOSWindow.Type.FLOW && window.robotRoot != null &&
+                    file != null && file.startsWith(window.robotRoot + "/") &&
+                    newStatus != null && !newStatus.isBlank()) {
+                window.status = newStatus;
+            }
             if (!window.filePath.equals(file)) continue;
             if (window.type == RobOSWindow.Type.EDITOR) {
                 String local = editorWidget != null && window.id.equals(editorWidgetWindowId)
@@ -241,7 +246,15 @@ public final class RobOSScreen extends Screen {
         if (bootTicks < 32) bootTicks++;
 
         RobOSWindow active = focusedWindow();
-        if (active == null || active.type != RobOSWindow.Type.EDITOR || editorWidget == null
+        if (active == null) return;
+        if (active.type == RobOSWindow.Type.FLOW) {
+            if (active.flowDirty && ++active.autoSaveTicks >= 40) {
+                active.autoSaveTicks = 0;
+                saveFlowWindow(active);
+            }
+            return;
+        }
+        if (active.type != RobOSWindow.Type.EDITOR || editorWidget == null
                 || !active.id.equals(editorWidgetWindowId)) return;
 
         String value = editorWidget.getValue();
@@ -854,8 +867,12 @@ public final class RobOSScreen extends Screen {
                 .filter(w -> w.type == type && w.filePath.equals(file)).findFirst().orElse(null);
         if (existing != null) {
             existing.content = content;
-            existing.editorCode = content;
-            existing.lastSentCode = content;
+            if (existing.type == RobOSWindow.Type.FLOW) {
+                if (!existing.flowDirty) existing.flowGraph = RobOSFlowGraph.parse(content);
+            } else {
+                existing.editorCode = content;
+                existing.lastSentCode = content;
+            }
             existing.status = newStatus == null ? "READY" : newStatus;
             focusWindow(existing);
             refreshEditorWidget();
@@ -962,7 +979,10 @@ public final class RobOSScreen extends Screen {
     private void focusWindow(RobOSWindow window) {
         if (window == null) return;
         boolean wasFocused = window.id.equals(focusedWindowId) && !window.minimized;
-        if (!wasFocused) saveFocusedEditorIfDirty();
+        if (!wasFocused) {
+            saveFocusedEditorIfDirty();
+            saveFlowWindow(focusedWindow());
+        }
         window.minimized = false;
         window.z = ++zCounter;
         focusedWindowId = window.id;
