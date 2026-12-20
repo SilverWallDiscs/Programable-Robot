@@ -1598,7 +1598,10 @@ public final class RobotEntity extends PathfinderMob {
             ItemStack stack = inventory.get(slot);
             if (!stack.isEmpty()) output.store("robot_inventory_slot_" + slot, ItemStack.CODEC, stack);
         }
-        output.store("robot_hand", ItemStack.CODEC, getRobotHand());
+        ItemStack hand = getRobotHand();
+        if (!hand.isEmpty()) {
+            output.store("robot_hand", ItemStack.CODEC, hand);
+        }
         for (int slot = 0; slot < upgrades.size(); slot++) {
             ItemStack stack = upgrades.get(slot);
             if (!stack.isEmpty()) output.store("robot_upgrade_slot_" + slot, ItemStack.CODEC, stack.copyWithCount(1));
