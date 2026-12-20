@@ -35,6 +35,7 @@ public final class ProgrammableRobot implements ModInitializer {
         ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
             if (entity instanceof dev.silverwall.programmablerobot.entity.RobotEntity robot) {
                 RobotPythonRuntime.stop(robot);
+                RobotFleetCoordinator.releaseRobot(robot.getUUID());
             }
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
