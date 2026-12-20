@@ -1393,7 +1393,7 @@ public final class RobOSScreen extends Screen {
                 .setShowBackground(true)
                 .setShowDecorations(false)
                 .build(font, 216, 20, Component.literal("Name"));
-        nameDialogWidget.setCharacterLimit("fleet-role".equals(nameDialogType) ? 96
+        nameDialogWidget.setCharacterLimit("fleet-role".equals(nameDialogType) ? 160
                 : nameDialogType != null
                 && (nameDialogType.equals("flow-parameter") || nameDialogType.equals("flow-search")
                 || nameDialogType.equals("flow-comment") || nameDialogType.equals("flow-frame")) ? 512 : 64);
