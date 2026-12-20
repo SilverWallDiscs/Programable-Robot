@@ -3,6 +3,7 @@ package dev.silverwall.programmablerobot.block;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
+import dev.silverwall.programmablerobot.automation.RobotFleetProfile;
 import dev.silverwall.programmablerobot.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -80,6 +81,7 @@ public final class ComputerBlockEntity extends BlockEntity {
     private final LinkedHashMap<String, String> legacyProgramFiles = new LinkedHashMap<>();
     private final LinkedHashSet<String> legacyProgramDirectories = new LinkedHashSet<>();
     private boolean legacyMigrationPending;
+    private String fleetProfileJson = RobotFleetProfile.EMPTY_JSON;
 
     public ComputerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.COMPUTER, pos, state);
@@ -174,11 +176,33 @@ public final class ComputerBlockEntity extends BlockEntity {
         return entries.toString();
     }
 
+    /** Returns the bounded saved fleet groups and roles for this computer. */
+    public synchronized String getFleetProfileJson() {
+        return fleetProfileJson;
+    }
+
+    /** Validates and persists a fleet profile without accepting arbitrary unbounded JSON. */
+    public synchronized boolean setFleetProfileJson(String raw) {
+        try {
+            fleetProfileJson = RobotFleetProfile.serialize(RobotFleetProfile.parse(raw));
+            setChanged();
+            return true;
+        } catch (RuntimeException exception) {
+            return false;
+        }
+    }
+
     public synchronized void migrateLegacyProgramTo(RobotEntity robot) {
         if (!legacyMigrationPending || robot == null || robot.hasCustomProgramData()) return;
         robot.importProgramData(legacyProgramFiles, legacyProgramDirectories);
         legacyProgramFiles.clear();
         legacyProgramDirectories.clear();
+        String savedFleetProfile = input.getStringOr("robot_fleet_profile", RobotFleetProfile.EMPTY_JSON);
+        try {
+            fleetProfileJson = RobotFleetProfile.serialize(RobotFleetProfile.parse(savedFleetProfile));
+        } catch (RuntimeException ignored) {
+            fleetProfileJson = RobotFleetProfile.EMPTY_JSON;
+        }
         legacyMigrationPending = false;
         setChanged();
     }
@@ -192,6 +216,7 @@ public final class ComputerBlockEntity extends BlockEntity {
     protected synchronized void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.putBoolean("legacy_program_pending", legacyMigrationPending);
+        output.putString("robot_fleet_profile", fleetProfileJson);
         if (legacyMigrationPending) {
             output.putString("legacy_program_files", GSON.toJson(legacyProgramFiles));
             output.putString("legacy_program_directories", GSON.toJson(legacyProgramDirectories));
