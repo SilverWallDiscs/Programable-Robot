@@ -46,7 +46,7 @@ import java.util.LinkedHashSet;
  */
 public final class RobOSScreen extends Screen {
     private record RobotInfo(String root, String name, String color, boolean running,
-                             boolean charging, int battery) {}
+                             boolean charging, int battery, String lastEvent, String lastOutcome) {}
     private record FileInfo(String path, String name, boolean directory) {}
     private record Point(int x, int y) {}
 
@@ -398,7 +398,9 @@ public final class RobOSScreen extends Screen {
                 catch (NumberFormatException ignored) { battery = 100; }
             }
             boolean charging = parts.length > 6 && (parts[6].equals("1") || parts[6].equalsIgnoreCase("true"));
-            robots.add(new RobotInfo(root, name, color, running, charging, battery));
+            String lastEvent = parts.length > 7 ? parts[7] : "";
+            String lastOutcome = parts.length > 8 ? parts[8] : "";
+            robots.add(new RobotInfo(root, name, color, running, charging, battery, lastEvent, lastOutcome));
         }
         robots.sort(Comparator.comparing(RobotInfo::name, String.CASE_INSENSITIVE_ORDER));
     }
@@ -2085,7 +2087,9 @@ public final class RobOSScreen extends Screen {
             drawRobotAvatar(graphics, x, ry - 2, RobOSTheme.accent(robot.color()), 0);
             graphics.text(font, robot.name(), x + 32, ry + 1, RobOSTheme.TEXT, false);
             String state = robot.running() ? "RUNNING" : robot.charging() ? "CHARGING" : "IDLE";
-            graphics.text(font, state + "  " + robot.battery() + "%",
+            String event = robot.lastEvent().isBlank() ? "AUTO —"
+                    : "AUTO " + robot.lastEvent() + " / " + robot.lastOutcome();
+            graphics.text(font, shorten(state + "  " + robot.battery() + "%  ·  " + event, 240),
                     x + 150, ry + 1, RobOSTheme.MUTED, false);
             row++;
         }

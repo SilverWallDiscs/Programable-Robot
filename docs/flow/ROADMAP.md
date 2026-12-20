@@ -1,9 +1,9 @@
 # RobOS Flow roadmap
 
-**Current version:** `3.2.0` (in development)  
-**Version branch:** `v3.2.0`  
+**Current version:** `3.3.0` (in development)  
+**Version branch:** `v3.3.0`  
 **Version policy:** [VERSIONING.md](../../VERSIONING.md)  
-**Release status:** Not published; the Git tag `v3.2.0` will trigger the release workflow.
+**Release status:** Not published; the Git tag `v3.3.0` will trigger the release workflow.
 
 ## Phase 0 — Audit
 - [x] Inspect the graph, RobOS UI, runtime, API, networking and computer file handling.
@@ -87,12 +87,13 @@
 - [x] Add Tutorial 10, template-based main.rflow setup, and end-to-end documentation.
 
 ## Phase 10 — Event-driven automation
-- [ ] Add event definitions for startup, interval/timer, low battery, charging state, redstone input and sensor conditions.
-- [ ] Persist event subscriptions and schedules per robot across chunk unloads and server restarts.
-- [ ] Add server-side debounce, cooldown, concurrency policy and per-robot execution quotas.
-- [ ] Prevent duplicate event launches and define what happens when an event fires while the robot is busy.
-- [ ] Expose event state and last-run outcome in the Robot Hub and logs.
-- [ ] Test restart recovery, chunk unload/reload, event storms and conflicting triggers.
+- [x] Add event definitions for startup, interval/timer, low battery, charging state, redstone input and nearby entity/block sensor conditions.
+- [x] Persist event subscriptions, trigger baselines and timer schedules per robot across chunk unloads and server restarts.
+- [x] Add server-side debounce, cooldown, bounded event coalescing and per-robot hourly execution quotas.
+- [x] Prevent duplicate event launches and define busy-robot behavior with a four-entry distinct-event queue.
+- [x] Expose the last automatic event and run outcome in Robot Hub and robot logs.
+- [x] Test configuration validation, transition edges, queue bounds and persisted-state sanitization.
+- [x] Document the per-robot automation.json schema and safe setup workflow.
 
 ## Phase 11 — Advanced live debugger
 - [ ] Add breakpoints stored in the workflow or a separate local debug profile.

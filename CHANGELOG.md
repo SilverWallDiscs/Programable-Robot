@@ -2,6 +2,19 @@
 
 All notable changes to Programmable Robot are documented here.
 
+## [3.3.0] — Unreleased
+
+This MINOR version adds persistent per-robot event automation with bounded scheduling and execution.
+
+### Added
+
+- Per-robot `config/automation.json` settings for startup, interval, low-battery, charging, redstone and nearby sensor events.
+- Persisted timer schedules and event baselines that survive chunk unloads and server restarts.
+- Bounded event coalescing, a per-robot cooldown and hourly launch quota.
+- Automatic main-entry execution with the same main.rflow/main.py selection and server-side Flow validation as manual runs.
+- Last event and outcome in Robot Hub, plus queue, quota and execution diagnostics in robot logs.
+- Event automation guide and tests for configuration limits, transition edges and queue bounds.
+
 ## [3.2.0] — Unreleased
 
 This MINOR version integrates a per-robot default Flow entry point while preserving the separate Python program and its import modules.

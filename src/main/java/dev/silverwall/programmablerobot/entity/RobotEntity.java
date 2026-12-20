@@ -2,6 +2,9 @@ package dev.silverwall.programmablerobot.entity;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
+import dev.silverwall.programmablerobot.automation.RobotAutomationConfig;
+import dev.silverwall.programmablerobot.automation.RobotAutomationManager;
+import dev.silverwall.programmablerobot.automation.RobotAutomationState;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModItems;
 import dev.silverwall.programmablerobot.registry.ModSounds;
@@ -119,6 +122,7 @@ public final class RobotEntity extends PathfinderMob {
     }
     private BlockPos linkedComputerPos;
     private int battery = 100;
+    private RobotAutomationState automationState = new RobotAutomationState();
     private UUID robotMenuOwner;
     private UUID robotPickupOwner;
     private UUID robotOwner;
@@ -169,6 +173,7 @@ public final class RobotEntity extends PathfinderMob {
         setPersistenceRequired();
         programDirectories.addAll(List.of("modules", "config", "logs"));
         programFiles.put("main.py", mainPy);
+        programFiles.put(RobotAutomationConfig.FILE_PATH, RobotAutomationConfig.DEFAULT_JSON);
         setRobotName(createGeneratedRobotName());
     }
 
@@ -238,6 +243,7 @@ public final class RobotEntity extends PathfinderMob {
                 computerLinkScanTicks = 0;
                 updateComputerLink();
             }
+            RobotAutomationManager.tick(this);
         }
     }
 
@@ -962,6 +968,7 @@ public final class RobotEntity extends PathfinderMob {
         }
         mainPy = programFiles.getOrDefault("main.py", mainPy);
         programFiles.put("main.py", mainPy);
+        programFiles.putIfAbsent(RobotAutomationConfig.FILE_PATH, RobotAutomationConfig.DEFAULT_JSON);
     }
 
     public synchronized Map<String, String> getProgramFiles() {
@@ -1135,7 +1142,11 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public synchronized boolean hasCustomProgramData() {
-        return programFiles.size() > 1 || programDirectories.size() > 3 || !mainPy.equals("print(\"Robot online\")\n");
+        boolean extraFiles = programFiles.entrySet().stream().anyMatch(entry ->
+                !entry.getKey().equals("main.py") &&
+                !(entry.getKey().equals(RobotAutomationConfig.FILE_PATH)
+                        && entry.getValue().equals(RobotAutomationConfig.DEFAULT_JSON)));
+        return extraFiles || programDirectories.size() > 3 || !mainPy.equals("print(\"Robot online\")\n");
     }
 
     private void addParentDirectories(String path) {
@@ -1154,7 +1165,7 @@ public final class RobotEntity extends PathfinderMob {
         if (path.equals("logs/latest.log")) return path;
         String extensionPath = path.toLowerCase(java.util.Locale.ROOT);
         if (!(extensionPath.endsWith(".py") || extensionPath.endsWith(".txt") ||
-                extensionPath.endsWith(".rflow"))) return null;
+                extensionPath.endsWith(".json") || extensionPath.endsWith(".rflow"))) return null;
         return path;
     }
 
@@ -1195,6 +1206,24 @@ public final class RobotEntity extends PathfinderMob {
         String[] names = {"botlin", "mochi", "pippin", "niblet", "biscuit", "sprout",
                 "bloop", "miso", "toki", "wisp", "pixel", "bean", "bubbles", "nori", "doodle"};
         return prefix + "-" + names[random.nextInt(names.length)] + "-" + random.nextInt(1000, 10_000);
+    }
+
+    public RobotAutomationState getAutomationState() {
+        return automationState;
+    }
+
+    public String getAutomationLastEvent() {
+        return safeAutomationSummary(automationState.lastEvent, 40);
+    }
+
+    public String getAutomationLastOutcome() {
+        return safeAutomationSummary(automationState.lastOutcome, 120);
+    }
+
+    private static String safeAutomationSummary(String value, int maximum) {
+        if (value == null) return "";
+        String safe = value.replace('|', '/').replace('\r', ' ').replace('\n', ' ').strip();
+        return safe.substring(0, Math.min(maximum, safe.length()));
     }
 
     public synchronized String getLogs() {
@@ -1556,6 +1585,7 @@ public final class RobotEntity extends PathfinderMob {
         output.putString("robot_anchor_chunks", GSON.toJson(ownedAnchorChunks));
         output.putString("robot_program_files", GSON.toJson(programFiles));
         output.putString("robot_program_directories", GSON.toJson(programDirectories));
+        output.putString("robot_automation_state", GSON.toJson(automationState));
         output.putBoolean("has_linked_computer", linkedComputerPos != null);
         if (linkedComputerPos != null) {
             output.putInt("computer_x", linkedComputerPos.getX());
@@ -1608,6 +1638,15 @@ public final class RobotEntity extends PathfinderMob {
             }
         } catch (RuntimeException ignored) { }
         programFiles.put("main.py", mainPy);
+        programFiles.putIfAbsent(RobotAutomationConfig.FILE_PATH, RobotAutomationConfig.DEFAULT_JSON);
+        try {
+            RobotAutomationState restored = GSON.fromJson(
+                    input.getStringOr("robot_automation_state", ""), RobotAutomationState.class);
+            automationState = restored == null ? new RobotAutomationState() : restored;
+            automationState.repair();
+        } catch (RuntimeException ignored) {
+            automationState = new RobotAutomationState();
+        }
         if (input.getBooleanOr("has_linked_computer", false)) {
             linkedComputerPos = new BlockPos(
                     input.getIntOr("computer_x", 0),

@@ -251,7 +251,7 @@ public final class RobotNetworking {
                 requested.contains("..") || requested.contains(":")) return null;
         String path = requested.strip();
         if (file && !path.endsWith(".py") && !path.endsWith(".txt") &&
-                !path.endsWith(".rtf") && !path.endsWith(".rflow")) path += ".py";
+                !path.endsWith(".json") && !path.endsWith(".rtf") && !path.endsWith(".rflow")) path += ".py";
         return path;
     }
 
