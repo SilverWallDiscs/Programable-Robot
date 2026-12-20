@@ -8,6 +8,7 @@ import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModEntities;
 import dev.silverwall.programmablerobot.registry.ModItems;
+import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -40,8 +41,16 @@ public final class RobOSExplorerGameTests {
                 owner, false, "AntennaRobot");
         antennaRobot.setRobotUpgrade(0, new ItemStack(ModItems.UPGRADE_ANTENNA));
 
-        String ownerSnapshot = computer.getExplorerEntries(level, owner);
-        String strangerSnapshot = computer.getExplorerEntries(level, stranger);
+        ComputerOpenPayload ownerPayload =
+                ComputerOpenPayload.initialSnapshot(computerPos, computer, level, owner, "TEST OWNER");
+        ComputerOpenPayload strangerPayload =
+                ComputerOpenPayload.initialSnapshot(computerPos, computer, level, stranger, "TEST STRANGER");
+        String ownerSnapshot = ownerPayload.entries();
+        String strangerSnapshot = strangerPayload.entries();
+        if (!ownerPayload.file().equals("help/info.rtf") || !ownerPayload.status().equals("TEST OWNER")
+                || !strangerPayload.status().equals("TEST STRANGER")) {
+            throw new AssertionError("Initial computer-open payload metadata was not preserved.");
+        }
 
         assertVisible(ownerSnapshot, ownedLocked, "owner should see their Security Lock robot");
         assertVisible(strangerSnapshot, ownedLocked, "stranger must not see an owned Security Lock robot", false);
