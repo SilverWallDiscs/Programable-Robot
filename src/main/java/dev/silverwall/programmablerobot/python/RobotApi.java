@@ -61,6 +61,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 public final class RobotApi {
+    private static final Gson GSON = new Gson();
+
     private final RobotEntity robot;
     private final net.minecraft.server.level.ServerLevel level;
     private final ThreadLocal<Integer> actionTimeoutSeconds = ThreadLocal.withInitial(() -> 300);
@@ -1179,7 +1181,7 @@ public final class RobotApi {
         return onServer(() -> {
             RobotNavigationProfile profile = loadNavigationProfile();
             BlockPos pos = robot.blockPosition();
-            boolean saved = profile.saveMarker(name, level.dimension().location().toString(),
+            boolean saved = profile.saveMarker(name, level.dimension().identifier().toString(),
                     pos.getX(), pos.getY(), pos.getZ());
             if (saved) saveNavigationProfile(profile);
             return saved;
@@ -1204,7 +1206,7 @@ public final class RobotApi {
         return onServer(() -> {
             RobotNavigationProfile profile = loadNavigationProfile();
             BlockPos pos = robot.blockPosition();
-            boolean saved = profile.beginRoute(name, level.dimension().location().toString(),
+            boolean saved = profile.beginRoute(name, level.dimension().identifier().toString(),
                     pos.getX(), pos.getY(), pos.getZ());
             if (saved) saveNavigationProfile(profile);
             return saved;
@@ -1216,7 +1218,7 @@ public final class RobotApi {
         return onServer(() -> {
             RobotNavigationProfile profile = loadNavigationProfile();
             BlockPos pos = robot.blockPosition();
-            boolean saved = profile.appendRoutePoint(name, level.dimension().location().toString(),
+            boolean saved = profile.appendRoutePoint(name, level.dimension().identifier().toString(),
                     pos.getX(), pos.getY(), pos.getZ());
             if (saved) saveNavigationProfile(profile);
             return saved;
@@ -1231,11 +1233,11 @@ public final class RobotApi {
     @HostAccess.Export
     public boolean routeFollow(String name, int timeoutSeconds) {
         RobotNavigationProfile.Route route = onServer(() -> loadNavigationProfile().route(name));
-        if (route == null || !route.dimension().equals(level.dimension().location().toString())) return false;
+        if (route == null || !route.dimension().equals(level.dimension().identifier().toString())) return false;
         int timeout = Math.max(1, Math.min(60, timeoutSeconds));
         List<RobotNavigationProfile.Position> points = route.points();
         for (RobotNavigationProfile.Position point : points) {
-            if (!route.dimension().equals(level.dimension().location().toString())
+            if (!route.dimension().equals(level.dimension().identifier().toString())
                     || !moveTo(point.x(), point.y(), point.z(), timeout)) return false;
         }
         return true;
