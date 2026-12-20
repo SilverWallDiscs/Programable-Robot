@@ -512,6 +512,10 @@ public final class RobotNetworking {
                 try { targetId = UUID.fromString(robotId); }
                 catch (IllegalArgumentException ignored) { skipped++; continue; }
 
+                if (RobotFleetProfile.wasTaskDelivered(computer.getFleetProfileJson(), requestId, targetId)) {
+                    duplicates++;
+                    continue;
+                }
                 RobotEntity target = findAccessibleFleetRobot(player, level, computerPos, targetId);
                 if (target == null) { skipped++; continue; }
 
@@ -562,6 +566,12 @@ public final class RobotNetworking {
                         continue;
                     }
                     if (!target.saveProgramFile(sourceRoute.path(), prepared.storedDocument())) {
+                        failed++;
+                        continue;
+                    }
+                    String deliveryProfile = RobotFleetProfile.recordTaskDelivery(
+                            computer.getFleetProfileJson(), requestId, targetId);
+                    if (!computer.setFleetProfileJson(deliveryProfile)) {
                         failed++;
                         continue;
                     }
