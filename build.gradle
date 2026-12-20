@@ -57,6 +57,11 @@ fabricApi {
     }
 }
 
+// The development GameTest server loads the mod from source-set classpaths rather than the shaded JAR.
+configurations.named("gametestRuntimeOnly") {
+    extendsFrom(configurations.shadow)
+}
+
 // Loom's server GameTest run must wait for the dedicated test source set to compile.
 tasks.named("runGameTest") {
     dependsOn tasks.named("compileGametestJava")
