@@ -37,7 +37,7 @@ public final class RobotAutomationManager {
         long now = level.getGameTime();
         observePreviousRun(robot, state);
 
-        RobotAutomationConfig config = configFor(robot);
+        RobotAutomationConfig config = configFor(robot).config();
         if (markStartupSeen(level.getServer(), robot.getUUID()) && config.enabled() && config.onStartup()) {
             enqueue(robot, state, "startup");
         }
@@ -236,6 +236,9 @@ public final class RobotAutomationManager {
             state.quotaNoticeLogged = false;
         }
         if (state.runsInQuotaWindow >= config.maxRunsPerHour()) {
+            if (state.pendingEvents != null && !state.pendingEvents.isEmpty()) {
+                state.lastEvent = state.pendingEvents.get(0);
+            }
             state.lastOutcome = "QUOTA LIMIT";
             if (!state.quotaNoticeLogged) {
                 state.quotaNoticeLogged = true;
@@ -248,17 +251,16 @@ public final class RobotAutomationManager {
         String event = state.pollEvent();
         if (event == null) return;
         state.queueOverflowLogged = false;
+        state.lastEvent = event;
+        state.lastRunGameTime = now;
+        // Failed validation/admission attempts are throttled too, avoiding repeated work on a bad main file.
+        state.nextAllowedRunGameTime = now + config.cooldownSeconds() * TICKS_PER_SECOND;
         if (RobotProgramLauncher.launchMain(robot, event)) {
             state.runsInQuotaWindow++;
-            state.nextAllowedRunGameTime = now + config.cooldownSeconds() * TICKS_PER_SECOND;
-            state.lastEvent = event;
             state.lastOutcome = "RUNNING";
-            state.lastRunGameTime = now;
             state.observedRunning = true;
         } else {
-            state.lastEvent = event;
             state.lastOutcome = "REJECTED";
-            state.lastRunGameTime = now;
         }
     }
 

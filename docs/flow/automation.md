@@ -51,7 +51,7 @@ Automation is disabled by default. Set `enabled` to `true` before enabling indiv
 - Battery, charging and redstone triggers are edge-based. Changing the low-battery threshold establishes a new baseline.
 - Sensor scans are bounded and periodic. Their first scan establishes a baseline and does not fire an immediate enter/exit event.
 - A robot runs only one program at a time. Events arriving during a program or remote piloting are coalesced into a queue of at most four distinct event types.
-- A cooldown and hourly quota are enforced per robot. When the quota is reached, one pending event waits until the next quota window; excess queue events are dropped and logged.
+- A cooldown and hourly quota are enforced per robot. Events that are already queued wait for the next quota window and then drain at the normal cooldown pace; excess queue events are dropped and logged.
 - Invalid JSON disables automation rather than partially applying settings. The robot log records the parse error.
 - The last event, outcome and queue/quota decisions are written to `logs/latest.log` and summarized in Robot Hub.
 
