@@ -7,6 +7,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Keep only the newest build for a branch/ref. Older commits are superseded by later pushes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
