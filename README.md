@@ -1,6 +1,6 @@
 # Programmable Robot
 
-> **Version 3.6.0 — in development** · [Roadmap](docs/flow/ROADMAP.md) · [Versioning policy](VERSIONING.md) · [Changelog](CHANGELOG.md)
+> **Version 3.7.0 — in development** · [Roadmap](docs/flow/ROADMAP.md) · [Versioning policy](VERSIONING.md) · [Changelog](CHANGELOG.md)
 
 A Fabric mod for **Minecraft 26.4** and **Fabric Loader 0.20.1**. It adds a computer block, a persistent robot entity, and an embedded Python runtime.
 
@@ -35,7 +35,7 @@ Python `print("hello")` writes only to that robot's `logs/latest.log`, not to ch
 
 ## Robot fleet management
 
-See [RobOS Fleet Management](docs/robos/fleet-management.md) for groups, roles, batch workflow assignment and lease behavior.
+See [RobOS Fleet Management](docs/robos/fleet-management.md) for groups, roles, batch workflow assignment and lease behavior. Phase 14 adds crafting, named GPS markers, saved routes and bounded action recovery.
 
 ## RobOS Flow templates
 
@@ -84,6 +84,12 @@ The API is available as global functions and as methods on `robot`:
 | `transfer("minecraft:stone", "r", 64)` | Transfer up to 64 matching items from the chest into the robot. |
 | `transfer("minecraft:stone", "s")` | Transfer all matching items from the robot into the chest in front. |
 | `transfer("minecraft:stone", "s", 64)` | Transfer up to 64 matching items from the robot into the chest. |
+| `craft("minecraft:oak_planks", 4)` | Craft up to four times using the registered 3×3 crafting recipe; inputs and container remainders are preserved if the output cannot fit. |
+| `gps_mark("base")` / `gps_get("base")` | Save or read a named block coordinate marker, including its dimension. |
+| `route_begin("patrol")` / `route_add("patrol")` | Start a saved route and append the robot’s current position. |
+| `route_follow("patrol", 30)` / `route_clear("patrol")` | Follow a same-dimension horizontal route with safe pathfinding and a per-step timeout, or delete it. |
+| `retry_action("move", "forward", 3, 10)` | Retry one allowlisted action up to five times with a 1–60 second timeout per attempt. |
+| `recover("stop")` / `recover("fix")` / `recover("home")` | Run a restricted robot recovery strategy. |
 | `name("Rover")` | Set the robot's visible custom name. |
 | `name()` | Read the current robot name. |
 | `print("Hello")` | Write Python output to this robot's `logs/latest.log`, not chat. |
@@ -126,6 +132,10 @@ else:
 
 log(coords())
 ```
+
+Saved navigation data lives in each robot's `config/navigation.json`. Each robot supports up to 16 markers and eight routes; each route contains up to 32 points and stays in one dimension and one Y level. Safe route following stops on the first unreachable segment. The `craft()` API accepts a recipe ID and is limited to 16 craft operations per call; it uses the server's 3×3 crafting recipe data and does not automate furnaces or arbitrary workstation menus. See the RobOS Flow node catalog for Retry Action, Recover, GPS and Route nodes.
+
+`retry_action()` accepts only `move`, `move_to`, `break`, `place`, `harvest`, `home`, `fix` or `use`. Use its Boolean result with an If node to route to a recovery action; Try/Catch remains available for exceptions. Attempt count and timeout are capped by the API, even for Python callers.
 
 ## Build
 

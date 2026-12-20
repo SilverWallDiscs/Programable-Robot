@@ -1,7 +1,7 @@
 # RobOS Flow roadmap
 
-**Current version:** `3.6.0` (in development)  
-**Version branch:** `v3.6.0`  
+**Current version:** `3.7.0` (in development)  
+**Version branch:** `v3.7.0`  
 **Version policy:** [VERSIONING.md](../../VERSIONING.md)  
 **Release status:** Not published; a matching Git tag is required to trigger the release workflow.
 
@@ -121,11 +121,12 @@
 - [x] Test partial failure, offline robots, duplicate task delivery and server restart recovery.
 
 ## Phase 14 — Expanded robot capabilities
-- [ ] Add crafting and supported workstation/container automation where the Minecraft API permits it.
-- [ ] Add named GPS markers and saved routes with dimension-aware coordinates.
-- [ ] Add retry, timeout and recovery nodes with bounded attempt counts.
-- [ ] Add build-from-blueprint only after block whitelist, protection checks and rollback behavior are defined.
-- [ ] Publish every new capability through RobotApi, Flow nodes, docs and permission tests.
+- [x] Add bounded 3×3 crafting through the server recipe registry and retain transactional item handling for crafting remainders/output; keep existing container transfer operations server-authoritative.
+- [x] Add persistent named GPS markers and saved routes with dimension-aware coordinates, route/point limits and safe-path validation.
+- [x] Add retry actions with a 1–5 attempt bound, per-attempt timeout (1–60 seconds), plus explicit stop/fix/home recovery strategies.
+- [x] Add per-action timeout controls to Move To and route following.
+- [ ] Build-from-blueprint remains deferred until a block whitelist, protection integration and rollback behavior can be proven together; no blueprint mutation API is exposed.
+- [x] Publish new capabilities through RobotApi, Flow nodes, generated node documentation, unit tests and the existing authorized robot execution path.
 
 ## Phase 15 — Model Context Protocol (MCP) integration
 - [ ] Define RobOS MCP as an optional integration for external AI clients; keep it separate from GraalPy and the visual editor.

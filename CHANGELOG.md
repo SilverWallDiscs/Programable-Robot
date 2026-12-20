@@ -2,6 +2,24 @@
 
 All notable changes to Programmable Robot are documented here.
 
+## [3.7.0] — Unreleased
+
+This MINOR version expands supported robot capabilities, persistent navigation and bounded recovery.
+
+### Added
+
+- Server-recipe-backed 3×3 crafting with transactional input, remainder and output insertion; maximum 16 craft operations per API call.
+- Persistent per-robot GPS markers and saved routes, including dimension identifiers, fixed-Y route validation and bounded profile storage.
+- Collision-aware route following using the existing safe-path search and a configurable per-step timeout.
+- Bounded Retry Action and explicit stop/fix/home recovery strategies, with attempt and timeout validation for Python and Flow callers.
+- Flow nodes for Craft, Retry Action, Recover, GPS markers and saved routes, plus timeout configuration on Move To.
+- Unit tests for navigation profile validation, dimension boundaries, serialization limits and Retry/timeout node parameters.
+
+### Safety
+
+- Build-from-blueprint remains deferred; no blueprint block placement is exposed until an allowlist, protection checks and rollback can be guaranteed.
+- Crafting commits the inventory simulation only when all ingredients, remainders and output can be stored without loss.
+
 ## [3.6.0] — Unreleased
 
 This MINOR version adds RobOS fleet management for grouping robots and coordinating batch workflow assignments.

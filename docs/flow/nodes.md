@@ -11,10 +11,15 @@ Built-in action and sensor nodes are bound to methods exposed by RobotApi; requi
 |JETPACK|Movement|Jetpack|IN In [FLOW, required]; OUT Next [FLOW]|Enabled [BOOLEAN] required default: true; Result variable [STRING]|jetpack|api.boolean.jetpack|
 |JUMP|Movement|Jump|IN In [FLOW, required]; OUT Next [FLOW]|Direction [STRING]; Result variable [STRING]|None|api.boolean.jump|
 |MOVE|Movement|Move|IN In [FLOW, required]; OUT Next [FLOW]|Direction [DIRECTION] required default: forward options: forward/backward/left/right/north/south/east/west|None|legacy.move|
-|MOVE_TO|Movement|Move to position|IN In [FLOW, required]; OUT Next [FLOW]|X [INTEGER] required default: 0; Y [INTEGER] required default: 64; Z [INTEGER] required default: 0; Result variable [STRING]|None|api.boolean.move_to|
+|MOVE_TO|Movement|Move to position|IN In [FLOW, required]; OUT Next [FLOW]|X [INTEGER] required default: 0; Y [INTEGER] required default: 64; Z [INTEGER] required default: 0; Timeout (seconds) [INTEGER] required default: 30; Result variable [STRING]|None|api.boolean.move_to|
+|ROUTE_ADD|Movement|Add route point|IN In [FLOW, required]; OUT Next [FLOW]|Route name [STRING] required default: patrol; Result variable [STRING]|None|api.boolean.route_add|
+|ROUTE_BEGIN|Movement|Start saved route|IN In [FLOW, required]; OUT Next [FLOW]|Route name [STRING] required default: patrol; Result variable [STRING]|None|api.boolean.route_begin|
+|ROUTE_CLEAR|Movement|Delete saved route|IN In [FLOW, required]; OUT Next [FLOW]|Route name [STRING] required default: patrol; Result variable [STRING]|None|api.boolean.route_clear|
+|ROUTE_FOLLOW|Movement|Follow saved route|IN In [FLOW, required]; OUT Next [FLOW]|Route name [STRING] required default: patrol; Timeout per step (seconds) [INTEGER] required default: 30; Result variable [STRING]|None|api.boolean.route_follow|
 |UP|Movement|Move up|IN In [FLOW, required]; OUT Next [FLOW]|Result variable [STRING]|jetpack|api.boolean.up|
 |WALK_FORCE|Movement|Force walk|IN In [FLOW, required]; OUT Next [FLOW]|Direction [DIRECTION] required default: forward options: forward/backward/left/right/north/south/east/west; Result variable [STRING]|None|api.boolean.walk_force|
 |BREAK|Actions|Break block|IN In [FLOW, required]; OUT Next [FLOW]|None|None|legacy.break_block|
+|CRAFT|Actions|Craft recipe|IN In [FLOW, required]; OUT Next [FLOW]|Recipe ID [STRING] required default: minecraft:oak_planks; Crafts [INTEGER] required default: 1; Result variable [STRING]|None|api.integer.craft|
 |DANCE|Actions|Dance|IN In [FLOW, required]; OUT Next [FLOW]|None|None|api.void.dance|
 |DROP|Actions|Drop items|IN In [FLOW, required]; OUT Next [FLOW]|Item [ITEM_ID]; Amount [INTEGER] required default: 64; Result variable [STRING]|None|api.integer.drop|
 |EQUIP|Actions|Equip item|IN In [FLOW, required]; OUT Next [FLOW]|Item [ITEM_ID] required default: minecraft:stone; Result variable [STRING]|None|api.boolean.equip|
@@ -25,6 +30,8 @@ Built-in action and sensor nodes are bound to methods exposed by RobotApi; requi
 |LOOK|Actions|Look|IN In [FLOW, required]; OUT Next [FLOW]|Direction [DIRECTION] required default: north options: north/east/south/west|None|legacy.look|
 |PLACE_BLOCK|Actions|Place block|IN In [FLOW, required]; OUT Next [FLOW]|Result variable [STRING]|None|api.boolean.place_block|
 |PLANT|Actions|Plant seed|IN In [FLOW, required]; OUT Next [FLOW]|Seed item [ITEM_ID] required default: minecraft:wheat_seeds; Result variable [STRING]|farming_module|api.boolean.plant|
+|RECOVER|Actions|Recover robot|IN In [FLOW, required]; OUT Next [FLOW]|Strategy [ENUM] required default: stop options: stop/fix/home; Result variable [STRING]|None|api.boolean.recover|
+|RETRY_ACTION|Actions|Retry action|IN In [FLOW, required]; OUT Next [FLOW]|Action [ENUM] required default: move options: move/move_to/break/place/harvest/home/fix/use; Argument [STRING]; Maximum attempts [INTEGER] required default: 3; Timeout per attempt (seconds) [INTEGER] required default: 10; Result variable [STRING]|None|api.boolean.retry_action|
 |SIT|Actions|Sit|IN In [FLOW, required]; OUT Next [FLOW]|None|None|api.void.sit|
 |STOP_WANDER|Actions|Stop wandering|IN In [FLOW, required]; OUT Next [FLOW]|None|None|api.void.stop_wander|
 |TRANSFER|Actions|Transfer items|IN In [FLOW, required]; OUT Next [FLOW]|Item [ITEM_ID] required default: minecraft:cobblestone; Direction [ENUM] required default: r options: r/s; Amount [INTEGER] required default: 64; Result variable [STRING]|None|api.integer.transfer|
@@ -36,6 +43,8 @@ Built-in action and sensor nodes are bound to methods exposed by RobotApi; requi
 |COORDS|Sensors|Read coordinates|IN In [FLOW, required]; OUT Next [FLOW]|Result variable [STRING]|None|api.dict.coords|
 |COUNT_ITEM|Sensors|Count item|IN In [FLOW, required]; OUT Next [FLOW]|Item [ITEM_ID] required default: minecraft:cobblestone; Result variable [STRING]|None|api.integer.count_item|
 |DETECT|Sensors|Detect block|IN In [FLOW, required]; OUT Next [FLOW]|Direction [DIRECTION] required default: front options: front/back/left/right/up/down/north/south/east/west; Result variable [STRING]|None|api.string.detect|
+|GPS_GET|Sensors|Read GPS marker|IN In [FLOW, required]; OUT Next [FLOW]|Marker name [STRING] required default: base; Result variable [STRING]|None|api.string.gps_get|
+|GPS_MARK|Sensors|Save GPS marker|IN In [FLOW, required]; OUT Next [FLOW]|Marker name [STRING] required default: base; Result variable [STRING]|None|api.boolean.gps_mark|
 |HAS_ITEM|Sensors|Has item|IN In [FLOW, required]; OUT Next [FLOW]|Item [ITEM_ID] required default: minecraft:cobblestone; Result variable [STRING]|None|api.boolean.has_item|
 |HAS_ITEMS|Sensors|Has any items|IN In [FLOW, required]; OUT Next [FLOW]|Result variable [STRING]|None|api.boolean.has_items|
 |INSPECT|Sensors|Inspect block|IN In [FLOW, required]; OUT Next [FLOW]|Direction [DIRECTION] required default: front options: front/back/left/right/up/down/north/south/east/west; Result variable [STRING]|None|api.dict.inspect|
@@ -107,9 +116,41 @@ Moves the robot one step in a horizontal direction.
 
 Finds a safe path to integer world coordinates.
 
-**Tooltip:** Uses moveTo(x, y, z). The API returns false if no safe path can be found.
+**Tooltip:** Uses move_to(x, y, z, timeout). Movement actions are cancelled when a step exceeds the configured 1–60 second timeout.
 
 **Icon key:** map-pin
+
+### ROUTE_ADD — Add route point
+
+Appends the robot's current position to a saved route.
+
+**Tooltip:** Route points must remain in the same dimension and horizontal Y level; consecutive duplicates are ignored.
+
+**Icon key:** map-pin-plus
+
+### ROUTE_BEGIN — Start saved route
+
+Creates or replaces a route at the robot's current position.
+
+**Tooltip:** Up to eight named routes can be stored per robot, each with up to 32 points.
+
+**Icon key:** route
+
+### ROUTE_CLEAR — Delete saved route
+
+Deletes a saved route without deleting named GPS markers.
+
+**Tooltip:** Returns false when the named route does not exist.
+
+**Icon key:** route-off
+
+### ROUTE_FOLLOW — Follow saved route
+
+Follows a saved route with collision-aware movement.
+
+**Tooltip:** The robot must be in the route's dimension; each path segment is subject to the existing 64-block safe-path limit and the configured timeout.
+
+**Icon key:** route
 
 ### UP — Move up
 
@@ -134,6 +175,14 @@ Starts mining the block in front of the robot.
 **Tooltip:** Uses break_block() from the Robot API. Mining reach can depend on the LONG_ARM upgrade.
 
 **Icon key:** pickaxe
+
+### CRAFT — Craft recipe
+
+Crafts a registered vanilla or datapack 3×3 crafting recipe from robot inventory and hand.
+
+**Tooltip:** The node executes at most 16 craft operations. Inputs, container remainders and output are committed atomically only when all resulting stacks fit.
+
+**Icon key:** hammer
 
 ### DANCE — Dance
 
@@ -214,6 +263,22 @@ Plants a seed item on farmland in front of the robot.
 **Tooltip:** Requires FARMING_MODULE and the selected seed item in the robot hand or inventory.
 
 **Icon key:** sprout
+
+### RECOVER — Recover robot
+
+Runs one of the built-in stop, fix-position or return-home recovery strategies.
+
+**Tooltip:** This node accepts only allowlisted strategies and does not execute arbitrary commands. Use it after a failed Retry Action or in a Try/Catch path.
+
+**Icon key:** life-buoy
+
+### RETRY_ACTION — Retry action
+
+Retries one allowlisted robot action with bounded attempts and a per-attempt timeout.
+
+**Tooltip:** Attempts are limited to 1–5 and timeout to 1–60 seconds. Store the Boolean result and branch to a recovery path with If when all attempts fail.
+
+**Icon key:** repeat
 
 ### SIT — Sit
 
@@ -302,6 +367,22 @@ Reads the block identifier adjacent to the robot in a direction.
 **Tooltip:** Uses detect(direction). Invalid directions return minecraft:air.
 
 **Icon key:** scan
+
+### GPS_GET — Read GPS marker
+
+Reads a named marker as JSON text containing its dimension and block coordinates.
+
+**Tooltip:** An unknown marker returns null. Marker names are case-sensitive.
+
+**Icon key:** map-pinned
+
+### GPS_MARK — Save GPS marker
+
+Stores the robot's current block position under a name.
+
+**Tooltip:** Up to 16 markers are stored per robot in config/navigation.json; markers may belong to different dimensions.
+
+**Icon key:** map-pin
 
 ### HAS_ITEM — Has item
 
