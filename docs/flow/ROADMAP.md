@@ -31,7 +31,7 @@
 - [x] Verify generated node documentation and the full GitHub Actions build.
 
 ## Phase 4 — Robot API node catalog
-- [x] Add 38 movement, action, sensor and system nodes backed by RobotApi methods.
+- [x] Add the Robot API movement, action, sensor and system node catalog.
 - [x] Verify compiler aliases and parameters against RobotApi and the Python runtime prelude.
 - [x] Declare actual required upgrade IDs and typed optional result variables; branch on boolean results with existing If nodes.
 - [x] Add catalog, registry, result-type and full API compiler tests.
@@ -65,15 +65,78 @@
 - [x] Add Delete file/folder to the RobOS workspace context menu and keep the in-world simulation running while RobOS is open.
 
 ## Phase 8 — Templates and subworkflows
-- [ ] Add patrol, mining, farming, inventory-return, route and recharge templates.
-- [ ] Add reusable modules and subworkflow references.
+- [ ] Add a New from Template flow for patrol, mining, farming, inventory-return, route and recharge examples.
+- [ ] Store templates as real versioned .rflow documents that open and remain editable in the visual editor.
+- [ ] Add reusable modules and subworkflow references with typed inputs and outputs.
+- [ ] Validate module paths, dependency depth, recursion and aggregate node/resource limits on the server.
+- [ ] Add tests for missing modules, circular references, nested calls and template migrations.
 
 ## Phase 9 — Main workflow integration
-- [ ] Define main.rflow and main.py relationship.
-- [ ] Pause/resume workflows around manual remote control.
-- [ ] Add Flow help pages and examples.
+- [ ] Define the relationship between main.rflow and main.py, including a clear source-of-truth and migration policy.
+- [ ] Make the configured main workflow the default program launched by the robot.
+- [ ] Define how Python imports and Flow modules coexist without silently overwriting either file.
+- [ ] Pause/resume or safely reject conflicting manual remote-control actions while a workflow owns the robot.
+- [ ] Add Flow help pages, templates and end-to-end examples.
 
-## Phase 10 — Final tests and polish
-- [ ] Test the complete workflow through server execution.
-- [ ] Finalize configurable limits, localized diagnostics and tutorial.
-- [ ] Update README and Flow documentation.
+## Phase 10 — Event-driven automation
+- [ ] Add event definitions for startup, interval/timer, low battery, charging state, redstone input and sensor conditions.
+- [ ] Persist event subscriptions and schedules per robot across chunk unloads and server restarts.
+- [ ] Add server-side debounce, cooldown, concurrency policy and per-robot execution quotas.
+- [ ] Prevent duplicate event launches and define what happens when an event fires while the robot is busy.
+- [ ] Expose event state and last-run outcome in the Robot Hub and logs.
+- [ ] Test restart recovery, chunk unload/reload, event storms and conflicting triggers.
+
+## Phase 11 — Advanced live debugger
+- [ ] Add breakpoints stored in the workflow or a separate local debug profile.
+- [ ] Add pause/resume and single-step execution with a safe server-side execution state machine.
+- [ ] Add a watch panel for workflow variables and typed sensor results.
+- [ ] Add a bounded execution history with node IDs, timestamps, outcomes and redacted values.
+- [ ] Ensure stop, disconnect, chunk unload and server shutdown release runtime contexts and pending actions.
+- [ ] Keep debug controls permission-checked and disabled for clients without robot access.
+
+## Phase 12 — Robot Task Manager
+- [ ] Add a RobOS app that lists robot processes, active workflow, state, runtime and battery.
+- [ ] Show current node, recent logs and last error for each accessible robot.
+- [ ] Add permission-checked stop/restart/open-workflow actions.
+- [ ] Display queue/admission status and explain when a run is waiting for runtime capacity.
+- [ ] Keep all monitoring data bounded and refresh only when values change.
+
+## Phase 13 — Robot fleet management
+- [ ] Add named groups and saved roles for accessible robots.
+- [ ] Support assigning the same validated workflow to multiple selected robots.
+- [ ] Add task assignment policies based on availability, battery, upgrades and permissions.
+- [ ] Add coordination primitives with explicit ownership/lease and timeout semantics.
+- [ ] Prevent two workflows from issuing conflicting actions to one robot.
+- [ ] Test partial failure, offline robots, duplicate task delivery and server restart recovery.
+
+## Phase 14 — Expanded robot capabilities
+- [ ] Add crafting and supported workstation/container automation where the Minecraft API permits it.
+- [ ] Add named GPS markers and saved routes with dimension-aware coordinates.
+- [ ] Add retry, timeout and recovery nodes with bounded attempt counts.
+- [ ] Add build-from-blueprint only after block whitelist, protection checks and rollback behavior are defined.
+- [ ] Publish every new capability through RobotApi, Flow nodes, docs and permission tests.
+
+## Phase 15 — Model Context Protocol (MCP) integration
+- [ ] Define RobOS MCP as an optional integration for external AI clients; keep it separate from GraalPy and the visual editor.
+- [ ] Run an architecture spike comparing an in-process server with a companion MCP service; prefer isolation from the Minecraft tick thread and Fabric classloader.
+- [ ] Use the official MCP Java SDK and target the current 2026-07-28 protocol revision, with compatibility tests for supported older clients.
+- [ ] Implement MCP Tools for listing robots, reading status/inventory/logs, listing and reading permitted program files, validating saved workflows, checking run status, running a saved .rflow and stopping a run.
+- [ ] Expose read-only Resources for robot status, permitted logs/program metadata and RobOS node/API documentation.
+- [ ] Add Prompts for common tasks such as patrol, farming, mining, storage transfer and safe return-to-charge.
+- [ ] Use Streamable HTTP for remote connections and stdio only where a local companion process is launched by the MCP host.
+- [ ] Keep MCP disabled by default; bind local endpoints to loopback and require explicit administrator opt-in for remote access.
+- [ ] Authenticate every request and map credentials to explicit scopes and robot UUID allowlists; never treat a robot display name or MCP client identity as Minecraft permission.
+- [ ] Enforce existing Security Lock / robot access rules again on the Minecraft server thread for every read or mutation.
+- [ ] Require explicit policy/approval for mutating tools; ship read-only access as the default.
+- [ ] Never expose arbitrary Python execution, shell commands, unrestricted filesystem access or direct world mutation through generic tools.
+- [ ] Validate Origin and Host, reject DNS-rebinding attempts, require TLS for remote use, and add request-size limits, timeouts, rate limits and audit logs.
+- [ ] Dispatch world/entity operations onto the server thread; MCP/network worker threads must never touch live Minecraft state directly.
+- [ ] Make long-running workflow runs return a run handle and expose bounded status/progress for later polling instead of blocking an HTTP request.
+- [ ] Add protocol conformance, authentication, permission-boundary, origin-validation, rate-limit, restart and multi-client integration tests.
+- [ ] Document setup for local MCP hosts and remote dedicated servers, credential rotation/revocation and safe tool permissions.
+
+## Phase 16 — Final tests and polish
+- [ ] Test the complete Python and Flow lifecycle through server execution, save, restart and chunk unload/reload.
+- [ ] Finalize configurable limits, localized diagnostics, tutorials and administrator guidance.
+- [ ] Update README, release notes and all RobOS / Flow / MCP documentation.
+- [ ] Run compatibility and regression tests on the supported Minecraft, Fabric and Java matrix.

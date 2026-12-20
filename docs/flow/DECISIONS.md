@@ -51,7 +51,7 @@
 
 ## Phase 4 RobotApi catalog decisions
 
-1. Added 38 API-backed nodes with stable IDs and compiler keys. Every operation was checked against an exported RobotApi method and the corresponding Python alias in RobotPythonRuntime.PRELUDE.
+1. Added the Robot API node catalog with stable IDs and compiler keys. Every operation was checked against an exported RobotApi method and the corresponding Python alias in RobotPythonRuntime.PRELUDE.
 2. Nodes are grouped by movement, action, sensor and system categories. The existing flow and data primitives remain unchanged.
 3. Methods that return a value expose an optional `result` parameter. When blank, the compiler writes the value to the robot log; when set, the named workflow variable must exist and have the matching type (or ANY). Boolean results can feed existing If conditions through the variable.
 4. Required upgrade metadata lists the hard gates implemented by RobotApi: JETPACK, FARMING_MODULE, HOME_BEACON, SCANNER for block scanning, and NETWORK_MODULE for remote downloads. SCANNER extends entity-scan range/count but is not required for a basic entity scan; LONG_ARM extends ranges but is not required for basic look/attack actions.
@@ -74,8 +74,28 @@
 
 1. The server uses GraalPy's line trace to look up the active visual node in the exact compiler source map produced for that run. No client-generated source map is trusted.
 2. The trace stream sends only state transitions between nodes, at a maximum of about 30 events per second. The line execution delay remains independent, so trace updates continue when pacing is disabled.
-3. A RUNNING event contains the previous and active node IDs; the client highlights the active node and the connection traversed into it. A FAILED event identifies the failing node, generated source line, cause and deterministic repair suggestion.
+3. A RUNNING event contains the previous and active node IDs; a FAILED event identifies the failing node, generated source line, cause and deterministic repair suggestion.
 4. Runtime exceptions and validation diagnostics with a node ID use the same visual FAILED state. Graph documents that cannot be deserialized have no trustworthy node ID and remain file-level errors.
 5. Trace packets are broadcast only to nearby players who pass the robot's Security Lock access check.
 6. The RobOS Screen returns false from isPauseScreen so the world and robot continue ticking while the terminal is open.
 7. Workspace deletion is exposed through the normal right-click menu. The robot's root main.py and logs/latest.log are protected; deleting a folder removes its contained files through the existing server file API.
+
+
+## Planned Model Context Protocol (MCP) integration
+
+These are design constraints for a future phase, not implemented features.
+
+1. MCP means Model Context Protocol. It is an optional integration for external AI clients; it does not replace RobOS Flow, GraalPy or the existing server-authoritative RobotApi.
+2. The implementation must use the official MCP Java SDK and target the 2026-07-28 protocol revision. Older protocol compatibility is allowed only when verified by interoperability tests.
+3. Prefer a separate companion module/process if embedding HTTP/MCP dependencies in the Fabric server risks classloader conflicts, server startup reliability or unnecessary runtime cost. The Minecraft mod remains the authority for all world and robot operations.
+4. The companion communicates with a narrow, authenticated, loopback-only bridge. The bridge accepts typed requests, never arbitrary Java/Python code, and dispatches world/entity access to the Minecraft server thread.
+5. Streamable HTTP is the transport for remote MCP connections. stdio is supported only when an MCP host launches a local companion process. Do not expose Minecraft server stdin/stdout as MCP stdio.
+6. MCP credentials map to explicit scopes and robot UUID allowlists. MCP identity, robot display name and network location never grant Minecraft permissions by themselves.
+7. Every tool call rechecks the robot's existing canBeAccessedBy / Security Lock policy on the server thread. File tools are restricted to the same safe paths and file limits as the RobOS UI.
+8. The default permission profile is read-only. Mutating tools such as run_saved_workflow and stop_workflow require explicit administrator enablement, scoped credentials and the MCP host's human approval flow.
+9. Never expose arbitrary Python execution, shell execution, unrestricted filesystem access, direct block/entity mutation or raw Java reflection as generic MCP tools.
+10. Long-running workflows are started asynchronously and return a run handle. Clients read bounded progress/status resources rather than holding an HTTP request open for the entire task.
+11. Streamable HTTP must validate Origin and Host, reject DNS-rebinding attempts, require TLS for remote use, authenticate each request and apply size, timeout, concurrency and rate limits. Local endpoints bind to 127.0.0.1 by default.
+12. Audit every mutating request with the authenticated principal, robot UUID, tool name, timestamp and outcome; never log raw access tokens or private program contents.
+13. MCP resources and prompts provide controlled context and task templates. The model receives only the data allowed by the credential's scopes and robot allowlist.
+14. Add MCP protocol conformance tests plus negative tests for unauthenticated access, invalid Origin/Host, permission escalation, forbidden paths, request flooding and cross-robot access.
