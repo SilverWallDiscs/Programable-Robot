@@ -1,129 +1,185 @@
-# RobOS Model Context Protocol (MCP) integration
+# RobOS Model Context Protocol integration
 
-**Status:** planned roadmap item. This document describes the target design; no MCP endpoint or MCP tools are implemented yet.
+RobOS exposes an optional Model Context Protocol (MCP) integration for external AI clients. The MCP SDK runs in a standalone companion JVM; it is not loaded into the Fabric mod's classloader and never runs on the Minecraft tick thread.
 
-## Goal
+This integration is disabled by default. Its Fabric-side bridge binds only to `127.0.0.1`; remote access is provided by the companion's Streamable HTTP transport and requires TLS, an exact allowed Host and a bearer token.
 
-Allow compatible AI clients to inspect and operate permitted RobOS robots through the Model Context Protocol (MCP), without giving the model unrestricted access to the Minecraft server, Python runtime or filesystem.
+## Architecture
 
-MCP is an integration surface over existing server-side RobOS capabilities. It is not a replacement for the RobOS desktop, RobOS Flow, RobotApi or GraalPy.
+```text
+MCP host / AI client
+        |
+        | STDIO or Streamable HTTP (MCP 2026-07-28)
+        v
+RobOS MCP companion (separate Java process, SDK 2.2.1)
+        |
+        | authenticated loopback POST, bounded JSON
+        v
+Fabric mod bridge (127.0.0.1:39371)
+        |
+        | dispatch on Minecraft server thread
+        v
+Robot UUID allowlist + Minecraft Security Lock + Robot API
+```
 
-## Proposed architecture
+The companion uses the official Java SDK `io.modelcontextprotocol.sdk:mcp:2.2.1` and the stateless 2026-07-28 Streamable HTTP transport. The Fabric mod has no dependency on the MCP SDK or Jetty. The internal bridge accepts only loopback POST requests, rejects any `Origin` header, validates `Host`, checks a separate bridge secret, and limits request/response sizes. The companion validates HTTP bearer tokens before forwarding a request. All world/entity reads and actions are dispatched to the Minecraft server thread and checked again there.
 
-Prefer an optional `robos-mcp` companion module/process that implements MCP and talks to the Fabric mod through a narrow authenticated local bridge. This keeps protocol libraries and HTTP lifecycle concerns away from the Minecraft tick thread and reduces the chance of Fabric classloader conflicts.
+## 1. Enable the local bridge
 
-The architecture spike must compare this approach with embedding the MCP Java SDK directly in the server. The final choice must preserve the security and threading constraints below.
+Start the Minecraft server once with RobOS installed. The mod creates:
 
-- **Minecraft mod:** remains the sole authority for robot state, access checks, workflow validation and world actions.
-- **Local bridge:** loopback-only, authenticated, typed operations; no arbitrary code evaluation. It queues reads/mutations onto the Minecraft server thread and returns bounded results.
-- **MCP companion:** implements MCP protocol discovery, tools, resources and prompts. It may expose local stdio for MCP hosts that launch it, and Streamable HTTP for remote clients.
-- **MCP host:** the AI application or agent that connects to the companion. Its confirmation UI is an additional safeguard, not a substitute for server-side permissions.
+- `config/programmable_robot/mcp/mcp.json`
+- `config/programmable_robot/mcp/bridge.secret`
 
-## Initial tools
+The default config is intentionally disabled:
 
-### Read-only tools (default profile)
+```json
+{
+  "enabled": false,
+  "bridgePort": 39371,
+  "requestsPerMinute": 60,
+  "allowWorkflowRuns": false,
+  "allowWorkflowStops": false,
+  "tokens": []
+}
+```
 
-| Tool | Purpose |
+The bridge secret is generated randomly once and is never printed in the server log. On POSIX filesystems the mod attempts owner-read/write permissions; on Windows it inherits the config directory's ACL. Keep both files private and do not upload them to source control or share the secret with another server.
+
+Set `enabled` to `true` after creating one or more tokens. Keep `allowWorkflowRuns` and `allowWorkflowStops` false for read-only use.
+
+## 2. Generate a per-agent access token
+
+Use the helper included in the repository. Supply the Minecraft player UUID used by the Security Lock and one or more explicit robot UUIDs. There is no wildcard robot permission.
+
+```bash
+python tools/create_mcp_token.py \
+  --id local-assistant \
+  --minecraft-player 00000000-0000-0000-0000-000000000001 \
+  --robot 00000000-0000-0000-0000-000000000002 \
+  --scope robots.list \
+  --scope robots.status \
+  --scope robot.inventory \
+  --scope robot.logs \
+  --scope program.list \
+  --scope program.read \
+  --scope flow.validate
+```
+
+The script prints the plaintext token once and a JSON entry. Paste only the JSON entry into the `tokens` array in `mcp.json`. The config stores the SHA-256 hash, not the plaintext token. Put the plaintext value in the MCP host's environment as `ROBOS_MCP_ACCESS_TOKEN`. To rotate or revoke a credential, remove its entry from `mcp.json`, restart the Minecraft server, and replace the token in the MCP host.
+
+Available scopes:
+
+| Scope | Permission |
 |---|---|
-| `robots_list` | List only robots visible to the credential's robot allowlist. |
-| `robot_status` | Read name, dimension, position, battery, charging and running state. |
-| `robot_inventory` | Read permitted robot inventory and held item. |
-| `robot_inspect` | Read bounded nearby block/entity information using existing RobotApi semantics. |
-| `robot_logs_read` | Read a bounded tail of a robot log. |
-| `robot_files_list` | List files/directories allowed by RobOS file policy. |
-| `robot_file_read` | Read one permitted text file within existing size limits. |
-| `workflow_validate` | Deserialize and validate a saved .rflow file without running it. |
-| `workflow_run_status` | Read state, active node, last error and bounded execution history for an existing run. |
+| `robots.list` | List loaded robots in this credential's UUID allowlist. |
+| `robots.status` | Read robot status, dimension, position, battery, upgrades and process state. |
+| `robot.inventory` | Read item IDs, counts and the held stack. |
+| `robot.logs` | Read a bounded tail of robot logs. |
+| `program.list` | List allowed Python and Flow source files. |
+| `program.read` | Read allowed `.py` and `.rflow` files. Config, token, secret and log files are not exposed by this scope. |
+| `flow.validate` | Validate and compile a saved `.rflow` file without running it. |
+| `workflow.run` | Request execution of a saved `.rflow` file, only when the server also enables runs. |
+| `workflow.status` | Poll a run handle created by the same credential. |
+| `workflow.stop` | Stop a run handle created by the same credential, only when the server also enables stops. |
 
-### Mutating tools (disabled unless explicitly enabled)
+Use separate tokens for separate agents or administrators. Scopes are applied when listing MCP tools and checked again by the Fabric bridge. The Minecraft player UUID is checked with the robot's existing Security Lock on every robot operation; an MCP client name or robot display name is never treated as Minecraft permission.
 
-| Tool | Purpose | Safety gate |
-|---|---|---|
-| `workflow_run_saved` | Run a saved .rflow file by robot UUID and relative path. | Explicit server config scope; server validates and compiles the saved graph; never accepts generated Python or inline code. |
-| `workflow_stop` | Stop a currently running workflow. | Explicit server config scope and robot access check. |
+## 3. Connect a local MCP host over STDIO
 
-No generic `python_exec`, shell, unrestricted file write/delete, command execution or arbitrary world-edit tool is exposed in the initial release. New mutating tools require an explicit threat review, permission scope and audit tests.
+Copy the companion JAR from the GitHub Actions artifact and point your MCP host to it. Example host configuration:
 
-Long-running workflow calls return a run handle quickly. The client then polls `workflow_run_status` or reads a run resource. Tool calls do not block an HTTP request while the robot performs a long task.
+```json
+{
+  "mcpServers": {
+    "robos": {
+      "command": "java",
+      "args": [
+        "-jar",
+        "C:/RobOS/robos-mcp-companion-3.8.0.jar",
+        "--bridge-port",
+        "39371",
+        "--bridge-secret-file",
+        "C:/Minecraft/config/programmable_robot/mcp/bridge.secret"
+      ],
+      "env": {
+        "ROBOS_MCP_ACCESS_TOKEN": "PASTE_THE_TOKEN_PRINTED_BY_THE_HELPER"
+      }
+    }
+  }
+}
+```
 
-## Resources
+The MCP host and companion must run on the same machine as the Minecraft server-side bridge. STDIO is intended for a local process started by an MCP host; MCP messages use stdin/stdout, so the companion writes diagnostics to stderr only.
 
-Expose controlled, read-only context through stable URIs, for example:
+## 4. Streamable HTTP
 
-- `robos://robots/{robotUuid}/status`
-- `robos://robots/{robotUuid}/inventory`
-- `robos://robots/{robotUuid}/logs/latest`
-- `robos://robots/{robotUuid}/programs`
-- `robos://docs/flow/nodes`
-- `robos://docs/robot-api`
+To expose the companion over HTTP on the server machine:
 
-Each resource resolves the credential scope and robot allowlist again. Logs, inventory, file contents and coordinates must be bounded and omitted when the caller lacks permission.
+```bash
+java -jar robos-mcp-companion-3.8.0.jar \
+  --http \
+  --bind 127.0.0.1 \
+  --port 39372 \
+  --bridge-port 39371 \
+  --bridge-secret-file ./config/programmable_robot/mcp/bridge.secret
+```
 
-## Prompts
+The default is loopback-only HTTP. It uses a stateless Streamable HTTP endpoint at `/mcp`; legacy GET/DELETE session streams are not used.
 
-Provide task templates that help a model plan using the existing RobOS API and workflow catalog:
+For remote clients, bind only when you have a valid TLS keystore. Also set the exact public Host and, if a browser-based client needs it, an explicit Origin:
 
-- `create_patrol_workflow`
-- `create_mining_workflow`
-- `create_farming_workflow`
-- `create_storage_transfer_workflow`
-- `create_return_to_charge_workflow`
+```bash
+ROBOS_MCP_KEYSTORE_PASSWORD="strong-keystore-password" \
+ROBOS_MCP_ACCESS_TOKEN="your-token" \
+java -jar robos-mcp-companion-3.8.0.jar \
+  --http \
+  --bind 0.0.0.0 \
+  --port 39372 \
+  --allowed-host mcp.example.net:39372 \
+  --allowed-origin https://client.example.net \
+  --keystore ./mcp-server.p12 \
+  --bridge-port 39371 \
+  --bridge-secret-file ./config/programmable_robot/mcp/bridge.secret
+```
 
-Prompts provide schemas, constraints and documentation; they do not execute a workflow. Execution remains a separate explicitly permitted tool call.
+Non-loopback binding is rejected unless a keystore/password and an exact `--allowed-host` are supplied. Do not expose the Fabric bridge port. Expose only the companion's HTTPS `/mcp` endpoint through your firewall or reverse proxy. Keep `bridge.secret` on the same machine as the Fabric server and companion.
 
-## Transport and authentication
+## Tools
 
-Target the current Model Context Protocol specification revision `2026-07-28` using the official Java SDK. Verify interoperability with older MCP clients before claiming compatibility.
+Read-only tools:
 
-- Local companion connections may use MCP stdio when the MCP host launches the companion process.
-- Remote connections use Streamable HTTP. Bind local-only mode to `127.0.0.1`.
-- Keep MCP disabled by default. Remote binding requires explicit administrator opt-in.
-- Authenticate every request. Map each credential to a stable principal, explicit read/write scopes and an allowlist of robot UUIDs.
-- Remote Streamable HTTP requires TLS, Origin and Host validation, DNS-rebinding protection and rate/request limits.
-- Credential issue, rotation and revocation must be available to the server administrator. Never write raw tokens to normal logs.
-- The bridge itself remains loopback-only and authenticated even when the MCP companion is remotely reachable.
+- `list_robots`, `get_robot_status`, `get_robot_inventory`, `get_robot_logs`
+- `list_program_files`, `read_program_file`
+- `validate_workflow`
 
-The MCP host's user-confirmation experience is useful but not trusted as the only authorization layer. Server-side policy decides whether a mutating tool is allowed.
+Workflow control tools (not exposed unless the token has the matching scope):
 
-## Threading and execution safety
+- `run_saved_workflow`: only saved `.rflow` files; requires `allowWorkflowRuns=true`, `confirm=true`, an eight-character reason, and the `workflow.run` scope. It returns a run handle immediately.
+- `get_workflow_status`: polls queue/running/finished state using the robot UUID and run handle. Handles are held in memory, capped at 128, and expire after six hours.
+- `stop_workflow`: requires `allowWorkflowStops=true`, `confirm=true`, an audit reason, the `workflow.stop` scope and a run handle owned by that exact credential. It cannot stop a workflow launched by a player or by a different MCP token.
 
-MCP transport threads must never access live Minecraft objects or world state directly. All world/entity reads and mutations are scheduled on the authoritative server thread and return immutable bounded snapshots.
+A run handle is not a persistent job ID; it is lost when the server restarts or when it expires. Workflow execution is asynchronous from the MCP request's perspective: the tool returns after runtime admission and subsequent status calls poll progress.
 
-Workflow execution must go through the existing server-authoritative Flow pipeline:
+## Resources and prompts
 
-1. Resolve the robot by UUID and check the credential's robot allowlist.
-2. Recheck the existing robot access / Security Lock policy.
-3. Resolve a safe relative path under that robot's program directory.
-4. Load the saved `.rflow` file from the server.
-5. Deserialize, validate, compile and enforce the configured Flow limits.
-6. Start through the existing RobotPythonRuntime lifecycle.
-7. Return a run handle and expose bounded progress through status resources/tools.
+Read-only resources include:
 
-MCP must not bypass loop budgets, per-line pacing, runtime concurrency limits, workflow save rules or robot upgrades.
+- `robos://robots` plus per-robot `status`, `inventory`, `logs` and permitted program-file metadata resources, filtered by token scopes.
+- `robos://docs/flow/nodes`, the bundled Flow node catalog.
 
-## Audit and observability
+Prompts include safe patrol, mining, farming, storage-transfer and return-to-charge planning. Prompts are planning templates; they do not execute actions.
 
-Every mutating operation records the credential principal, tool, robot UUID, timestamp, result and a short reason. Do not log bearer tokens, full workflow contents or sensitive file data.
+## Limits and safety boundary
 
-All tools must have strict input schemas, response-size limits, timeouts, rate limits and concurrency quotas. Tool descriptions must identify side effects accurately so MCP hosts can present appropriate confirmation.
+- MCP is off by default. Runs/stops are separately disabled by default.
+- The local bridge binds to loopback only. It rejects Origin headers and unexpected Host values.
+- Access tokens are stored as SHA-256 hashes; each token has a fixed Minecraft player UUID, an explicit robot UUID allowlist and explicit scopes.
+- Rate limiting is per principal (default 60 requests/minute; config clamped to 1–600), bridge JSON bodies are capped at 64 KiB, responses at 512 KiB, and Minecraft-thread dispatch waits at most four seconds.
+- Program reads exclude `config/`, `logs/latest.log`, hidden paths, and paths containing `secret` or `token`. File contents are capped at 256 KiB.
+- The companion's public HTTP listener defaults to loopback. Non-loopback binding requires TLS and exact Host validation. Browser Origins are rejected unless explicitly allowlisted.
+- Every robot access is rechecked against its explicit UUID allowlist and existing Security Lock. World/entity operations never run on the HTTP worker thread.
+- There is no arbitrary Python execution, shell/command tool, generic filesystem access, direct inventory mutation, generic block placement or blueprint builder through MCP.
+- Running a saved workflow is the only exposed operation that can indirectly cause in-world changes, and it requires both a server-wide opt-in and a credential-specific scope plus explicit confirmation and audit reason.
 
-## Acceptance criteria
-
-- MCP conformance tests pass for the targeted specification revision.
-- A supported MCP desktop client can discover tools, resources and prompts.
-- Local stdio mode starts and stops cleanly when launched by an MCP host.
-- Streamable HTTP works with authentication and rejects invalid Origin/Host requests.
-- Unauthenticated, read-only and write-scoped credentials behave differently as configured.
-- A credential cannot access a robot outside its UUID allowlist or bypass Security Lock.
-- Workflow execution always uses the server-side .rflow validator/compiler/runtime pipeline.
-- No MCP request blocks the Minecraft tick thread or holds a request open for an entire robot workflow.
-- Flooding, oversized payloads, server restart and companion disconnect tests do not crash or stall Minecraft.
-- Documentation explains installation, client configuration, scopes, token rotation and safe remote deployment.
-
-## Reference specifications and SDK
-
-- [MCP specification overview](https://modelcontextprotocol.io/specification/2026-07-28/basic)
-- [Streamable HTTP transport and security requirements](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)
-- [MCP server tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
-- [Official MCP Java SDK](https://github.com/modelcontextprotocol/java-sdk)
-- [Java SDK server documentation](https://java.sdk.modelcontextprotocol.io/latest/server/)
+The MCP bridge and companion do not replace the in-game permissions or Task Manager. Use the normal RobOS UI for editing files, installing upgrades, or managing server policy.
