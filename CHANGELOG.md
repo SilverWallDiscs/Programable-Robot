@@ -2,6 +2,21 @@
 
 All notable changes to Programmable Robot are documented here.
 
+## [3.6.0] — Unreleased
+
+This MINOR version adds RobOS fleet management for grouping robots and coordinating batch workflow assignments.
+
+### Added
+
+- Per-computer persisted fleet groups and saved roles with bounded, versioned JSON storage.
+- RobOS Task Manager Fleet view for selecting robots, saving group membership, managing roles and assigning an open .rflow workflow.
+- Server-side workflow validation for every target robot, including that robot's available modules before execution.
+- Eligibility policies for current access permissions, robot availability, battery percentage, required upgrades and idle-action requirements.
+- Per-robot exclusive task leases with 200-tick expiry, runtime renewal and cleanup on disconnect/server shutdown.
+- Persistent at-most-once delivery markers for the most recent 64 robot assignments per computer, preventing repeated packets from launching the same task again after a restart.
+- Partial assignment summaries for started, skipped, duplicate and failed robot targets.
+- Unit tests for group/role validation, bounded delivery history, idempotency, lease ownership, duplicate claims, expiry and restart recovery.
+
 ## [3.5.0] — Unreleased
 
 This MINOR version adds the RobOS Task Manager and bounded robot runtime admission.
