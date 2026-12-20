@@ -86,6 +86,50 @@ class RobotFleetLeaseRegistryTest {
     }
 
     @Test
+    void inactiveExactFleetRunReleasesItsLeaseAndAllowsRetry() {
+        RobotFleetLeaseRegistry registry = new RobotFleetLeaseRegistry();
+        UUID robot = UUID.randomUUID(), owner = UUID.randomUUID();
+        UUID oldTask = UUID.randomUUID(), nextTask = UUID.randomUUID();
+        assertEquals(RobotFleetLeaseRegistry.Claim.ACQUIRED,
+                registry.acquire(robot, owner, oldTask, 100, 200));
+
+        assertFalse(registry.renewForActiveTask(robot, owner, oldTask,
+                120, 200, true, false));
+        assertNull(registry.get(robot, 121));
+        assertEquals(RobotFleetLeaseRegistry.Claim.ACQUIRED,
+                registry.acquire(robot, owner, nextTask, 121, 200));
+    }
+
+    @Test
+    void deadRobotReleasesLeaseEvenWhenRuntimeTaskStillAppearsActive() {
+        RobotFleetLeaseRegistry registry = new RobotFleetLeaseRegistry();
+        UUID robot = UUID.randomUUID(), owner = UUID.randomUUID(), task = UUID.randomUUID();
+        assertEquals(RobotFleetLeaseRegistry.Claim.ACQUIRED,
+                registry.acquire(robot, owner, task, 0, 200));
+
+        assertFalse(registry.renewForActiveTask(robot, owner, task,
+                20, 200, false, true));
+        assertNull(registry.get(robot, 21));
+    }
+
+    @Test
+    void staleTickCannotReleaseOrRenewAReplacementTaskLease() {
+        RobotFleetLeaseRegistry registry = new RobotFleetLeaseRegistry();
+        UUID robot = UUID.randomUUID(), owner = UUID.randomUUID();
+        UUID oldTask = UUID.randomUUID(), newOwner = UUID.randomUUID(), newTask = UUID.randomUUID();
+        assertEquals(RobotFleetLeaseRegistry.Claim.ACQUIRED,
+                registry.acquire(robot, newOwner, newTask, 0, 200));
+
+        assertFalse(registry.renewForActiveTask(robot, owner, oldTask,
+                20, 200, true, true));
+        RobotFleetLeaseRegistry.Lease lease = registry.get(robot, 21);
+        assertNotNull(lease);
+        assertEquals(newOwner, lease.ownerId());
+        assertEquals(newTask, lease.taskId());
+        assertEquals(200, lease.expiresAt());
+    }
+
+    @Test
     void entityUnloadReleasesItsLeaseWithoutTouchingOtherRobots() {
         RobotFleetLeaseRegistry registry = new RobotFleetLeaseRegistry();
         UUID firstRobot = UUID.randomUUID(), secondRobot = UUID.randomUUID();
