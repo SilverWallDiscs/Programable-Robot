@@ -2007,7 +2007,9 @@ public final class RobOSScreen extends Screen {
             return;
         }
         window.content = serialized;
-        window.flowDirty = false;
+        // Keep the graph dirty until the server acknowledges this exact document.
+        // A failed save must never make Fleet believe the workflow is ready to assign.
+        window.flowDirty = true;
         window.status = "SAVING WORKFLOW...";
         sendAction("save", window, serialized);
     }
@@ -2696,7 +2698,11 @@ public final class RobOSScreen extends Screen {
                 window.status = "OPEN A SAVED .RFLOW WORKFLOW FIRST";
                 return true;
             }
-            if (workflow.flowDirty) saveFlowWindow(workflow);
+            if (workflow.flowDirty) {
+                saveFlowWindow(workflow);
+                window.status = "WORKFLOW SAVE REQUESTED — ASSIGN AGAIN AFTER SAVE";
+                return true;
+            }
             JsonObject request = new JsonObject();
             request.addProperty("group", fleetSelectedGroup);
             request.addProperty("role", fleetSelectedRole);
@@ -3628,6 +3634,21 @@ public final class RobOSScreen extends Screen {
                 return true;
             }
             if (window.type == RobOSWindow.Type.TASK_MANAGER) {
+                if (fleetManagerMode) {
+                    // Fleet renders compact 18px robot rows below the groups/roles and action bar.
+                    // Do not use the 78px process-card viewport for the Fleet list.
+                    int rowTop = window.y + 161;
+                    if (mouseY >= rowTop) {
+                        int rowHeight = 18;
+                        int availableHeight = Math.max(1, window.y + window.height - 20 - rowTop);
+                        int visibleRows = Math.max(1, availableHeight / rowHeight);
+                        int max = Math.max(0, taskManagerRobots.size() - visibleRows);
+                        int scrollStep = Math.max(1, (int) Math.ceil(Math.abs(scrollY) * 3.0D));
+                        window.scrollLine = Math.max(0, Math.min(max,
+                                window.scrollLine - (int) Math.signum(scrollY) * scrollStep));
+                    }
+                    return true;
+                }
                 int rowHeight = 78;
                 int visibleRows = Math.max(1, (window.height - 98) / rowHeight);
                 int max = Math.max(0, taskManagerRobots.size() - visibleRows);
