@@ -18,7 +18,8 @@ import java.util.UUID;
 
 /** Bounded, versioned configuration stored on a RobOS computer. */
 public final class RobotFleetProfile {
-    public static final int MAX_JSON_CHARS = 16_384;
+    public static final int MAX_JSON_CHARS = 24_576;
+    public static final int MAX_DELIVERED_TASKS = 64;
     public static final int MAX_GROUPS = 16;
     public static final int MAX_ROLES = 16;
     public static final int MAX_ROBOTS_PER_GROUP = 24;
@@ -46,10 +47,14 @@ public final class RobotFleetProfile {
         }
     }
 
-    public record Profile(List<Group> groups, List<Role> roles) {
+    public record Profile(List<Group> groups, List<Role> roles, List<String> deliveredTasks) {
         public Profile {
             groups = groups == null ? List.of() : List.copyOf(groups);
             roles = roles == null ? List.of() : List.copyOf(roles);
+            deliveredTasks = deliveredTasks == null ? List.of() : List.copyOf(deliveredTasks);
+        }
+        public Profile(List<Group> groups, List<Role> roles) {
+            this(groups, roles, List.of());
         }
     }
 
@@ -93,6 +98,16 @@ public final class RobotFleetProfile {
             groups.add(new Group(name, List.copyOf(ids)));
         }
 
+        List<String> deliveredTasks = new ArrayList<>();
+        JsonArray deliveryArray = root.has("deliveredTasks") && root.get("deliveredTasks").isJsonArray()
+                ? root.getAsJsonArray("deliveredTasks") : new JsonArray();
+        for (JsonElement element : deliveryArray) {
+            if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) continue;
+            String key = element.getAsString();
+            if (key.matches("[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}")) deliveredTasks.add(key);
+            if (deliveredTasks.size() >= MAX_DELIVERED_TASKS) break;
+        }
+
         List<Role> roles = new ArrayList<>();
         Set<String> roleNames = new LinkedHashSet<>();
         JsonArray roleArray = root.has("roles") && root.get("roles").isJsonArray()
@@ -118,7 +133,7 @@ public final class RobotFleetProfile {
             roles.add(new Role(name, battery, List.copyOf(upgrades),
                     !object.has("requireIdle") || safeBoolean(object, "requireIdle", true)));
         }
-        return new Profile(groups, roles);
+        return new Profile(groups, roles, deliveredTasks);
     }
 
     public static String saveGroup(String raw, String name, List<UUID> robotIds) {
@@ -138,7 +153,7 @@ public final class RobotFleetProfile {
             }
         }
         groups.put(key, new Group(safeName, List.copyOf(members)));
-        return serialize(new Profile(List.copyOf(groups.values()), profile.roles()));
+        return serialize(new Profile(List.copyOf(groups.values()), profile.roles(), profile.deliveredTasks()));
     }
 
     public static String deleteGroup(String raw, String name) {
@@ -146,7 +161,7 @@ public final class RobotFleetProfile {
         Profile profile = parse(raw);
         List<Group> groups = profile.groups().stream()
                 .filter(group -> !group.name().equalsIgnoreCase(key)).toList();
-        return serialize(new Profile(groups, profile.roles()));
+        return serialize(new Profile(groups, profile.roles(), profile.deliveredTasks()));
     }
 
     public static String saveRole(String raw, String name, int minimumBatteryPercent,
@@ -173,7 +188,7 @@ public final class RobotFleetProfile {
             throw new IllegalArgumentException("The fleet already has the maximum of 16 roles.");
         }
         roles.put(key, new Role(safeName, minimumBatteryPercent, List.copyOf(upgrades), requireIdle));
-        return serialize(new Profile(profile.groups(), List.copyOf(roles.values())));
+        return serialize(new Profile(profile.groups(), List.copyOf(roles.values()), profile.deliveredTasks()));
     }
 
     public static String deleteRole(String raw, String name) {
@@ -181,7 +196,33 @@ public final class RobotFleetProfile {
         Profile profile = parse(raw);
         List<Role> roles = profile.roles().stream()
                 .filter(role -> !role.name().equalsIgnoreCase(key)).toList();
-        return serialize(new Profile(profile.groups(), roles));
+        return serialize(new Profile(profile.groups(), roles, profile.deliveredTasks()));
+    }
+
+    /** Persistent at-most-once delivery marker, scoped to one computer and robot. */
+    public static boolean wasTaskDelivered(String raw, UUID requestId, UUID robotId) {
+        if (requestId == null || robotId == null) return false;
+        return parse(raw).deliveredTasks().contains(deliveryKey(requestId, robotId));
+    }
+
+    /** Records an assignment before runtime admission so a repeated packet cannot launch it twice. */
+    public static String recordTaskDelivery(String raw, UUID requestId, UUID robotId) {
+        if (requestId == null || robotId == null) {
+            throw new IllegalArgumentException("A task delivery requires request and robot UUIDs.");
+        }
+        Profile profile = parse(raw);
+        String key = deliveryKey(requestId, robotId);
+        if (profile.deliveredTasks().contains(key)) return serialize(profile);
+        List<String> deliveries = new ArrayList<>(profile.deliveredTasks());
+        deliveries.add(key);
+        if (deliveries.size() > MAX_DELIVERED_TASKS) {
+            deliveries = new ArrayList<>(deliveries.subList(deliveries.size() - MAX_DELIVERED_TASKS, deliveries.size()));
+        }
+        return serialize(new Profile(profile.groups(), profile.roles(), deliveries));
+    }
+
+    private static String deliveryKey(UUID requestId, UUID robotId) {
+        return requestId + "/" + robotId;
     }
 
     public static Group findGroup(Profile profile, String name) {
@@ -214,6 +255,13 @@ public final class RobotFleetProfile {
             groups.add(object);
             if (groups.size() >= MAX_GROUPS) break;
         }
+        JsonArray delivered = new JsonArray();
+        int deliveryStart = Math.max(0, safe.deliveredTasks().size() - MAX_DELIVERED_TASKS);
+        for (int i = deliveryStart; i < safe.deliveredTasks().size(); i++) {
+            delivered.add(safe.deliveredTasks().get(i));
+        }
+        root.add("deliveredTasks", delivered);
+
         JsonArray roles = new JsonArray();
         for (Role role : safe.roles()) {
             JsonObject object = new JsonObject();
