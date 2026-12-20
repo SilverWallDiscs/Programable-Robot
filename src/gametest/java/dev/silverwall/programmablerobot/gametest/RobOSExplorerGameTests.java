@@ -25,6 +25,9 @@ public final class RobOSExplorerGameTests {
         level.setBlock(computerPos,
                 ModBlocks.COMPUTER.defaultBlockState().setValue(ComputerBlock.HALF, DoubleBlockHalf.LOWER),
                 3);
+        level.setBlock(computerPos.above(),
+                ModBlocks.COMPUTER.defaultBlockState().setValue(ComputerBlock.HALF, DoubleBlockHalf.UPPER),
+                3);
 
         if (!(level.getBlockEntity(computerPos) instanceof ComputerBlockEntity computer)) {
             throw new AssertionError("Computer block did not create its ComputerBlockEntity.");
