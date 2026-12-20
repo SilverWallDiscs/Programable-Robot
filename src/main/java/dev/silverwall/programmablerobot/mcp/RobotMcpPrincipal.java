@@ -2,6 +2,7 @@ package dev.silverwall.programmablerobot.mcp;
 
 import java.util.Set;
 import java.util.UUID;
+import java.nio.charset.StandardCharsets;
 
 /** A named MCP credential with an explicit Minecraft identity, robot allowlist and scopes. */
 public record RobotMcpPrincipal(
@@ -36,5 +37,10 @@ public record RobotMcpPrincipal(
 
     public boolean mayStopFlows() {
         return hasScope("workflow.stop");
+    }
+
+    /** Stable per-credential owner ID, separate from the Minecraft UUID used for Security Lock checks. */
+    public UUID runOwnerId() {
+        return UUID.nameUUIDFromBytes(("robos-mcp:" + id).getBytes(StandardCharsets.UTF_8));
     }
 }

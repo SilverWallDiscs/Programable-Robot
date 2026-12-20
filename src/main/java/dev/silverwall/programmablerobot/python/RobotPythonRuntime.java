@@ -509,6 +509,15 @@ public final class RobotPythonRuntime {
         }
     }
 
+    /** Stops only a run started under the same external principal identity. */
+    public static boolean stopIfOwnedBy(RobotEntity robot, UUID ownerId) {
+        if (robot == null || ownerId == null) return false;
+        RunState state = RUNS.get(robot.getUUID());
+        if (state == null || !ownerId.equals(state.ownerPlayerId)) return false;
+        stop(robot);
+        return true;
+    }
+
     public static void stop(RobotEntity robot) {
         RunState state = RUNS.remove(robot.getUUID());
         robot.cancelRobotAction();
