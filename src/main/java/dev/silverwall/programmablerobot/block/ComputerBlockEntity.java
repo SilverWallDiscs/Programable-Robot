@@ -197,12 +197,6 @@ public final class ComputerBlockEntity extends BlockEntity {
         robot.importProgramData(legacyProgramFiles, legacyProgramDirectories);
         legacyProgramFiles.clear();
         legacyProgramDirectories.clear();
-        String savedFleetProfile = input.getStringOr("robot_fleet_profile", RobotFleetProfile.EMPTY_JSON);
-        try {
-            fleetProfileJson = RobotFleetProfile.serialize(RobotFleetProfile.parse(savedFleetProfile));
-        } catch (RuntimeException ignored) {
-            fleetProfileJson = RobotFleetProfile.EMPTY_JSON;
-        }
         legacyMigrationPending = false;
         setChanged();
     }
@@ -226,6 +220,12 @@ public final class ComputerBlockEntity extends BlockEntity {
     @Override
     protected synchronized void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
+        String savedFleetProfile = input.getStringOr("robot_fleet_profile", RobotFleetProfile.EMPTY_JSON);
+        try {
+            fleetProfileJson = RobotFleetProfile.serialize(RobotFleetProfile.parse(savedFleetProfile));
+        } catch (RuntimeException ignored) {
+            fleetProfileJson = RobotFleetProfile.EMPTY_JSON;
+        }
         legacyProgramFiles.clear();
         legacyProgramDirectories.clear();
 
