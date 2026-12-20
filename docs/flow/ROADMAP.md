@@ -1,5 +1,10 @@
 # RobOS Flow roadmap
 
+**Current version:** `3.0.0` (in development)  
+**Version branch:** `v3.0.0`  
+**Version policy:** [VERSIONING.md](../../VERSIONING.md)  
+**Release status:** Not published; the Git tag `v3.0.0` will trigger the release workflow.
+
 ## Phase 0 — Audit
 - [x] Inspect the graph, RobOS UI, runtime, API, networking and computer file handling.
 - [x] Confirm GraalPy remains the only execution engine.

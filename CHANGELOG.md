@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to Programmable Robot are documented here.
+
+## [3.0.0] — Unreleased
+
+This is the new RobOS development line for Minecraft 26.4. The version is set in Gradle, but the release is not published until the matching `v3.0.0` tag is created and the release workflow succeeds.
+
+### Added
+
+- RobOS desktop foundation with managed windows, desktop icons, taskbar and Robot Hub.
+- Per-robot workspaces and file management, including Python editor, logs and terminal-style tools.
+- RobOS Flow v2 graph model with typed ports, variables, comments, frames and versioned serialization.
+- Visual Flow editor with node palette, inspector, canvas navigation, multi-selection, clipboard and undo/redo.
+- Built-in Flow node catalog for robot movement, actions, perception, inventory and system operations.
+- Server-authoritative Flow validation and compilation before execution.
+- Live Flow tracing with active/failed node highlighting, causes and repair suggestions.
+- Python/Flow export-import metadata and stress-test example workflows.
+- Project versioning policy and version-aware GitHub Actions artifacts/releases.
+
+### Security and reliability
+
+- Server-side workflow limits for payloads, decompression, node count, nesting and generated source.
+- Robot access and Security Lock checks around program operations.
+- Bounded/rate-limited Flow debug updates.
+- GraalPy execution remains isolated from arbitrary host class lookup, filesystem I/O, native access and thread creation.
+
+### Planned, not yet implemented
+
+- MCP is documented as a future optional integration in [the MCP design](docs/robos/mcp-integration.md) and [the roadmap](docs/flow/ROADMAP.md). This version does **not** include an active MCP server or MCP tools.
+- Templates, subworkflows, event-driven automation, advanced breakpoints, Task Manager and robot fleet orchestration remain roadmap work.

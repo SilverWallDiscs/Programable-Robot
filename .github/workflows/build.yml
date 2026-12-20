@@ -2,7 +2,7 @@ name: Build mod
 
 on:
   push:
-    branches: [main]
+    branches: [main, "v*"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -16,6 +16,26 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Read and validate project version
+        id: project-version
+        shell: bash
+        run: |
+          set -euo pipefail
+          mod_version="$(sed -n 's/^mod_version=//p' gradle.properties | head -n 1)"
+          minecraft_version="$(sed -n 's/^minecraft_version=//p' gradle.properties | head -n 1)"
+          test -n "$mod_version"
+          test -n "$minecraft_version"
+          echo "version=$mod_version" >> "$GITHUB_OUTPUT"
+          echo "minecraft=$minecraft_version" >> "$GITHUB_OUTPUT"
+          echo "Building Programmable Robot $mod_version for Minecraft $minecraft_version"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            expected_tag="v$mod_version"
+            if [[ "$GITHUB_REF_NAME" != "$expected_tag" ]]; then
+              echo "Release tag $GITHUB_REF_NAME does not match gradle.properties version $mod_version."
+              exit 1
+            fi
+          fi
 
       - name: Set up Java 25
         uses: actions/setup-java@v4
@@ -1370,8 +1390,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          jar_file=$(find build/libs -maxdepth 1 -type f -name '*mc26.4.jar' ! -name '*-dev-shadow.jar' ! -name '*-sources.jar' | head -n 1)
-          test -n "$jar_file"
+          jar_file="build/libs/programmable-robot-${{ steps.project-version.outputs.version }}.jar"
+          test -f "$jar_file"
           mkdir -p build/smoke-test
           cat > build/smoke-test/GraalPySmokeTest.java <<'EOF'
           import org.graalvm.polyglot.Context;
@@ -1422,11 +1442,8 @@ jobs:
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: Programmable-Robot-Minecraft-26.4
-          path: |
-            build/libs/*mc26.4.jar
-            !build/libs/*-dev-shadow.jar
-            !build/libs/*-sources.jar
+          name: Programmable-Robot-${{ steps.project-version.outputs.version }}-Minecraft-${{ steps.project-version.outputs.minecraft }}
+          path: build/libs/programmable-robot-${{ steps.project-version.outputs.version }}.jar
           if-no-files-found: error
           retention-days: 30
 
@@ -1434,5 +1451,5 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/libs/*mc26.4.jar
+          files: build/libs/programmable-robot-${{ steps.project-version.outputs.version }}.jar
           generate_release_notes: true
