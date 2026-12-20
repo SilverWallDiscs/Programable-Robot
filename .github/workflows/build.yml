@@ -780,7 +780,11 @@ jobs:
           assert 'file == null ? "help/info.rtf" : file' in computer_screen
           assert 'currentFile.startsWith("help/")' in computer_screen
           assert 'selectedPath.startsWith("help/")' in computer_screen
-          assert 'new ComputerOpenPayload(pos, "help/info.rtf"' in interactions
+          computer_open_payload = (root / "network/ComputerOpenPayload.java").read_text(encoding="utf-8")
+          assert "ComputerOpenPayload.initialSnapshot(" in interactions
+          assert "serverLevel, serverPlayer.getUUID(), status" in interactions
+          assert 'computer.readFile("help/info.rtf")' in computer_open_payload
+          assert "computer.getExplorerEntries(level, viewerId)" in computer_open_payload
           assert 'if (file.startsWith("help/"))' in computer_networking and "computer.readFile(file)" in computer_networking
           help_root = Path("src/main/resources/assets/programmable_robot/computer")
           required_help = [
