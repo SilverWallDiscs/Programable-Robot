@@ -238,13 +238,13 @@ final class RobotMcpService {
             throw new IllegalArgumentException("Run handle was not found or does not belong to this MCP credential.");
         }
         RobotEntity robot = requireRobot(server, principal, robotId);
-        RobotPythonRuntime.ProcessSnapshot process = RobotPythonRuntime.processSnapshot(robot);
-        String status = robot.isRunning() ? safe(process.state(), 100) : safe(robot.getRuntimeMessage(), 220);
+        RobotPythonRuntime.ProcessSnapshot process = RobotPythonRuntime.processSnapshot(robot, principal.runOwnerId());
+        boolean ownedRunActive = !process.state().isBlank();
+        String status = ownedRunActive ? safe(process.state(), 100) : "NOT_RUNNING";
         return Map.of("run_handle", runHandleId.toString(), "robot_id", robotId.toString(),
                 "path", handle.programPath(), "status", status,
-                "running", robot.isRunning(), "elapsed_millis", process.elapsedMillis(),
-                "queue_position", process.queuePosition(), "current_node", safe(process.activeNodeId(), 128),
-                "runtime_message", safe(robot.getRuntimeMessage(), 220));
+                "running", ownedRunActive, "elapsed_millis", process.elapsedMillis(),
+                "queue_position", process.queuePosition(), "current_node", safe(process.activeNodeId(), 128));
     }
 
     private static CompiledWorkflow compile(RobotEntity robot, String rawPath) {

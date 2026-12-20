@@ -437,8 +437,22 @@ public final class RobotPythonRuntime {
 
     public static ProcessSnapshot processSnapshot(RobotEntity robot) {
         if (robot == null) return new ProcessSnapshot("UNKNOWN", "", 0L, 0, "");
+        return processSnapshot(robot, RUNS.get(robot.getUUID()));
+    }
+
+    /** Returns an empty snapshot unless the active process belongs to the supplied owner. */
+    public static ProcessSnapshot processSnapshot(RobotEntity robot, UUID ownerId) {
+        if (robot == null || ownerId == null) return new ProcessSnapshot("", "", 0L, 0, "");
         RunState state = RUNS.get(robot.getUUID());
+        if (state == null || !ownerId.equals(state.ownerPlayerId)) {
+            return new ProcessSnapshot("", "", 0L, 0, "");
+        }
+        return processSnapshot(robot, state);
+    }
+
+    private static ProcessSnapshot processSnapshot(RobotEntity robot, RunState state) {
         if (state == null) return new ProcessSnapshot("", "", 0L, 0, "");
+        if (RUNS.get(robot.getUUID()) != state) return new ProcessSnapshot("", "", 0L, 0, "");
 
         int queueIndex = -1;
         Future<?> submitted = state.future;
