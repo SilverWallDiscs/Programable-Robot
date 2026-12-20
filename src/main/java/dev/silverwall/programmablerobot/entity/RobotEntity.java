@@ -60,6 +60,8 @@ public final class RobotEntity extends PathfinderMob {
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_CHARGING =
             SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_BATTERY =
+            SynchedEntityData.defineId(RobotEntity.class, EntityDataSerializers.INT);
 
     private enum Action {
         NONE,
@@ -98,6 +100,12 @@ public final class RobotEntity extends PathfinderMob {
     private int wanderRemainingTicks = -1;
     private int wanderDecisionTicks;
     private int robotAttackCreditTicks;
+    private float remoteForward;
+    private float remoteStrafe;
+    private boolean remoteJump;
+    private boolean remoteJumpWasDown;
+    private int remoteInputTicks;
+    private int remoteActionTicks;
 
     // The robot uses a small, explicit physics step so Python actions can wait
     // for visible movement while vanilla collision shapes still stop it.
@@ -147,6 +155,7 @@ public final class RobotEntity extends PathfinderMob {
         builder.define(DATA_SITTING, false);
         builder.define(DATA_DANCING, false);
         builder.define(DATA_CHARGING, false);
+        builder.define(DATA_BATTERY, 100);
     }
 
     @Override
@@ -166,7 +175,9 @@ public final class RobotEntity extends PathfinderMob {
             // Vanilla AI and gravity are disabled; this controlled step keeps
             // the entity server-authoritative and applies gravity every tick.
             setDeltaMovement(Vec3.ZERO);
-            if (action == Action.NONE) {
+            if (robotRemoteController != null && action != Action.MINE) {
+                tickRemoteControlMovement();
+            } else if (action == Action.NONE) {
                 moveWithGravity(0.0D, 0.0D);
                 tickWalkAnimationGrace();
             } else {
@@ -178,6 +189,66 @@ public final class RobotEntity extends PathfinderMob {
                 updateComputerLink();
             }
         }
+    }
+
+    /** Applies held WASD input continuously on the authoritative server tick. */
+    public void setRemoteControlInput(float forward, float strafe, boolean jump) {
+        if (level().isClientSide() || robotRemoteController == null) return;
+        remoteForward = Math.max(-1.0F, Math.min(1.0F, forward));
+        remoteStrafe = Math.max(-1.0F, Math.min(1.0F, strafe));
+        remoteJump = jump;
+        remoteInputTicks = 4;
+    }
+
+    private void tickRemoteControlMovement() {
+        if (remoteInputTicks > 0) {
+            remoteInputTicks--;
+        } else {
+            remoteForward = 0.0F;
+            remoteStrafe = 0.0F;
+            remoteJump = false;
+        }
+
+        getEntityData().set(DATA_SITTING, false);
+        getEntityData().set(DATA_DANCING, false);
+        danceDurationTicks = 0;
+
+        // Minecraft yaw zero faces south (+Z); strafe-left points east (+X).
+        double yaw = Math.toRadians(getYRot());
+        double dx = -Math.sin(yaw) * remoteForward + Math.cos(yaw) * remoteStrafe;
+        double dz = Math.cos(yaw) * remoteForward + Math.sin(yaw) * remoteStrafe;
+        double length = Math.sqrt(dx * dx + dz * dz);
+        if (length > 1.0D) {
+            dx /= length;
+            dz /= length;
+        }
+
+        if (length > 0.01D) {
+            if (!getEntityData().get(DATA_WALKING)) {
+                getEntityData().set(DATA_WALK_ANIMATION_TICKS, 0);
+            }
+            getEntityData().set(DATA_WALKING, true);
+            advanceWalkAnimation();
+            walkAnimationGraceTicks = 0;
+        } else {
+            getEntityData().set(DATA_WALKING, false);
+        }
+
+        if (remoteJump && !remoteJumpWasDown && onGround()) {
+            verticalVelocity = 0.42D;
+            remoteActionTicks = 0;
+        }
+        remoteJumpWasDown = remoteJump;
+
+        if (!onGround() || verticalVelocity > 0.0D) {
+            getEntityData().set(DATA_JUMPING, true);
+            getEntityData().set(DATA_ACTION_TICKS, ++remoteActionTicks);
+        } else {
+            getEntityData().set(DATA_JUMPING, false);
+            remoteActionTicks = 0;
+            getEntityData().set(DATA_ACTION_TICKS, 0);
+        }
+        moveWithGravity(dx * 0.13D, dz * 0.13D);
     }
 
     private void moveWithGravity(double dx, double dz) {
@@ -467,13 +538,20 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public int getBatteryLevel() {
-        return battery;
+        return getEntityData().get(DATA_BATTERY);
+    }
+
+    private void syncBatteryData() {
+        if (!level().isClientSide() && getEntityData().get(DATA_BATTERY) != battery) {
+            getEntityData().set(DATA_BATTERY, battery);
+        }
     }
 
     public void setBatteryLevel(int value) {
         battery = Math.max(1, Math.min(100, value));
         batteryDrainTicks = 0;
         chargeTicks = 0;
+        syncBatteryData();
     }
 
     public boolean isCharging() {
@@ -549,6 +627,7 @@ public final class RobotEntity extends PathfinderMob {
                 }
             }
         }
+        syncBatteryData();
     }
 
     private void tickPose() {
@@ -1013,7 +1092,14 @@ public final class RobotEntity extends PathfinderMob {
         if (playerId == null || !isAlive() || robotPickupOwner != null) return false;
         if (robotRemoteController != null && !robotRemoteController.equals(playerId)) return false;
         if (robotMenuOwner != null && !robotMenuOwner.equals(playerId)) return false;
+        if (action != Action.NONE) cancelRobotAction();
+        setWandering(false, 0);
         robotRemoteController = playerId;
+        remoteForward = 0.0F;
+        remoteStrafe = 0.0F;
+        remoteJump = false;
+        remoteJumpWasDown = false;
+        remoteInputTicks = 0;
         return true;
     }
 
@@ -1032,7 +1118,17 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public synchronized void releaseRemoteControl(UUID playerId) {
-        if (playerId != null && playerId.equals(robotRemoteController)) robotRemoteController = null;
+        if (playerId != null && playerId.equals(robotRemoteController)) {
+            robotRemoteController = null;
+            remoteForward = 0.0F;
+            remoteStrafe = 0.0F;
+            remoteJump = false;
+            remoteJumpWasDown = false;
+            remoteInputTicks = 0;
+            getEntityData().set(DATA_WALKING, false);
+            getEntityData().set(DATA_JUMPING, false);
+            getEntityData().set(DATA_ACTION_TICKS, 0);
+        }
     }
 
     /** True while a scripted or remote movement/mining action is in progress. */
@@ -1106,6 +1202,7 @@ public final class RobotEntity extends PathfinderMob {
         mainPy = input.getStringOr("main_py", mainPy);
         logs = input.getStringOr("robot_logs", logs);
         battery = Math.max(1, Math.min(100, input.getIntOr("robot_battery", 100)));
+        syncBatteryData();
         programFiles.clear();
         String savedFiles = input.getStringOr("robot_program_files", "");
         try {

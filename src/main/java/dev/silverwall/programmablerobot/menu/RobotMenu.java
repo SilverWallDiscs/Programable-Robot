@@ -12,6 +12,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -125,6 +126,63 @@ public final class RobotMenu extends AbstractContainerMenu {
         return remoteMode;
     }
 
+    /**
+     * The remote menu has no player inventory slots. Number keys must never swap
+     * a robot slot with the hidden player's hotbar; Q must drop from the robot.
+     */
+    @Override
+    public void clicked(int slotIndex, int buttonNum, ContainerInput containerInput, Player player) {
+        if (remoteMode && containerInput == ContainerInput.SWAP) return;
+
+        // Releasing a carried stack outside the remote inventory normally calls
+        // player.drop(), which belongs to the real player standing in the pod.
+        // Consume that click here and spawn the item beside the robot instead.
+        if (remoteMode && slotIndex == -999 && containerInput == ContainerInput.PICKUP) {
+            if (robot == null || (buttonNum != 0 && buttonNum != 1)
+                    || !(robot.level() instanceof ServerLevel serverLevel)) return;
+
+            ItemStack carried = getCarried();
+            if (carried.isEmpty()) return;
+
+            ItemStack droppedStack = buttonNum == 0 ? carried.copy() : carried.copyWithCount(1);
+            ItemStack remainingStack = buttonNum == 0 ? ItemStack.EMPTY : carried.copy();
+            if (buttonNum == 1) remainingStack.shrink(1);
+
+            if (!dropFromRobot(droppedStack)) return;
+            setCarried(remainingStack);
+            return;
+        }
+
+        if (remoteMode && containerInput == ContainerInput.THROW) {
+            if (robot == null || slotIndex < 0 || slotIndex >= ROBOT_STORAGE_SIZE
+                    || !(robot.level() instanceof ServerLevel serverLevel)) return;
+
+            Slot slot = slots.get(slotIndex);
+            if (!slot.hasItem() || !slot.mayPickup(player)) return;
+
+            int amount = buttonNum == 0 ? 1 : slot.getItem().getCount();
+            ItemStack droppedStack = slot.getItem().copyWithCount(amount);
+            if (!dropFromRobot(droppedStack)) return;
+            slot.safeTake(amount, Integer.MAX_VALUE, player);
+            return;
+        }
+
+        super.clicked(slotIndex, buttonNum, containerInput, player);
+    }
+
+    /**
+     * Creates a vanilla-style thrown item using the robot's eye position and
+     * look rotation, rather than the pod occupant's frozen player body.
+     */
+    private boolean dropFromRobot(ItemStack stack) {
+        if (robot == null || stack.isEmpty() || !(robot.level() instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+
+        ItemEntity dropped = robot.createItemStackToDrop(stack, false, true);
+        return dropped != null && serverLevel.addFreshEntity(dropped);
+    }
+
     public boolean isRobotRunning() {
         return clientInfo[0] != 0;
     }
@@ -205,6 +263,14 @@ public final class RobotMenu extends AbstractContainerMenu {
 
     @Override
     public void removed(Player player) {
+        // Vanilla returns a carried stack to the real player's inventory when a
+        // menu closes. In remote mode, throw it from the robot before that happens.
+        if (remoteMode && player instanceof ServerPlayer) {
+            ItemStack carried = getCarried();
+            if (!carried.isEmpty() && dropFromRobot(carried.copy())) {
+                setCarried(ItemStack.EMPTY);
+            }
+        }
         super.removed(player);
         if (robot != null) robot.releaseRobotMenu(player.getUUID());
     }

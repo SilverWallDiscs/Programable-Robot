@@ -1,12 +1,28 @@
 {
   "variants": {
-    "facing=north,open=true": { "model": "programmable_robot:block/stasis_pod_open" },
-    "facing=north,open=false": { "model": "programmable_robot:block/stasis_pod_closed" },
-    "facing=east,open=true": { "model": "programmable_robot:block/stasis_pod_open", "y": 90, "uvlock": true },
-    "facing=east,open=false": { "model": "programmable_robot:block/stasis_pod_closed", "y": 90, "uvlock": true },
-    "facing=south,open=true": { "model": "programmable_robot:block/stasis_pod_open", "y": 180, "uvlock": true },
-    "facing=south,open=false": { "model": "programmable_robot:block/stasis_pod_closed", "y": 180, "uvlock": true },
-    "facing=west,open=true": { "model": "programmable_robot:block/stasis_pod_open", "y": 270, "uvlock": true },
-    "facing=west,open=false": { "model": "programmable_robot:block/stasis_pod_closed", "y": 270, "uvlock": true }
+    "facing=north,open=true": {
+      "model": "programmable_robot:block/stasis_pod_anchor"
+    },
+    "facing=north,open=false": {
+      "model": "programmable_robot:block/stasis_pod_anchor"
+    },
+    "facing=east,open=true": {
+      "model": "programmable_robot:block/stasis_pod_anchor"
+    },
+    "facing=east,open=false": {
+      "model": "programmable_robot:block/stasis_pod_anchor"
+    },
+    "facing=south,open=true": {
+      "model": "programmable_robot:block/stasis_pod_anchor"
+    },
+    "facing=south,open=false": {
+      "model": "programmable_robot:block/stasis_pod_anchor"
+    },
+    "facing=west,open=true": {
+      "model": "programmable_robot:block/stasis_pod_anchor"
+    },
+    "facing=west,open=false": {
+      "model": "programmable_robot:block/stasis_pod_anchor"
+    }
   }
 }
