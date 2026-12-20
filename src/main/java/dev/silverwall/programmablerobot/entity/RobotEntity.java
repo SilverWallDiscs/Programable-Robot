@@ -1396,7 +1396,7 @@ public final class RobotEntity extends PathfinderMob {
 
     /** Allows only one player to operate this entity's inventory menu at a time. */
     public synchronized boolean tryAcquireRobotMenu(UUID playerId) {
-        if (playerId == null || !isAlive() || running || robotPickupOwner != null || !canBeAccessedBy(playerId)) return false;
+        if (playerId == null || !isAlive() || robotPickupOwner != null || !canBeAccessedBy(playerId)) return false;
         if (robotMenuOwner != null && !robotMenuOwner.equals(playerId)) return false;
         if (robotRemoteController != null && !robotRemoteController.equals(playerId)) return false;
         robotMenuOwner = playerId;
@@ -1426,7 +1426,7 @@ public final class RobotEntity extends PathfinderMob {
 
     /** Grants an exclusive remote-control lease without deleting or moving the robot. */
     public synchronized boolean tryAcquireRemoteControl(UUID playerId) {
-        if (playerId == null || !isAlive() || robotPickupOwner != null || !canBeAccessedBy(playerId)) return false;
+        if (playerId == null || !isAlive() || running || robotPickupOwner != null || !canBeAccessedBy(playerId)) return false;
         if (robotRemoteController != null && !robotRemoteController.equals(playerId)) return false;
         if (robotMenuOwner != null && !robotMenuOwner.equals(playerId)) return false;
         if (action != Action.NONE) cancelRobotAction();

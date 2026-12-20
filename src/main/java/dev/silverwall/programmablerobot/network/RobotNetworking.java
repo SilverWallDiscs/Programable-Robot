@@ -184,7 +184,9 @@ public final class RobotNetworking {
                                    ComputerBlockEntity computer, RobotRoute route,
                                    String submittedDocument, String responseFile) {
         RobotEntity robot = route.robot();
-        String responseContent = robot.getProgramFile(responseFile);
+        // Computer packets carry an @UUID/ virtual path; RobotEntity stores only the relative path.
+        String responsePath = relativePath(responseFile);
+        String responseContent = robot.getProgramFile(responsePath);
         if (robot.isRunning()) {
             send(player, level, computer, responseFile, responseContent, "ALREADY RUNNING");
             return;
@@ -238,8 +240,8 @@ public final class RobotNetworking {
         RobotPythonRuntime.start(robot, prepared.compilation().source(),
                 prepared.compilation().lineToNodeId(), route.path());
 
-        String updatedResponse = responseFile.equals(route.path())
-                ? storedDocument : robot.getProgramFile(responseFile);
+        String updatedResponse = responsePath.equals(route.path())
+                ? storedDocument : robot.getProgramFile(responsePath);
         send(player, level, computer, responseFile, updatedResponse, robot.getRuntimeMessage());
     }
 
