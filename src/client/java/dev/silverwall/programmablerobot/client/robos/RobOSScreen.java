@@ -185,7 +185,7 @@ public final class RobOSScreen extends Screen {
 
     /** Replaces the bounded server snapshot shown by the Task Manager app. */
     public void acceptTaskManagerSnapshot(String snapshot) {
-        if (snapshot == null || snapshot.isBlank() || snapshot.length() > 16_384) return;
+        if (snapshot == null || snapshot.isBlank() || snapshot.length() > 32_768) return;
         try {
             JsonElement parsed = JsonParser.parseString(snapshot);
             if (!parsed.isJsonObject()) return;
