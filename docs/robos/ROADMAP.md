@@ -38,6 +38,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Centralize the alive, Security Lock access and 3/35-block discovery rule across the explorer, Task Manager and Fleet file routing; test boundaries and invalid distances.
 - [x] Add a payload-budget regression test ensuring one robot's large file list cannot hide later authorized robot entries.
 - [ ] Add server integration tests for the initial explorer payload and end-to-end permission-filtered robot visibility.
+- [ ] Test initial `computer_open` payload construction with live viewer-filtered explorer entries; the actual player network receiver path remains part of the full integration audit.
 - [ ] Add a Fabric server GameTest for live ComputerBlockEntity discovery with Security Lock, normal range and antenna range.
 - [x] Add a lease-renewal regression test covering repeated renewal beyond the original 200-tick expiry.
 - [x] Roll back a persisted Fleet delivery marker when runtime admission rejects a task; test retries and preservation of the full 64-entry history.
