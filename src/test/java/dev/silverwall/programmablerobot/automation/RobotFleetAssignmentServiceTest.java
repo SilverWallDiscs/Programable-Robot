@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class RobotFleetAssignmentServiceTest {
     private static final RobotFleetProfile.Role ROLE =
-            new RobotFleetProfile.Role("General", 0, Set.of().stream().toList(), false);
+            new RobotFleetProfile.Role("General", 0, java.util.List.of(), false);
 
     @Test
     void acceptedQueuedRuntimeKeepsTheExactLease() {
