@@ -29,6 +29,7 @@ import java.util.UUID;
 final class RobotMcpService {
     private static final int MAX_LOG_CHARS = 12_000;
     private static final int MAX_FILE_CHARS = 262_144;
+    private static final RobotMcpRunHandleRegistry RUN_HANDLES = new RobotMcpRunHandleRegistry();
 
     private RobotMcpService() { }
 
@@ -77,6 +78,11 @@ final class RobotMcpService {
                 if (reason.length() < 8) throw new IllegalArgumentException("A reason of at least eight characters is required.");
                 RobotEntity robot = requireRobot(server, principal, uuid(arguments, "robot_id"));
                 yield runWorkflow(robot, principal, string(arguments, "path", 512), reason);
+            }
+            case "get_workflow_status" -> {
+                requireScope(principal, "workflow.status");
+                yield workflowStatus(server, principal, uuid(arguments, "robot_id"),
+                        uuid(arguments, "run_handle"));
             }
             case "stop_workflow" -> {
                 requireScope(principal, "workflow.stop");
@@ -205,9 +211,33 @@ final class RobotMcpService {
                 compiled.compilation().lineToNodeId(), path, Set.of(), principal.runOwnerId());
         robot.appendLog("[MCP] run_saved_workflow principal=" + principal.id()
                 + " accepted=" + started + " path=" + path + " reason=" + safeAuditReason(reason));
-        return Map.of("robot_id", robot.getUUID().toString(), "path", path, "started", started,
-                "message", started ? "Workflow was admitted to the RobOS runtime." :
-                        "Workflow could not start; the robot may be busy, under manual control or the runtime queue is full.");
+        if (!started) {
+            return Map.of("robot_id", robot.getUUID().toString(), "path", path, "started", false,
+                    "message", "Workflow could not start; the robot may be busy, under manual control or the runtime queue is full.");
+        }
+        RobotMcpRunHandleRegistry.Handle handle = RUN_HANDLES.register(robot.getUUID(),
+                principal.runOwnerId(), path, System.currentTimeMillis());
+        return Map.of("robot_id", robot.getUUID().toString(), "path", path, "started", true,
+                "run_handle", handle.id().toString(),
+                "status", RobotPythonRuntime.processSnapshot(robot).state(),
+                "message", "Workflow was admitted. Poll get_workflow_status with run_handle to inspect progress.");
+    }
+
+    private static Map<String, Object> workflowStatus(MinecraftServer server, RobotMcpPrincipal principal,
+                                                       UUID robotId, UUID runHandleId) {
+        RobotMcpRunHandleRegistry.Handle handle = RUN_HANDLES.find(runHandleId, principal.runOwnerId(),
+                System.currentTimeMillis());
+        if (handle == null || !handle.robotId().equals(robotId)) {
+            throw new IllegalArgumentException("Run handle was not found or does not belong to this MCP credential.");
+        }
+        RobotEntity robot = requireRobot(server, principal, robotId);
+        RobotPythonRuntime.ProcessSnapshot process = RobotPythonRuntime.processSnapshot(robot);
+        String status = robot.isRunning() ? process.state() : safe(robot.getRuntimeMessage(), 220);
+        return Map.of("run_handle", runHandleId.toString(), "robot_id", robotId.toString(),
+                "path", handle.programPath(), "status", status,
+                "running", robot.isRunning(), "elapsed_millis", process.elapsedMillis(),
+                "queue_position", process.queuePosition(), "current_node", process.activeNodeId(),
+                "runtime_message", safe(robot.getRuntimeMessage(), 220));
     }
 
     private static CompiledWorkflow compile(RobotEntity robot, String rawPath) {

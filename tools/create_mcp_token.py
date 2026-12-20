@@ -17,7 +17,7 @@ import uuid
 SCOPES = {
     "robots.list", "robots.status", "robot.inventory", "robot.logs",
     "program.list", "program.read", "flow.validate",
-    "workflow.run", "workflow.stop",
+    "workflow.run", "workflow.status", "workflow.stop",
 }
 
 
