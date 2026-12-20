@@ -285,11 +285,19 @@ public final class RobotPythonRuntime {
     public static boolean tryStart(RobotEntity robot, String programSource,
                                    Map<Integer, String> flowSourceMap, String flowFile,
                                    Set<String> breakpoints, UUID ownerPlayerId) {
+        return tryStart(robot, programSource, flowSourceMap, flowFile,
+                breakpoints, ownerPlayerId, null);
+    }
+
+    /** Fleet overload binds the runtime process to the exact lease task identity. */
+    public static boolean tryStart(RobotEntity robot, String programSource,
+                                   Map<Integer, String> flowSourceMap, String flowFile,
+                                   Set<String> breakpoints, UUID ownerPlayerId, UUID fleetTaskId) {
         if (robot == null || !(robot.level() instanceof ServerLevel serverLevel) ||
                 programSource == null || programSource.length() > 32_768) return false;
 
         UUID id = robot.getUUID();
-        RunState state = new RunState(robot, ownerPlayerId, flowFile);
+        RunState state = new RunState(robot, ownerPlayerId, flowFile, fleetTaskId);
         if (RUNS.putIfAbsent(id, state) != null) return false;
         if (!robot.tryBeginProgram()) {
             RUNS.remove(id, state);
@@ -416,6 +424,15 @@ public final class RobotPythonRuntime {
             robot.appendLog("[SCHEDULER] Program queued while runtime workers are busy.");
         }
         return true;
+    }
+
+    /** True only while the exact Fleet owner/task pair still owns this robot's runtime process. */
+    public static boolean isFleetTaskActive(RobotEntity robot, UUID ownerId, UUID taskId) {
+        if (robot == null || ownerId == null || taskId == null) return false;
+        RunState state = RUNS.get(robot.getUUID());
+        return state != null && !state.cancelled
+                && ownerId.equals(state.ownerPlayerId)
+                && taskId.equals(state.fleetTaskId);
     }
 
     /** Runtime worker and bounded-queue statistics for the RobOS Task Manager. */
@@ -794,6 +811,7 @@ public final class RobotPythonRuntime {
     private static final class RunState {
         private final RobotEntity robot;
         private final UUID ownerPlayerId;
+        private final UUID fleetTaskId;
         private final String programFile;
         private volatile Context context;
         private volatile Future<?> future;
@@ -801,9 +819,10 @@ public final class RobotPythonRuntime {
         private volatile boolean cancelled;
         private volatile FlowTraceBridge flowTrace;
 
-        private RunState(RobotEntity robot, UUID ownerPlayerId, String programFile) {
+        private RunState(RobotEntity robot, UUID ownerPlayerId, String programFile, UUID fleetTaskId) {
             this.robot = robot;
             this.ownerPlayerId = ownerPlayerId;
             this.programFile = programFile == null || programFile.isBlank() ? "main.py" : programFile;
+            this.fleetTaskId = fleetTaskId;
         }
     }}
