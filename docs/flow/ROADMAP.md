@@ -1,9 +1,9 @@
 # RobOS Flow roadmap
 
-**Current version:** `3.4.0` (in development)  
-**Version branch:** `v3.4.0`  
+**Current version:** `3.5.0` (in development)  
+**Version branch:** `v3.5.0`  
 **Version policy:** [VERSIONING.md](../../VERSIONING.md)  
-**Release status:** Not published; the Git tag `v3.4.0` will trigger the release workflow.
+**Release status:** Not published; a matching Git tag is required to trigger the release workflow.
 
 ## Phase 0 — Audit
 - [x] Inspect the graph, RobOS UI, runtime, API, networking and computer file handling.
@@ -105,11 +105,12 @@
 - [x] Add unit tests for breakpoint profiles, pause/resume/step transitions, worker release, redaction and history bounds.
 
 ## Phase 12 — Robot Task Manager
-- [ ] Add a RobOS app that lists robot processes, active workflow, state, runtime and battery.
-- [ ] Show current node, recent logs and last error for each accessible robot.
-- [ ] Add permission-checked stop/restart/open-workflow actions.
-- [ ] Display queue/admission status and explain when a run is waiting for runtime capacity.
-- [ ] Keep all monitoring data bounded and refresh only when values change.
+- [x] Add a RobOS app that lists robot processes, active workflow, state, runtime and battery.
+- [x] Show current node, recent logs and last error for each accessible robot.
+- [x] Add permission-checked stop/restart/open-workflow actions.
+- [x] Display queue/admission status and explain when a run is waiting for runtime capacity.
+- [x] Keep all monitoring data bounded and refresh only when values change.
+- [x] Separate syntax validation from robot execution capacity and test bounded queue admission.
 
 ## Phase 13 — Robot fleet management
 - [ ] Add named groups and saved roles for accessible robots.
