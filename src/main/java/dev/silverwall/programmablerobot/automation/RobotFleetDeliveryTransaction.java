@@ -8,7 +8,7 @@ import java.util.function.Predicate;
  * Transaction boundary for one Fleet target.
  *
  * The idempotency marker is committed before changing the target workspace. Any later failure
- * restores the exact previous profile, including entries evicted by the bounded delivery history.
+ * restores the target workflow and the exact previous profile, including bounded history entries.
  */
 public final class RobotFleetDeliveryTransaction {
     public enum Status {
@@ -32,9 +32,10 @@ public final class RobotFleetDeliveryTransaction {
     public static Result execute(String rawProfile, UUID requestId, UUID robotId,
                                  Predicate<String> persistProfile,
                                  BooleanSupplier saveWorkflow,
+                                 BooleanSupplier restoreWorkflow,
                                  BooleanSupplier startRuntime) {
         if (requestId == null || robotId == null || persistProfile == null
-                || saveWorkflow == null || startRuntime == null) {
+                || saveWorkflow == null || restoreWorkflow == null || startRuntime == null) {
             throw new IllegalArgumentException("Fleet delivery transaction is missing required inputs.");
         }
 
@@ -52,43 +53,64 @@ public final class RobotFleetDeliveryTransaction {
                     "Failed: invalid Fleet profile: " + safeMessage(exception));
         }
 
+        boolean workflowSaveAttempted = false;
         try {
             if (!persistProfile.test(committedProfile)) {
                 return new Result(Status.PROFILE_PERSIST_FAILED,
                         "Failed: the computer could not persist the delivery marker.");
             }
+            workflowSaveAttempted = true;
             if (!saveWorkflow.getAsBoolean()) {
                 return rollback(Status.WORKFLOW_SAVE_FAILED,
                         "Failed: workflow could not be saved to robot storage.",
-                        previousProfile, committedProfile, requestId, robotId, persistProfile);
+                        false, previousProfile, committedProfile, requestId, robotId,
+                        persistProfile, restoreWorkflow);
             }
             if (!startRuntime.getAsBoolean()) {
                 return rollback(Status.RUNTIME_REJECTED,
-                        "Runtime admission failed; delivery marker rolled back so this request can be retried.",
-                        previousProfile, committedProfile, requestId, robotId, persistProfile);
+                        "Runtime admission failed; previous workflow and delivery marker were restored.",
+                        true, previousProfile, committedProfile, requestId, robotId,
+                        persistProfile, restoreWorkflow);
             }
             return new Result(Status.STARTED, "Fleet workflow started.");
         } catch (RuntimeException exception) {
             return rollback(Status.OPERATION_FAILED,
                     "Assignment operation failed: " + safeMessage(exception),
-                    previousProfile, committedProfile, requestId, robotId, persistProfile);
+                    workflowSaveAttempted, previousProfile, committedProfile, requestId, robotId,
+                    persistProfile, restoreWorkflow);
         }
     }
 
     private static Result rollback(Status originalStatus, String originalMessage,
+                                   boolean restoreWorkflow,
                                    String previousProfile, String committedProfile,
-                                   UUID requestId, UUID robotId, Predicate<String> persistProfile) {
+                                   UUID requestId, UUID robotId,
+                                   Predicate<String> persistProfile,
+                                   BooleanSupplier restoreWorkflowAction) {
+        boolean workflowRestored = !restoreWorkflow;
+        if (restoreWorkflow) {
+            try {
+                workflowRestored = restoreWorkflowAction.getAsBoolean();
+            } catch (RuntimeException ignored) {
+                workflowRestored = false;
+            }
+        }
+
+        boolean profileRestored = false;
         try {
             String restoredProfile = RobotFleetProfile.rollbackTaskDelivery(
                     committedProfile, previousProfile, requestId, robotId);
-            if (persistProfile.test(restoredProfile)) {
-                return new Result(originalStatus, originalMessage);
-            }
+            profileRestored = persistProfile.test(restoredProfile);
         } catch (RuntimeException ignored) {
             // Report the rollback failure below; callers must treat this as a critical condition.
         }
+
+        if (workflowRestored && profileRestored) {
+            return new Result(originalStatus, originalMessage);
+        }
         return new Result(Status.ROLLBACK_FAILED,
-                originalMessage + " Delivery marker rollback could not be persisted.");
+                originalMessage + " Rollback failed (workflow restored=" + workflowRestored
+                        + ", delivery marker restored=" + profileRestored + ").");
     }
 
     private static String safeMessage(RuntimeException exception) {
