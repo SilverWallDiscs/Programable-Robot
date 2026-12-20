@@ -57,6 +57,11 @@ fabricApi {
     }
 }
 
+// Loom's server GameTest run must wait for the dedicated test source set to compile.
+tasks.named("runGameTest") {
+    dependsOn tasks.named("compileGametestJava")
+}
+
 processResources {
     inputs.property "version", project.version
     filesMatching("fabric.mod.json") { expand "version": project.version }
