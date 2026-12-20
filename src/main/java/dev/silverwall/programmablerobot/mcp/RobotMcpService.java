@@ -226,7 +226,7 @@ final class RobotMcpService {
                 principal.runOwnerId(), path, System.currentTimeMillis());
         return Map.of("robot_id", robot.getUUID().toString(), "path", path, "started", true,
                 "run_handle", handle.id().toString(),
-                "status", RobotPythonRuntime.processSnapshot(robot).state(),
+                "status", safe(RobotPythonRuntime.processSnapshot(robot).state(), 100),
                 "message", "Workflow was admitted. Poll get_workflow_status with run_handle to inspect progress.");
     }
 
@@ -239,7 +239,7 @@ final class RobotMcpService {
         }
         RobotEntity robot = requireRobot(server, principal, robotId);
         RobotPythonRuntime.ProcessSnapshot process = RobotPythonRuntime.processSnapshot(robot);
-        String status = robot.isRunning() ? process.state() : safe(robot.getRuntimeMessage(), 220);
+        String status = robot.isRunning() ? safe(process.state(), 100) : safe(robot.getRuntimeMessage(), 220);
         return Map.of("run_handle", runHandleId.toString(), "robot_id", robotId.toString(),
                 "path", handle.programPath(), "status", status,
                 "running", robot.isRunning(), "elapsed_millis", process.elapsedMillis(),
