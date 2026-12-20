@@ -664,6 +664,13 @@ public final class FlowCompiler {
         }
     }
 
+    private static String safeMessage(Throwable throwable) {
+        String message = throwable == null ? null : throwable.getMessage();
+        return message == null || message.isBlank()
+                ? (throwable == null ? "Unknown error" : throwable.getClass().getSimpleName())
+                : message;
+    }
+
     private final class ModuleCompilationContext {
         private final Map<String, CompiledModule> cache = new HashMap<>();
         private final Set<String> activePaths = new HashSet<>();
