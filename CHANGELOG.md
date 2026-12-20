@@ -2,6 +2,17 @@
 
 All notable changes to Programmable Robot are documented here.
 
+## [3.2.0] — Unreleased
+
+This MINOR version integrates a per-robot default Flow entry point while preserving the separate Python program and its import modules.
+
+### Planned for this version
+
+- Prefer `main.rflow` for the robot's default RUN action; fall back to `main.py` only when no main workflow file exists.
+- Keep `main.py` editable and executable through an explicit Run Python action; never replace it with generated Flow source.
+- Treat Python `.py` imports and Flow `.rflow` subworkflows as separate, coexisting module formats.
+- Reject Stasis Pod remote control while a program is running rather than silently stopping that program.
+
 ## [3.1.0] — Unreleased
 
 This MINOR version adds backward-compatible RobOS Flow capabilities on top of the 3.0.0 development baseline.

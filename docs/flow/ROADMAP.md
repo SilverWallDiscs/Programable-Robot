@@ -1,9 +1,9 @@
 # RobOS Flow roadmap
 
-**Current version:** `3.1.0` (in development)  
-**Version branch:** `v3.1.0`  
+**Current version:** `3.2.0` (in development)  
+**Version branch:** `v3.2.0`  
 **Version policy:** [VERSIONING.md](../../VERSIONING.md)  
-**Release status:** Not published; the Git tag `v3.1.0` will trigger the release workflow.
+**Release status:** Not published; the Git tag `v3.2.0` will trigger the release workflow.
 
 ## Phase 0 — Audit
 - [x] Inspect the graph, RobOS UI, runtime, API, networking and computer file handling.

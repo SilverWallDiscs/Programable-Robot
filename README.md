@@ -1,6 +1,6 @@
 # Programmable Robot
 
-> **Version 3.1.0 — in development** · [Roadmap](docs/flow/ROADMAP.md) · [Versioning policy](VERSIONING.md) · [Changelog](CHANGELOG.md)
+> **Version 3.2.0 — in development** · [Roadmap](docs/flow/ROADMAP.md) · [Versioning policy](VERSIONING.md) · [Changelog](CHANGELOG.md)
 
 A Fabric mod for **Minecraft 26.4** and **Fabric Loader 0.20.1**. It adds a computer block, a persistent robot entity, and an embedded Python runtime.
 
@@ -9,7 +9,7 @@ A Fabric mod for **Minecraft 26.4** and **Fabric Loader 0.20.1**. It adds a comp
 - **Computer:** right-click to open a dark terminal-style file explorer/editor with Python line numbers, live syntax checks, and runtime error highlighting.
 - **Computer:** stores only the built-in `config/info.txt` help file. Robots within 3 blocks appear as separate named folders in the explorer.
 - **Robot:** a stationary entity registered as `programmable_robot:robot`. It can be summoned with `/summon programmable_robot:robot` and receives a generated name such as `jfwe-botlin-4923`.
-- **Code storage:** every robot owns its own `main.py`, `modules/`, `config/`, and `logs/`. Its files remain with the robot when it walks away from a computer.
+- **Code storage:** every robot owns its own `main.rflow`, `main.py`, `modules/`, `config/`, and `logs/`. Its files remain with the robot when it walks away from a computer.
 - **Robot item:** sneak + right-click to pick up. The item preserves the Python source, files, folders, log contents, custom name, all 27 inventory slots, and the held item.
 - **Equipped item:** the active `equip()` stack is rendered between the robot's right-hand grippers and follows the animated arm.
 - **Python:** GraalPy is embedded. Scripts run away from the Minecraft tick thread; world actions are marshalled back to the server thread. Host class lookup, filesystem access, native access, and thread creation are disabled.
@@ -21,7 +21,9 @@ Use the left-hand file buttons to select:
 | File | Description |
 | --- | --- |
 | `config/info.txt` | Built-in, read-only computer help file. |
-| `robot-name/main.py` | Each nearby robot has its own editable main program. SAVE, RUN and STOP apply only to that robot. |
+| `robot-name/main.rflow` | Optional default visual workflow. The main RUN button prefers this file when it exists. |
+| `robot-name/main.py` | Independent editable Python program. Use Run Python to execute it explicitly when a main workflow exists. |
+| `robot-name/modules/*.rflow` and `modules/*.py` | Reusable Flow subworkflows and Python imports coexist as separate files; neither format overwrites the other. |
 | `robot-name/modules/` and `robot-name/config/` | Independent folders belonging to that robot. |
 | `robot-name/logs/latest.log` | Read-only log for that specific robot, including Python `print()` output and errors. |
 
