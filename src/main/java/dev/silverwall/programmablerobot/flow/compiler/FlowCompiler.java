@@ -362,7 +362,8 @@ public final class FlowCompiler {
                         ? "jump()" : "jump(" + string(node, "direction", "") + ")";
                 case "jetpack" -> "jetpack(" + bool(node, "enabled", true) + ")";
                 case "move_to" -> "move_to(" + integer(node, "x", "0") + ", "
-                        + integer(node, "y", "64") + ", " + integer(node, "z", "0") + ")";
+                        + integer(node, "y", "64") + ", " + integer(node, "z", "0") + ", "
+                        + integer(node, "timeout", "30") + ")";
                 case "hit" -> "hit()";
                 case "place_block" -> "place_block()";
                 case "fix_position" -> "fix_position()";
@@ -400,6 +401,19 @@ public final class FlowCompiler {
                         + ", " + string(node, "path", "main.py") + ")";
                 case "pastebin" -> "pastebin(" + string(node, "paste_id", "abc123")
                         + ", " + string(node, "path", "main.py") + ")";
+                case "craft" -> "craft(" + string(node, "recipe", "minecraft:oak_planks")
+                        + ", " + integer(node, "amount", "1") + ")";
+                case "retry_action" -> "retry_action(" + string(node, "action", "move") + ", "
+                        + string(node, "argument", "") + ", " + integer(node, "attempts", "3") + ", "
+                        + integer(node, "timeout", "10") + ")";
+                case "recover" -> "recover(" + string(node, "strategy", "stop") + ")";
+                case "gps_mark" -> "gps_mark(" + string(node, "name", "base") + ")";
+                case "gps_get" -> "gps_get(" + string(node, "name", "base") + ")";
+                case "route_begin" -> "route_begin(" + string(node, "name", "patrol") + ")";
+                case "route_add" -> "route_add(" + string(node, "name", "patrol") + ")";
+                case "route_follow" -> "route_follow(" + string(node, "name", "patrol") + ", "
+                        + integer(node, "timeout", "30") + ")";
+                case "route_clear" -> "route_clear(" + string(node, "name", "patrol") + ")";
                 default -> throw failure("API_COMPILER_NOT_REGISTERED",
                         "RobotApi operation '" + operation + "' has no compiler handler.", node.id(), null);
             };

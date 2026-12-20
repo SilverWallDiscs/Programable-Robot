@@ -39,6 +39,15 @@ public final class BuiltInFlowNodes {
         registry.register(new DropNode());
         registry.register(new UseItemNode());
         registry.register(new TransferNode());
+        registry.register(new CraftNode());
+        registry.register(new RetryActionNode());
+        registry.register(new RecoverNode());
+        registry.register(new GpsMarkNode());
+        registry.register(new GpsGetNode());
+        registry.register(new RouteBeginNode());
+        registry.register(new RouteAddNode());
+        registry.register(new RouteFollowNode());
+        registry.register(new RouteClearNode());
         registry.register(new WanderNode());
         registry.register(new StopWanderNode());
         registry.register(new SitNode());

@@ -19,7 +19,7 @@ class FlowNodeRegistryTest {
     @Test
     void builtInRegistryContainsEveryLegacyNodeOnce() {
         FlowNodeRegistry registry = FlowNodeRegistry.builtIns();
-        assertEquals(54, registry.size());
+        assertEquals(63, registry.size());
         assertEquals(Set.of("START", "MOVE", "WAIT", "BREAK", "LOOK", "USE", "SAY",
                         "IF", "IF_MERGE", "FOR", "WHILE", "LOOP_END", "TRY", "TRY_MERGE", "SET",
                         "WALK_FORCE", "UP", "DOWN", "JUMP", "JETPACK", "MOVE_TO",
@@ -27,7 +27,9 @@ class FlowNodeRegistryTest {
                         "DROP", "USE_ITEM", "TRANSFER", "WANDER", "STOP_WANDER", "SIT", "DANCE",
                         "LOOKING", "DETECT", "INSPECT", "CAN_MOVE", "SCAN_ENTITIES", "SCAN_BLOCKS",
                         "BATTERY", "IS_CHARGING", "COORDS", "INVENTORY", "COUNT_ITEM", "HAS_ITEM",
-                        "HAS_ITEMS", "SURROUND", "RENAME", "LOG", "WGET", "PASTEBIN", "SUBWORKFLOW"),
+                        "HAS_ITEMS", "SURROUND", "RENAME", "LOG", "WGET", "PASTEBIN", "SUBWORKFLOW",
+                        "CRAFT", "RETRY_ACTION", "RECOVER", "GPS_MARK", "GPS_GET", "ROUTE_BEGIN",
+                        "ROUTE_ADD", "ROUTE_FOLLOW", "ROUTE_CLEAR"),
                 Set.copyOf(registry.ids()));
         assertEquals("legacy.move", registry.require("MOVE").compilerKey());
         assertEquals("module.call", registry.require("SUBWORKFLOW").compilerKey());
@@ -50,7 +52,7 @@ class FlowNodeRegistryTest {
     void robotApiNodesDeclareTypedResultsAndActualUpgradeRequirements() {
         FlowNodeRegistry registry = FlowNodeRegistry.builtIns();
         long apiNodes = registry.all().stream().filter(type -> type.compilerKey().startsWith("api.")).count();
-        assertEquals(38, apiNodes);
+        assertEquals(47, apiNodes);
 
         for (FlowNodeType type : registry.all()) {
             if (!type.compilerKey().startsWith("api.") || type.compilerKey().startsWith("api.void.")) continue;
@@ -66,6 +68,8 @@ class FlowNodeRegistryTest {
         assertEquals(Set.of("farming_module"), registry.require("HARVEST").requiredUpgrades());
         assertEquals(Set.of("farming_module"), registry.require("PLANT").requiredUpgrades());
         assertEquals(Set.of("home_beacon"), registry.require("HOME").requiredUpgrades());
+        assertTrue(registry.require("CRAFT").requiredUpgrades().isEmpty());
+        assertTrue(registry.require("RETRY_ACTION").requiredUpgrades().isEmpty());
         assertEquals(Set.of("scanner"), registry.require("SCAN_BLOCKS").requiredUpgrades());
         assertEquals(Set.of("network_module"), registry.require("WGET").requiredUpgrades());
         assertEquals(Set.of("network_module"), registry.require("PASTEBIN").requiredUpgrades());
@@ -89,6 +93,13 @@ class FlowNodeRegistryTest {
         assertFalse(wait.isValid("-0.1"));
         assertFalse(wait.isValid("31"));
         assertFalse(wait.isValid("NaN"));
+
+        FlowNodeType retry = FlowNodeRegistry.builtIns().require("RETRY_ACTION");
+        assertTrue(retry.findParameter("attempts").isValid("5"));
+        assertFalse(retry.findParameter("attempts").isValid("6"));
+        assertTrue(retry.findParameter("timeout").isValid("60"));
+        assertFalse(retry.findParameter("timeout").isValid("61"));
+        assertTrue(FlowNodeRegistry.builtIns().require("MOVE_TO").findParameter("timeout").isValid("30"));
 
         FlowParameterDefinition message = FlowNodeRegistry.builtIns().require("SAY").findParameter("value");
         assertTrue(message.isValid("hello"));

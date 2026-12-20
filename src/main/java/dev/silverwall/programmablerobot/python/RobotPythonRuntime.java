@@ -67,7 +67,7 @@ public final class RobotPythonRuntime {
             can_move = robot.canMove
             scan_entities = lambda radius=5: _json.loads(robot.scanEntitiesJson(int(radius)))
             scan_blocks = lambda block_id, radius=32: _json.loads(robot.scanBlocksJson(str(block_id), int(radius)))
-            move_to = lambda x, y, z: robot.moveTo(int(x), int(y), int(z))
+            move_to = lambda x, y, z, timeout=30: robot.moveTo(int(x), int(y), int(z), int(timeout))
             def follow_path(points):
                 for point in points:
                     if isinstance(point, dict):
@@ -98,6 +98,17 @@ public final class RobotPythonRuntime {
             drop = robot.drop
             equip = robot.equip
             transfer = robot.transfer
+            craft = robot.craft
+            retry_action = robot.retryAction
+            recover = robot.recover
+            gps_mark = robot.gpsMark
+            gps_get = robot.gpsGetJson
+            gps_list = lambda: _json.loads(robot.gpsListJson())
+            route_begin = robot.routeBegin
+            route_add = robot.routeAdd
+            route_follow = robot.routeFollow
+            route_clear = robot.routeClear
+            route_list = lambda: _json.loads(robot.routeListJson())
             sleep = robot.sleep
             log = robot.log
             name = robot.name
