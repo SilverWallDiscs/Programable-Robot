@@ -137,10 +137,6 @@ public final class ComputerBlockEntity extends BlockEntity {
         return entries.toString();
     }
 
-    public synchronized String getExplorerEntries(ServerLevel level) {
-        return getExplorerEntries(level, null);
-    }
-
     /** Returns robot files only for robots this viewer is allowed to access. */
     public synchronized String getExplorerEntries(ServerLevel level, UUID viewerId) {
         StringBuilder entries = new StringBuilder(getExplorerEntries());
