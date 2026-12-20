@@ -2,6 +2,20 @@
 
 All notable changes to Programmable Robot are documented here.
 
+## [3.5.0] — Unreleased
+
+This MINOR version adds the RobOS Task Manager and bounded robot runtime admission.
+
+### Added
+
+- RobOS Task Manager app with live process state, active program/workflow, elapsed runtime, battery and charging details.
+- Current Flow node, recent output, last recorded error and automation outcome for each accessible robot.
+- Server-checked Stop, Restart and Open actions using the robot UUID, access lock and computer proximity rules.
+- Two runtime workers with a bounded queue of 32 pending robot runs; overflow is rejected with a visible status and log entry.
+- A separate bounded syntax-validation executor so editor checks do not consume robot execution capacity.
+- Changed-only, size-bounded Task Manager snapshots and scheduler admission tests.
+- Task Manager usage and runtime queue documentation.
+
 ## [3.4.1] — Unreleased
 
 This PATCH release fixes a RobOS action packet encoding limit and empty robot-hand persistence.
