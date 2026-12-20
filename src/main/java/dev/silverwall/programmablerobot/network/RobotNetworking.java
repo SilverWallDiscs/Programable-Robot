@@ -546,6 +546,8 @@ public final class RobotNetworking {
                 }
 
                 boolean keepLease = false;
+                boolean deliveryRecorded = false;
+                String previousFleetProfile = null;
                 try {
                     int batteryPercent = Math.round(100.0F * target.getBatteryLevel()
                             / Math.max(1, target.getBatteryCapacity()));
@@ -584,13 +586,15 @@ public final class RobotNetworking {
                         target.appendLog("[FLEET] Failed: workflow could not be saved to robot storage.");
                         continue;
                     }
+                    previousFleetProfile = computer.getFleetProfileJson();
                     String deliveryProfile = RobotFleetProfile.recordTaskDelivery(
-                            computer.getFleetProfileJson(), requestId, targetId);
+                            previousFleetProfile, requestId, targetId);
                     if (!computer.setFleetProfileJson(deliveryProfile)) {
                         failed++;
                         target.appendLog("[FLEET] Failed: the computer could not persist the delivery marker.");
                         continue;
                     }
+                    deliveryRecorded = true;
 
                     computer.migrateLegacyProgramTo(target);
                     target.setLinkedComputerPos(computerPos);
@@ -603,7 +607,7 @@ public final class RobotNetworking {
                             prepared.compilation().source(), prepared.compilation().lineToNodeId(),
                             sourceRoute.path(), breakpoints, player.getUUID());
                     if (!launched) {
-                        target.appendLog("[FLEET] Runtime admission failed; assignment lease released.");
+                        target.appendLog("[FLEET] Runtime admission failed; delivery marker rolled back so this request can be retried.");
                         failed++;
                         continue;
                     }
@@ -616,6 +620,18 @@ public final class RobotNetworking {
                 } finally {
                     if (!keepLease) {
                         RobotFleetCoordinator.release(level, target, player.getUUID(), requestId);
+                        if (deliveryRecorded) {
+                            try {
+                                String rollback = RobotFleetProfile.rollbackTaskDelivery(
+                                        computer.getFleetProfileJson(), previousFleetProfile, requestId, targetId);
+                                if (!computer.setFleetProfileJson(rollback)) {
+                                    target.appendLog("[FLEET] Warning: delivery marker rollback could not be persisted.");
+                                }
+                            } catch (RuntimeException rollbackFailure) {
+                                target.appendLog("[FLEET] Warning: delivery marker rollback failed: "
+                                        + safeTaskText(rollbackFailure.getMessage(), 120));
+                            }
+                        }
                     }
                 }
             }
