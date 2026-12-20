@@ -35,7 +35,7 @@ Python `print("hello")` writes only to that robot's `logs/latest.log`, not to ch
 
 ## Robot fleet management
 
-See [RobOS Fleet Management](docs/robos/fleet-management.md) for groups, roles, batch workflow assignment and lease behavior. Phase 14 adds crafting, named GPS markers, saved routes and bounded action recovery.
+See [RobOS Fleet Management](docs/robos/fleet-management.md) for groups, roles, batch workflow assignment and lease behavior. Phase 14 adds crafting, named GPS markers, saved routes and bounded action recovery. See [Expanded Robot Capabilities](docs/robos/expanded-capabilities.md) for API examples and limits.
 
 ## RobOS Flow templates
 
