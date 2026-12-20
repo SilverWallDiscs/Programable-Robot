@@ -1,6 +1,7 @@
 package dev.silverwall.programmablerobot.client.robos;
 
 import dev.silverwall.programmablerobot.client.ProgrammableRobotClient;
+import dev.silverwall.programmablerobot.python.RobotMainProgramPolicy;
 import dev.silverwall.programmablerobot.flow.templates.FlowTemplateCatalog;
 import dev.silverwall.programmablerobot.flow.runtime.FlowDebugProfile;
 import dev.silverwall.programmablerobot.network.ComputerActionPayload;
@@ -3248,8 +3249,17 @@ public final class RobOSScreen extends Screen {
                 if (inside(mx, my, window.x + 64, buttonY, 48, 18)) {
                     window.editorCode = editorWidget.getValue();
                     window.lastSentCode = window.editorCode;
+                    RobotMainProgramPolicy.EntryPoint entryPoint;
+                    try {
+                        entryPoint = RobotMainProgramPolicy.explicitEntryPoint(window.filePath);
+                    } catch (IllegalArgumentException exception) {
+                        window.status = "ONLY ROOT main.py OR main.rflow CAN RUN DIRECTLY";
+                        return true;
+                    }
                     window.status = "STARTING...";
-                    sendAction("run", window, window.editorCode);
+                    String runAction = entryPoint == RobotMainProgramPolicy.EntryPoint.PYTHON
+                            ? "run_python" : "run_flow";
+                    sendAction(runAction, window, window.editorCode);
                     return true;
                 }
                 if (inside(mx, my, window.x + 118, buttonY, 48, 18)) {
