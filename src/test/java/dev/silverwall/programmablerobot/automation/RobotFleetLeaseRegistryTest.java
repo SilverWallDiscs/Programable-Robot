@@ -68,6 +68,24 @@ class RobotFleetLeaseRegistryTest {
     }
 
     @Test
+    void periodicRenewalKeepsAnActiveFleetTaskAliveBeyondItsOriginalLease() {
+        RobotFleetLeaseRegistry registry = new RobotFleetLeaseRegistry();
+        UUID robot = UUID.randomUUID(), owner = UUID.randomUUID(), task = UUID.randomUUID();
+
+        assertEquals(RobotFleetLeaseRegistry.Claim.ACQUIRED,
+                registry.acquire(robot, owner, task, 0, 200));
+
+        // A server tick renews the 200-tick lease every 20 ticks in this simulation.
+        for (long tick = 20; tick <= 1_000; tick += 20) {
+            assertTrue(registry.renew(robot, owner, task, tick, 200));
+        }
+
+        RobotFleetLeaseRegistry.Lease lease = registry.get(robot, 1_100);
+        assertNotNull(lease);
+        assertEquals(1_200, lease.expiresAt());
+    }
+
+    @Test
     void entityUnloadReleasesItsLeaseWithoutTouchingOtherRobots() {
         RobotFleetLeaseRegistry registry = new RobotFleetLeaseRegistry();
         UUID firstRobot = UUID.randomUUID(), secondRobot = UUID.randomUUID();
