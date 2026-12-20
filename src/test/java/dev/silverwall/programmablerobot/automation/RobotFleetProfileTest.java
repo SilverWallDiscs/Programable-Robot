@@ -45,6 +45,42 @@ class RobotFleetProfileTest {
     }
 
     @Test
+    void taskDeliveryIsPersistedAndRemainsIdempotentAcrossProfileEdits() {
+        UUID request = UUID.randomUUID();
+        UUID robot = UUID.randomUUID();
+        String grouped = RobotFleetProfile.saveGroup(RobotFleetProfile.EMPTY_JSON, "Scouts", List.of(robot));
+        String delivered = RobotFleetProfile.recordTaskDelivery(grouped, request, robot);
+
+        assertTrue(RobotFleetProfile.wasTaskDelivered(delivered, request, robot));
+        assertEquals(delivered, RobotFleetProfile.recordTaskDelivery(delivered, request, robot));
+
+        String withRole = RobotFleetProfile.saveRole(delivered, "Scout", 25,
+                List.of("scanner"), true);
+        assertTrue(RobotFleetProfile.wasTaskDelivered(withRole, request, robot));
+        assertEquals(1, RobotFleetProfile.parse(withRole).groups().size());
+        assertEquals(1, RobotFleetProfile.parse(withRole).roles().size());
+    }
+
+    @Test
+    void deliveryHistoryIsBoundedToTheMostRecentRequests() {
+        UUID robot = UUID.randomUUID();
+        String profile = RobotFleetProfile.EMPTY_JSON;
+        UUID first = null;
+        UUID last = null;
+        for (int i = 0; i < RobotFleetProfile.MAX_DELIVERED_TASKS + 1; i++) {
+            UUID request = UUID.randomUUID();
+            if (i == 0) first = request;
+            last = request;
+            profile = RobotFleetProfile.recordTaskDelivery(profile, request, robot);
+        }
+
+        assertFalse(RobotFleetProfile.wasTaskDelivered(profile, first, robot));
+        assertTrue(RobotFleetProfile.wasTaskDelivered(profile, last, robot));
+        assertEquals(RobotFleetProfile.MAX_DELIVERED_TASKS,
+                RobotFleetProfile.parse(profile).deliveredTasks().size());
+    }
+
+    @Test
     void rejectsOversizedAndUnsafeNames() {
         assertThrows(IllegalArgumentException.class, () -> RobotFleetProfile.saveGroup(
                 RobotFleetProfile.EMPTY_JSON, "../fleet", List.of()));
