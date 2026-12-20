@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import dev.silverwall.programmablerobot.automation.RobotAutomationConfig;
 import dev.silverwall.programmablerobot.automation.RobotAutomationManager;
+import dev.silverwall.programmablerobot.automation.RobotFleetCoordinator;
 import dev.silverwall.programmablerobot.automation.RobotAutomationState;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModItems;
@@ -243,6 +244,7 @@ public final class RobotEntity extends PathfinderMob {
                 computerLinkScanTicks = 0;
                 updateComputerLink();
             }
+            RobotFleetCoordinator.tick(this);
             RobotAutomationManager.tick(this);
         }
     }
