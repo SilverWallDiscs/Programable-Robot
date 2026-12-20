@@ -11,6 +11,9 @@ import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.python.RobotMainProgramPolicy;
 import dev.silverwall.programmablerobot.python.RobotExecutionConfig;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
@@ -20,9 +23,29 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 public final class RobotNetworking {
+    private static final Gson TASK_MANAGER_GSON = new Gson();
+    private static final Map<String, String> TASK_MANAGER_CACHE =
+            Collections.synchronizedMap(new LinkedHashMap<>(64, 0.75F, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                    return size() > 256;
+                }
+            });
+
     private RobotNetworking() {}
+
+    public static void clearTaskManagerCache(UUID playerId) {
+        if (playerId == null) return;
+        synchronized (TASK_MANAGER_CACHE) {
+            TASK_MANAGER_CACHE.keySet().removeIf(key -> key.startsWith(playerId + "|"));
+        }
+    }
 
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(ComputerOpenPayload.TYPE, ComputerOpenPayload.CODEC);
@@ -30,6 +53,8 @@ public final class RobotNetworking {
         PayloadTypeRegistry.clientboundPlay().register(ComputerDiagnosticPayload.TYPE, ComputerDiagnosticPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ComputerExplorerPayload.TYPE, ComputerExplorerPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ComputerFlowTracePayload.TYPE, ComputerFlowTracePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(
+                ComputerTaskManagerPayload.TYPE, ComputerTaskManagerPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ComputerActionPayload.TYPE, ComputerActionPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(ComputerActionPayload.TYPE, (payload, context) -> {
@@ -44,6 +69,12 @@ public final class RobotNetworking {
 
             String action = payload.action();
             String file = payload.file();
+
+            if (action.equals("task_snapshot")) {
+                sendTaskManagerSnapshot(player, level, computer,
+                        "force".equals(payload.code()));
+                return;
+            }
 
             if (action.equals("refresh")) {
                 ServerPlayNetworking.send(player, new ComputerExplorerPayload(
@@ -189,6 +220,51 @@ public final class RobotNetworking {
                 RobotPythonRuntime.stop(route.robot());
                 send(player, level, computer, virtualPath(route.robot(), "main.py"),
                         route.robot().getMainPy(), status(route.robot()));
+                return;
+            }
+
+            if (action.equals("task_restart")) {
+                RobotRoute requested = resolveRoute(player, level, pos, file);
+                if (requested == null) return;
+                RobotEntity robot = requested.robot();
+                if (robot.isRemoteControlled()) {
+                    send(player, level, computer, file, robot.getProgramFile(requested.path()),
+                            "ROBOT IS UNDER MANUAL CONTROL");
+                    return;
+                }
+
+                // Restart the active saved workflow when possible; otherwise select the robot's
+                // configured main entry point. A queued run is cancelled before being relaunched.
+                RobotPythonRuntime.stop(robot);
+                computer.migrateLegacyProgramTo(robot);
+                robot.setLinkedComputerPos(pos);
+                String restartPath = requested.path().endsWith(".rflow")
+                        ? requested.path()
+                        : RobotMainProgramPolicy.select(robot.getProgramFiles()) ==
+                                RobotMainProgramPolicy.EntryPoint.FLOW
+                                ? RobotMainProgramPolicy.MAIN_FLOW : RobotMainProgramPolicy.MAIN_PYTHON;
+                if (restartPath.endsWith(".rflow")) {
+                    String document = robot.getProgramFile(restartPath);
+                    if (document == null) {
+                        send(player, level, computer, file, "", "WORKFLOW NOT FOUND");
+                    } else {
+                        launchFlow(player, level, computer, new RobotRoute(robot, restartPath),
+                                document, virtualPath(robot, restartPath));
+                    }
+                } else {
+                    String source = robot.getProgramFile(RobotMainProgramPolicy.MAIN_PYTHON);
+                    if (source == null || source.length() > 32_768) {
+                        send(player, level, computer, file, "", "PYTHON ENTRY POINT NOT FOUND");
+                    } else {
+                        robot.setLogs("");
+                        robot.appendLog("[RUN] Restart requested from RobOS Task Manager.");
+                        boolean started = RobotPythonRuntime.tryStart(robot, source, null, null,
+                                java.util.Set.of(), player.getUUID());
+                        send(player, level, computer, virtualPath(robot, RobotMainProgramPolicy.MAIN_PYTHON),
+                                source, started ? robot.getRuntimeMessage() : "PROGRAM COULD NOT START");
+                    }
+                }
+                sendTaskManagerSnapshot(player, level, computer, true);
                 return;
             }
 
@@ -448,6 +524,117 @@ public final class RobotNetworking {
                 ServerPlayNetworking.send(player, payload);
             }
         }
+    }
+
+    private static void sendTaskManagerSnapshot(ServerPlayer player, ServerLevel level,
+                                                 ComputerBlockEntity computer, boolean force) {
+        if (player == null || player.isRemoved() || level == null || computer == null) return;
+
+        RobotPythonRuntime.SchedulerSnapshot scheduler = RobotPythonRuntime.schedulerSnapshot();
+        JsonObject snapshot = new JsonObject();
+        snapshot.addProperty("activeWorkers", scheduler.activeWorkers());
+        snapshot.addProperty("workerCapacity", scheduler.workerCapacity());
+        snapshot.addProperty("queuedRuns", scheduler.queuedRuns());
+        snapshot.addProperty("queueCapacity", scheduler.queueCapacity());
+
+        Vec3 center = Vec3.atCenterOf(computer.getBlockPos());
+        List<RobotEntity> nearby = level.getEntitiesOfClass(
+                        RobotEntity.class, new AABB(computer.getBlockPos()).inflate(35.0D),
+                        robot -> robot.isAlive() && robot.canBeAccessedBy(player.getUUID())
+                                && robot.position().distanceToSqr(center)
+                                <= (robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)
+                                    ? 35.0D * 35.0D : 3.0D * 3.0D))
+                .stream()
+                .sorted(java.util.Comparator.comparing(
+                        RobotEntity::getRobotName, String.CASE_INSENSITIVE_ORDER))
+                .limit(24)
+                .toList();
+
+        JsonArray entries = new JsonArray();
+        for (RobotEntity robot : nearby) {
+            RobotPythonRuntime.ProcessSnapshot process = RobotPythonRuntime.processSnapshot(robot);
+            String defaultEntry = RobotMainProgramPolicy.select(robot.getProgramFiles()) ==
+                    RobotMainProgramPolicy.EntryPoint.FLOW
+                    ? RobotMainProgramPolicy.MAIN_FLOW : RobotMainProgramPolicy.MAIN_PYTHON;
+            String programFile = process.programFile() == null || process.programFile().isBlank()
+                    ? defaultEntry : process.programFile();
+            String runtimeMessage = safeTaskText(robot.getRuntimeMessage(), 180);
+            String processState = process.state() == null || process.state().isBlank()
+                    ? (robot.isRemoteControlled() ? "MANUAL" : runtimeMessage)
+                    : process.state();
+            if (processState.isBlank()) processState = "IDLE";
+
+            String logs = robot.getLogs();
+            String recentLog = lastLogLine(logs, false);
+            String lastError = lastLogLine(logs, true);
+            if (lastError.isBlank() &&
+                    (runtimeMessage.startsWith("ERROR") || runtimeMessage.startsWith("FLOW REJECTED") ||
+                            runtimeMessage.contains("QUEUE FULL"))) {
+                lastError = runtimeMessage;
+            }
+
+            int battery = Math.round(100.0F * robot.getBatteryLevel() /
+                    Math.max(1, robot.getBatteryCapacity()));
+            JsonObject entry = new JsonObject();
+            entry.addProperty("root", "@" + robot.getUUID());
+            entry.addProperty("name", safeTaskText(robot.getRobotName(), 48));
+            entry.addProperty("color", safeTaskText(robot.getRobotColor(), 24));
+            entry.addProperty("battery", Math.max(0, Math.min(100, battery)));
+            entry.addProperty("charging", robot.isCharging());
+            entry.addProperty("remote", robot.isRemoteControlled());
+            entry.addProperty("state", safeTaskText(processState, 32));
+            entry.addProperty("programFile", safeTaskText(programFile, 128));
+            entry.addProperty("defaultEntry", defaultEntry);
+            entry.addProperty("runtimeMillis", Math.max(0L, process.elapsedMillis()));
+            entry.addProperty("queuePosition", Math.max(0, process.queuePosition()));
+            entry.addProperty("activeNode", safeTaskText(process.activeNodeId(), 80));
+            entry.addProperty("recentLog", recentLog);
+            entry.addProperty("lastError", lastError);
+            entry.addProperty("lastEvent", safeTaskText(robot.getAutomationLastEvent(), 80));
+            entry.addProperty("lastOutcome", safeTaskText(robot.getAutomationLastOutcome(), 120));
+            entries.add(entry);
+        }
+        snapshot.add("robots", entries);
+
+        String encoded = TASK_MANAGER_GSON.toJson(snapshot);
+        if (encoded.length() > ComputerTaskManagerPayload.MAX_SNAPSHOT_CHARS) {
+            // Keep the most useful recent entries rather than risk an oversized custom payload.
+            while (entries.size() > 8 && encoded.length() > ComputerTaskManagerPayload.MAX_SNAPSHOT_CHARS) {
+                entries.remove(entries.size() - 1);
+                encoded = TASK_MANAGER_GSON.toJson(snapshot);
+            }
+        }
+        if (encoded.length() > ComputerTaskManagerPayload.MAX_SNAPSHOT_CHARS) return;
+
+        String cacheKey = player.getUUID() + "|" + computer.getBlockPos().asLong();
+        boolean changed;
+        synchronized (TASK_MANAGER_CACHE) {
+            String previous = TASK_MANAGER_CACHE.get(cacheKey);
+            changed = force || previous == null || !previous.equals(encoded);
+            if (changed) TASK_MANAGER_CACHE.put(cacheKey, encoded);
+        }
+        if (changed) {
+            ServerPlayNetworking.send(player, new ComputerTaskManagerPayload(
+                    computer.getBlockPos(), encoded));
+        }
+    }
+
+    private static String lastLogLine(String logs, boolean errorOnly) {
+        if (logs == null || logs.isBlank()) return "";
+        String[] lines = logs.split("\\R");
+        for (int i = lines.length - 1; i >= 0; i--) {
+            String line = lines[i].strip();
+            if (line.isBlank()) continue;
+            if (errorOnly && !line.contains("[ERROR]")) continue;
+            return safeTaskText(line, errorOnly ? 180 : 140);
+        }
+        return "";
+    }
+
+    private static String safeTaskText(String value, int maximum) {
+        if (value == null) return "";
+        String safe = value.replace('|', '/').replace('\\r', ' ').replace('\\n', ' ').strip();
+        return safe.substring(0, Math.min(maximum, safe.length()));
     }
 
     private static void send(ServerPlayer player, ServerLevel level, ComputerBlockEntity computer,
