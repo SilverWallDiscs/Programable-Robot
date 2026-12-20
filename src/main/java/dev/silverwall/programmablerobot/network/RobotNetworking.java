@@ -1,6 +1,10 @@
 package dev.silverwall.programmablerobot.network;
 
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
+import dev.silverwall.programmablerobot.automation.RobotFleetProfile;
+import dev.silverwall.programmablerobot.automation.RobotFleetCoordinator;
+import dev.silverwall.programmablerobot.automation.RobotFleetLeaseRegistry;
+import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.flow.compiler.FlowCompilationException;
 import dev.silverwall.programmablerobot.flow.validation.FlowDiagnostic;
@@ -14,6 +18,8 @@ import dev.silverwall.programmablerobot.registry.ModBlocks;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
@@ -23,6 +29,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,6 +82,91 @@ public final class RobotNetworking {
             if (action.equals("task_snapshot")) {
                 sendTaskManagerSnapshot(player, level, computer,
                         "force".equals(payload.code()));
+                return;
+            }
+
+            if (action.equals("fleet_group_save")) {
+                try {
+                    JsonObject request = JsonParser.parseString(payload.code()).getAsJsonObject();
+                    String name = request.get("name").getAsString();
+                    JsonArray rawRobots = request.has("robots") && request.get("robots").isJsonArray()
+                            ? request.getAsJsonArray("robots") : new JsonArray();
+                    LinkedHashSet<UUID> accessible = new LinkedHashSet<>();
+                    for (JsonElement element : rawRobots) {
+                        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) continue;
+                        try {
+                            UUID id = UUID.fromString(element.getAsString().replaceFirst("^@", ""));
+                            if (findAccessibleFleetRobot(player, level, pos, id) != null) accessible.add(id);
+                        } catch (IllegalArgumentException ignored) { }
+                    }
+                    String updated = RobotFleetProfile.saveGroup(
+                            computer.getFleetProfileJson(), name, List.copyOf(accessible));
+                    if (!computer.setFleetProfileJson(updated)) throw new IllegalArgumentException("Profile could not be saved.");
+                    send(player, level, computer, "", "", "FLEET GROUP SAVED: " + safeTaskText(name, 32)
+                            + " (" + accessible.size() + " accessible robots)");
+                    sendTaskManagerSnapshot(player, level, computer, true);
+                } catch (RuntimeException exception) {
+                    send(player, level, computer, "", "", "FLEET CONFIG ERROR: "
+                            + safeTaskText(exception.getMessage(), 120));
+                }
+                return;
+            }
+
+            if (action.equals("fleet_group_delete")) {
+                try {
+                    String updated = RobotFleetProfile.deleteGroup(computer.getFleetProfileJson(), payload.code());
+                    if (!computer.setFleetProfileJson(updated)) throw new IllegalArgumentException("Profile could not be saved.");
+                    send(player, level, computer, "", "", "FLEET GROUP DELETED: " + safeTaskText(payload.code(), 32));
+                    sendTaskManagerSnapshot(player, level, computer, true);
+                } catch (RuntimeException exception) {
+                    send(player, level, computer, "", "", "FLEET CONFIG ERROR: "
+                            + safeTaskText(exception.getMessage(), 120));
+                }
+                return;
+            }
+
+            if (action.equals("fleet_role_save")) {
+                try {
+                    JsonObject request = JsonParser.parseString(payload.code()).getAsJsonObject();
+                    String name = request.get("name").getAsString();
+                    int minimumBattery = request.has("minimumBattery")
+                            ? request.get("minimumBattery").getAsInt() : 0;
+                    boolean requireIdle = !request.has("requireIdle") || request.get("requireIdle").getAsBoolean();
+                    List<String> required = new ArrayList<>();
+                    if (request.has("requiredUpgrades") && request.get("requiredUpgrades").isJsonArray()) {
+                        for (JsonElement element : request.getAsJsonArray("requiredUpgrades")) {
+                            if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+                                required.add(element.getAsString());
+                            }
+                        }
+                    }
+                    String updated = RobotFleetProfile.saveRole(computer.getFleetProfileJson(),
+                            name, minimumBattery, required, requireIdle);
+                    if (!computer.setFleetProfileJson(updated)) throw new IllegalArgumentException("Profile could not be saved.");
+                    send(player, level, computer, "", "", "FLEET ROLE SAVED: " + safeTaskText(name, 32));
+                    sendTaskManagerSnapshot(player, level, computer, true);
+                } catch (RuntimeException exception) {
+                    send(player, level, computer, "", "", "FLEET CONFIG ERROR: "
+                            + safeTaskText(exception.getMessage(), 120));
+                }
+                return;
+            }
+
+            if (action.equals("fleet_role_delete")) {
+                try {
+                    String updated = RobotFleetProfile.deleteRole(computer.getFleetProfileJson(), payload.code());
+                    if (!computer.setFleetProfileJson(updated)) throw new IllegalArgumentException("Profile could not be saved.");
+                    send(player, level, computer, "", "", "FLEET ROLE DELETED: " + safeTaskText(payload.code(), 32));
+                    sendTaskManagerSnapshot(player, level, computer, true);
+                } catch (RuntimeException exception) {
+                    send(player, level, computer, "", "", "FLEET CONFIG ERROR: "
+                            + safeTaskText(exception.getMessage(), 120));
+                }
+                return;
+            }
+
+            if (action.equals("fleet_assign")) {
+                assignFleetWorkflow(player, level, computer, pos, file, payload.code());
                 return;
             }
 
@@ -385,6 +479,142 @@ public final class RobotNetworking {
         send(player, level, computer, responseFile, updatedResponse, robot.getRuntimeMessage());
     }
 
+
+    private static void assignFleetWorkflow(ServerPlayer player, ServerLevel level,
+                                            ComputerBlockEntity computer, BlockPos computerPos,
+                                            String sourceVirtualPath, String requestJson) {
+        int started = 0;
+        int skipped = 0;
+        int duplicates = 0;
+        int failed = 0;
+        try {
+            JsonObject request = JsonParser.parseString(requestJson).getAsJsonObject();
+            String groupName = request.get("group").getAsString();
+            String roleName = request.get("role").getAsString();
+            UUID requestId = UUID.fromString(request.get("requestId").getAsString());
+            RobotRoute sourceRoute = resolveRoute(player, level, computerPos, sourceVirtualPath);
+            if (sourceRoute == null || !sourceRoute.path().endsWith(".rflow")) {
+                throw new IllegalArgumentException("Open an accessible .rflow workflow before assigning fleet tasks.");
+            }
+            String document = sourceRoute.robot().getProgramFile(sourceRoute.path());
+            if (document == null || document.isBlank()) {
+                throw new IllegalArgumentException("The source workflow could not be read.");
+            }
+
+            RobotFleetProfile.Profile profile = RobotFleetProfile.parse(computer.getFleetProfileJson());
+            RobotFleetProfile.Group group = RobotFleetProfile.findGroup(profile, groupName);
+            RobotFleetProfile.Role role = RobotFleetProfile.findRole(profile, roleName);
+            if (group == null) throw new IllegalArgumentException("Fleet group not found: " + groupName);
+            if (role == null) throw new IllegalArgumentException("Fleet role not found: " + roleName);
+
+            for (String robotId : group.robotIds()) {
+                UUID targetId;
+                try { targetId = UUID.fromString(robotId); }
+                catch (IllegalArgumentException ignored) { skipped++; continue; }
+
+                RobotEntity target = findAccessibleFleetRobot(player, level, computerPos, targetId);
+                if (target == null) { skipped++; continue; }
+
+                RobotFleetLeaseRegistry.Claim claim =
+                        RobotFleetCoordinator.claim(level, target, player.getUUID(), requestId);
+                if (claim == RobotFleetLeaseRegistry.Claim.DUPLICATE) {
+                    duplicates++;
+                    continue;
+                }
+                if (claim == RobotFleetLeaseRegistry.Claim.BUSY) {
+                    skipped++;
+                    continue;
+                }
+
+                boolean keepLease = false;
+                try {
+                    int batteryPercent = Math.round(100.0F * target.getBatteryLevel()
+                            / Math.max(1, target.getBatteryCapacity()));
+                    if (target.isRunning() || target.isRemoteControlled()
+                            || (role.requireIdle() && target.isPerformingAction())
+                            || batteryPercent < role.minimumBatteryPercent()) {
+                        skipped++;
+                        continue;
+                    }
+                    boolean hasRequiredUpgrades = true;
+                    for (String upgradeId : role.requiredUpgrades()) {
+                        RobotUpgrade required = null;
+                        for (RobotUpgrade candidate : RobotUpgrade.values()) {
+                            if (candidate.id().equals(upgradeId)) { required = candidate; break; }
+                        }
+                        if (required == null || !target.hasUpgrade(required)) {
+                            hasRequiredUpgrades = false;
+                            break;
+                        }
+                    }
+                    if (!hasRequiredUpgrades) { skipped++; continue; }
+
+                    FlowExecutionService.PreparedFlow prepared;
+                    try {
+                        prepared = FlowExecutionService.prepare(document,
+                                RobotExecutionConfig.flowLimits(),
+                                RobotExecutionConfig.flowCompilerOptions(),
+                                target::getProgramFile);
+                    } catch (RuntimeException validationFailure) {
+                        target.appendLog("[FLEET] Workflow rejected: "
+                                + safeTaskText(validationFailure.getMessage(), 150));
+                        failed++;
+                        continue;
+                    }
+                    if (!target.saveProgramFile(sourceRoute.path(), prepared.storedDocument())) {
+                        failed++;
+                        continue;
+                    }
+
+                    computer.migrateLegacyProgramTo(target);
+                    target.setLinkedComputerPos(computerPos);
+                    target.setLogs("");
+                    target.appendLog("[FLEET] Assigned validated workflow " + sourceRoute.path()
+                            + " from fleet group '" + safeTaskText(groupName, 32) + "'.");
+                    Set<String> breakpoints = FlowDebugProfile.breakpointsFor(
+                            target.getProgramFile(FlowDebugProfile.FILE_PATH), sourceRoute.path());
+                    boolean launched = RobotPythonRuntime.tryStart(target,
+                            prepared.compilation().source(), prepared.compilation().lineToNodeId(),
+                            sourceRoute.path(), breakpoints, player.getUUID());
+                    if (!launched) {
+                        target.appendLog("[FLEET] Runtime admission failed; assignment lease released.");
+                        failed++;
+                        continue;
+                    }
+                    keepLease = true;
+                    started++;
+                } finally {
+                    if (!keepLease) {
+                        RobotFleetCoordinator.release(level, target, player.getUUID(), requestId);
+                    }
+                }
+            }
+        } catch (RuntimeException exception) {
+            send(player, level, computer, "", "",
+                    "FLEET ASSIGNMENT ERROR: " + safeTaskText(exception.getMessage(), 130));
+            sendTaskManagerSnapshot(player, level, computer, true);
+            return;
+        }
+        String summary = "FLEET ASSIGNMENT · STARTED " + started
+                + " · SKIPPED " + skipped + " · DUPLICATE " + duplicates + " · FAILED " + failed;
+        send(player, level, computer, "", "", summary);
+        sendTaskManagerSnapshot(player, level, computer, true);
+    }
+
+    private static RobotEntity findAccessibleFleetRobot(ServerPlayer player, ServerLevel level,
+                                                         BlockPos computerPos, UUID robotId) {
+        if (player == null || level == null || computerPos == null || robotId == null) return null;
+        Vec3 center = Vec3.atCenterOf(computerPos);
+        return level.getEntitiesOfClass(
+                        RobotEntity.class, new AABB(computerPos).inflate(35.0D),
+                        candidate -> candidate.getUUID().equals(robotId) && candidate.isAlive()
+                                && candidate.canBeAccessedBy(player.getUUID())
+                                && candidate.position().distanceToSqr(center)
+                                <= (candidate.hasUpgrade(RobotUpgrade.ANTENNA)
+                                    ? 35.0D * 35.0D : 3.0D * 3.0D))
+                .stream().findFirst().orElse(null);
+    }
+
     private static String withDefaultExtension(String requested, boolean file) {
         if (requested == null || requested.isBlank() || requested.length() > 128 ||
                 requested.startsWith("/") || requested.contains("\\\\") ||
@@ -541,6 +771,30 @@ public final class RobotNetworking {
         snapshot.addProperty("queuedRuns", scheduler.queuedRuns());
         snapshot.addProperty("queueCapacity", scheduler.queueCapacity());
 
+        RobotFleetProfile.Profile fleet = RobotFleetProfile.parse(computer.getFleetProfileJson());
+        JsonArray groups = new JsonArray();
+        for (RobotFleetProfile.Group group : fleet.groups()) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("name", group.name());
+            JsonArray members = new JsonArray();
+            group.robotIds().forEach(members::add);
+            entry.add("robots", members);
+            groups.add(entry);
+        }
+        snapshot.add("groups", groups);
+        JsonArray roles = new JsonArray();
+        for (RobotFleetProfile.Role role : fleet.roles()) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("name", role.name());
+            entry.addProperty("minimumBattery", role.minimumBatteryPercent());
+            entry.addProperty("requireIdle", role.requireIdle());
+            JsonArray required = new JsonArray();
+            role.requiredUpgrades().forEach(required::add);
+            entry.add("requiredUpgrades", required);
+            roles.add(entry);
+        }
+        snapshot.add("roles", roles);
+
         Vec3 center = Vec3.atCenterOf(computer.getBlockPos());
         List<RobotEntity> nearby = level.getEntitiesOfClass(
                         RobotEntity.class, new AABB(computer.getBlockPos()).inflate(35.0D),
@@ -596,6 +850,11 @@ public final class RobotNetworking {
             entry.addProperty("lastError", lastError);
             entry.addProperty("lastEvent", safeTaskText(robot.getAutomationLastEvent(), 80));
             entry.addProperty("lastOutcome", safeTaskText(robot.getAutomationLastOutcome(), 120));
+            List<String> upgrades = new ArrayList<>();
+            for (RobotUpgrade upgrade : RobotUpgrade.values()) {
+                if (robot.hasUpgrade(upgrade)) upgrades.add(upgrade.id());
+            }
+            entry.addProperty("upgrades", String.join(",", upgrades));
             entries.add(entry);
         }
         snapshot.add("robots", entries);
