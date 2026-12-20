@@ -53,6 +53,7 @@ Built-in action and sensor nodes are bound to methods exposed by RobotApi; requi
 |TRY_MERGE|Flow control|Merge try paths|IN Try [FLOW, required]; IN Catch [FLOW]; IN Finally [FLOW]; OUT Next [FLOW]|None|None|control.try_merge|
 |WAIT|Flow control|Wait|IN In [FLOW, required]; OUT Next [FLOW]|Seconds [DURATION_SECONDS] required default: 1.0|None|legacy.wait|
 |WHILE|Flow control|While|IN In [FLOW, required]; IN Continue [FLOW]; OUT Body [FLOW]; OUT Done [FLOW]|Condition [STRING] required default: False|None|control.while|
+|SUBWORKFLOW|Flow control|Subworkflow|IN In [FLOW, required]; OUT Next [FLOW]|Module path [STRING] required default: modules/example.rflow; Input bindings [STRING]; Output bindings [STRING]|None|module.call|
 |SET|Data|Set variable|IN In [FLOW, required]; OUT Next [FLOW]|Variable [STRING] required default: counter; Value [STRING] required default: 0|None|data.set_variable|
 |LOG|System|Write log|IN In [FLOW, required]; OUT Next [FLOW]|Message [STRING] required default: RobOS log entry|None|api.void.log|
 |PASTEBIN|System|Import Pastebin|IN In [FLOW, required]; OUT Next [FLOW]|Paste ID [STRING] required default: abc123; Destination path [STRING] required default: main.py; Result variable [STRING]|network_module|api.string.pastebin|
@@ -405,6 +406,14 @@ Marks the end of a Repeat or While body.
 **Tooltip:** Connect Continue back to the matching Repeat or While node. This is the only permitted graph back-edge.
 
 **Icon key:** corner-down-left
+
+### SUBWORKFLOW — Subworkflow
+
+Runs a reusable .rflow module from the robot's modules folder.
+
+**Tooltip:** Input and output bindings are checked against the module's typed in_ and out_ variables.
+
+**Icon key:** workflow
 
 ### TRY — Try / catch
 

@@ -33,7 +33,9 @@ Python `print("hello")` writes only to that robot's `logs/latest.log`, not to ch
 
 Right-click an empty area inside a robot workspace or folder and choose **New workflow from template…**. Select a patrol, mining, farming, inventory-return, coordinate-route or recharge template, choose a new .rflow filename, and it opens in RobOS Flow after creation. Templates are ordinary editable workflow documents; adjust directions, items, coordinates and upgrade requirements before running them.
 
-See [the Flow template guide](docs/flow/templates.md) and [the RobOS Flow roadmap](docs/flow/ROADMAP.md).
+Reusable subworkflows are normal editable `.rflow` files under each robot's `modules/` folder. Declare inputs with typed `in_name` variables and outputs with typed `out_name` variables, then call them using the Subworkflow node's exact `moduleName=workflowVariable` bindings. Nested calls are validated on the server before execution.
+
+See [the Flow templates and modules guide](docs/flow/templates.md), [the node catalog](docs/flow/nodes.md), and [the RobOS Flow roadmap](docs/flow/ROADMAP.md).
 
 ## Python API
 

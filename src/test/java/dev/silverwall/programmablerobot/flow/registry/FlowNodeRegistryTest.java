@@ -19,7 +19,7 @@ class FlowNodeRegistryTest {
     @Test
     void builtInRegistryContainsEveryLegacyNodeOnce() {
         FlowNodeRegistry registry = FlowNodeRegistry.builtIns();
-        assertEquals(53, registry.size());
+        assertEquals(54, registry.size());
         assertEquals(Set.of("START", "MOVE", "WAIT", "BREAK", "LOOK", "USE", "SAY",
                         "IF", "IF_MERGE", "FOR", "WHILE", "LOOP_END", "TRY", "TRY_MERGE", "SET",
                         "WALK_FORCE", "UP", "DOWN", "JUMP", "JETPACK", "MOVE_TO",
@@ -27,9 +27,11 @@ class FlowNodeRegistryTest {
                         "DROP", "USE_ITEM", "TRANSFER", "WANDER", "STOP_WANDER", "SIT", "DANCE",
                         "LOOKING", "DETECT", "INSPECT", "CAN_MOVE", "SCAN_ENTITIES", "SCAN_BLOCKS",
                         "BATTERY", "IS_CHARGING", "COORDS", "INVENTORY", "COUNT_ITEM", "HAS_ITEM",
-                        "HAS_ITEMS", "SURROUND", "RENAME", "LOG", "WGET", "PASTEBIN"),
+                        "HAS_ITEMS", "SURROUND", "RENAME", "LOG", "WGET", "PASTEBIN", "SUBWORKFLOW"),
                 Set.copyOf(registry.ids()));
         assertEquals("legacy.move", registry.require("MOVE").compilerKey());
+        assertEquals("module.call", registry.require("SUBWORKFLOW").compilerKey());
+        assertEquals(FlowNodeCategory.FLOW, registry.require("SUBWORKFLOW").category());
         assertEquals(FlowNodeCategory.TRIGGER, registry.require("START").category());
         assertEquals("next", registry.require("START").ports().get(0).id());
     }

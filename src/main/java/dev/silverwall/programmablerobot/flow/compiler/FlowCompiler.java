@@ -693,7 +693,7 @@ public final class FlowCompiler {
                 throw new IllegalArgumentException("Subworkflow dependency depth exceeds "
                         + moduleLimits.maxDepth() + " levels.");
             }
-            if (compiledModules.size() >= moduleLimits.maxModules()) {
+            if (compiledModules.size() + activePaths.size() >= moduleLimits.maxModules()) {
                 throw new IllegalArgumentException("Subworkflow dependency count exceeds "
                         + moduleLimits.maxModules() + " unique modules.");
             }

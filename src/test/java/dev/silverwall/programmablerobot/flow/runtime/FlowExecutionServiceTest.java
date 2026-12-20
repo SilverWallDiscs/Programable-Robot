@@ -230,6 +230,43 @@ class FlowExecutionServiceTest {
     }
 
     @Test
+    void rejectsOutputInterfaceTypeMismatch() {
+        Workflow module = new Workflow("typed-output", "Typed output");
+        module.addVariable(new Variable("out", "out_count", FlowDataType.NUMBER, "0"));
+        add(module, "start", "START");
+
+        Workflow root = new Workflow("root", "Root");
+        root.addVariable(new Variable("value", "value", FlowDataType.STRING, "text"));
+        add(root, "start", "START");
+        add(root, "call", "SUBWORKFLOW", Map.of(
+                "module", "modules/typed-output.rflow",
+                "outputs", "count=value"));
+        root.addConnection(new Connection("start", "next", "call", "in"));
+
+        Map<String, String> files = Map.of("modules/typed-output.rflow", FlowSerializer.serialize(module));
+        assertThrows(FlowCompilationException.class, () -> FlowExecutionService.prepare(
+                FlowSerializer.serialize(root), FlowLimits.DEFAULT, FlowCompilerOptions.DEFAULT, files::get));
+    }
+
+    @Test
+    void rejectsDependencyDepthAndAggregateByteLimits() {
+        Workflow leaf = new Workflow("leaf", "Leaf");
+        add(leaf, "start", "START");
+        Workflow middle = moduleCaller("modules/leaf.rflow", "", "");
+        Workflow root = moduleCaller("modules/middle.rflow", "", "");
+        Map<String, String> files = Map.of(
+                "modules/middle.rflow", FlowSerializer.serialize(middle),
+                "modules/leaf.rflow", FlowSerializer.serialize(leaf));
+
+        assertThrows(FlowCompilationException.class, () -> FlowExecutionService.prepare(
+                FlowSerializer.serialize(root), FlowLimits.DEFAULT, FlowCompilerOptions.DEFAULT,
+                files::get, new FlowModuleLimits(1, 8, 900, 2_097_152)));
+        assertThrows(FlowCompilationException.class, () -> FlowExecutionService.prepare(
+                FlowSerializer.serialize(root), FlowLimits.DEFAULT, FlowCompilerOptions.DEFAULT,
+                files::get, new FlowModuleLimits(8, 8, 900, 64)));
+    }
+
+    @Test
     void enforcesAggregateModuleDepthNodeAndByteLimits() {
         Workflow root = moduleCaller("modules/a.rflow", "", "");
         Workflow child = new Workflow("child", "Child");
