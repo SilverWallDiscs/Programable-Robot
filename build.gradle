@@ -47,6 +47,16 @@ dependencies {
     }
 }
 
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = "programmable_robot_gametest"
+        enableGameTests = true
+        enableClientGameTests = false
+        eula = true
+    }
+}
+
 processResources {
     inputs.property "version", project.version
     filesMatching("fabric.mod.json") { expand "version": project.version }
@@ -162,7 +172,10 @@ tasks.register("verifyFlowNodeDocs", JavaExec) {
     args "--check", file("docs/flow/nodes.md").absolutePath
 }
 
-tasks.named("check") { dependsOn tasks.named("verifyFlowNodeDocs") }
+tasks.named("check") {
+    dependsOn tasks.named("verifyFlowNodeDocs")
+    dependsOn tasks.named("compileGametestJava")
+}
 
 
 
