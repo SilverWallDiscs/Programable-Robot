@@ -49,7 +49,7 @@ class FlowCompilerTest {
         }
 
         FlowCompilationResult compiled = new FlowCompiler().compile(workflow);
-        assertEquals(38, index);
+        assertEquals(47, index);
         for (Node node : workflow.nodes()) {
             if (node.id().startsWith("api_")) {
                 assertTrue(compiled.lineToNodeId().containsValue(node.id()),
@@ -57,7 +57,12 @@ class FlowCompilerTest {
             }
         }
         assertTrue(compiled.source().contains("walk_force('forward')"));
-        assertTrue(compiled.source().contains("move_to(0, 64, 0)"));
+        assertTrue(compiled.source().contains("move_to(0, 64, 0, 30)"));
+        assertTrue(compiled.source().contains("craft('minecraft:oak_planks', 1)"));
+        assertTrue(compiled.source().contains("retry_action('move', '', 3, 10)"));
+        assertTrue(compiled.source().contains("recover('stop')"));
+        assertTrue(compiled.source().contains("gps_mark('base')"));
+        assertTrue(compiled.source().contains("route_follow('patrol', 30)"));
         assertTrue(compiled.source().contains("scan_blocks('minecraft:stone', 16)"));
         assertTrue(compiled.source().contains("scan_entities(16)"));
         assertTrue(compiled.source().contains("name('Robot')"));
