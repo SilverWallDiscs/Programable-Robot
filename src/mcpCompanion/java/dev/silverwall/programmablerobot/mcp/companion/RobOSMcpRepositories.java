@@ -5,7 +5,6 @@ import io.modelcontextprotocol.modern.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.modern.McpSchema.CallToolResult;
 import io.modelcontextprotocol.modern.McpSchema.GetPromptRequest;
 import io.modelcontextprotocol.modern.McpSchema.GetPromptResult;
-import io.modelcontextprotocol.modern.McpSchema.McpJsonMapper;
 import io.modelcontextprotocol.modern.McpSchema.Prompt;
 import io.modelcontextprotocol.modern.McpSchema.PromptArgument;
 import io.modelcontextprotocol.modern.McpSchema.PromptMessage;
@@ -27,9 +26,9 @@ import io.modelcontextprotocol.modern.server.feature.McpSyncToolRepository;
 import io.modelcontextprotocol.modern.server.feature.PromptsPage;
 import io.modelcontextprotocol.modern.server.feature.ResourcesPage;
 import io.modelcontextprotocol.modern.server.feature.ToolsPage;
-import io.modelcontextprotocol.common.McpTransportContext;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.modelcontextprotocol.json.McpJsonDefaults;
+import io.modelcontextprotocol.json.McpJsonMapper;
+import io.modelcontextprotocol.json.TypeRef;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -40,8 +39,8 @@ import java.util.Map;
 
 /** Official SDK repositories. Handlers forward only scoped requests to the Fabric bridge. */
 final class RobOSMcpRepositories {
-    private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String AUTH_CONTEXT_KEY = "robos.authorization";
+    private static final McpJsonMapper JSON = McpJsonDefaults.getMapper();
+    static final String AUTH_CONTEXT_KEY = "robos.authorization";
     private static final List<ToolSpec> TOOLS = toolSpecs();
 
     private final BridgeClient bridge;
@@ -56,7 +55,15 @@ final class RobOSMcpRepositories {
         return new McpSyncToolRepository() {
             @Override
             public ToolsPage list(McpRequestContext ctx, String cursor) {
-                return ToolsPage.of(TOOLS.stream().map(ToolSpec::definition).toList());
+                try {
+                    Object rawScopes = bridge.authenticate(token(ctx)).get("scopes");
+                    if (!(rawScopes instanceof List<?> scopes)) return ToolsPage.of(List.of());
+                    return ToolsPage.of(TOOLS.stream()
+                            .filter(item -> scopes.contains(item.scope()))
+                            .map(ToolSpec::definition).toList());
+                } catch (Exception exception) {
+                    return ToolsPage.of(List.of());
+                }
             }
 
             @Override
@@ -200,28 +207,29 @@ final class RobOSMcpRepositories {
 
     private static String jsonString(Object value) {
         try {
-            return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(value);
-        } catch (Exception exception) {
+            return JSON.writeValueAsString(value);
+        } catch (IOException exception) {
             return String.valueOf(value);
         }
     }
 
     private static List<ToolSpec> toolSpecs() {
         return List.of(
-                spec("list_robots", "List robots", "Lists loaded robots in this credential's explicit UUID allowlist.", Map.of("type", "object", "additionalProperties", false, "properties", Map.of())),
-                spec("get_robot_status", "Read robot status", "Reads robot position, dimension, battery, upgrades and process state.", objectSchema("robot_id", uuidSchema())),
-                spec("get_robot_inventory", "Read robot inventory", "Reads item IDs and counts in the robot inventory and hand.", objectSchema("robot_id", uuidSchema())),
-                spec("get_robot_logs", "Read robot logs", "Reads a bounded tail of a robot's logs.", Map.of("type", "object", "additionalProperties", false, "required", List.of("robot_id"), "properties", Map.of("robot_id", uuidSchema(), "lines", Map.of("type", "integer", "minimum", 1, "maximum", 100)))),
-                spec("list_program_files", "List program files", "Lists permitted program files without exposing config, secrets, tokens or log contents.", objectSchema("robot_id", uuidSchema())),
-                spec("read_program_file", "Read a program file", "Reads a permitted .py or .rflow source file; cannot read config or secret files.", Map.of("type", "object", "additionalProperties", false, "required", List.of("robot_id", "path"), "properties", Map.of("robot_id", uuidSchema(), "path", Map.of("type", "string", "maxLength", 512)))),
-                spec("validate_workflow", "Validate saved workflow", "Server-validates and compiles a saved .rflow file without executing it.", Map.of("type", "object", "additionalProperties", false, "required", List.of("robot_id", "path"), "properties", Map.of("robot_id", uuidSchema(), "path", Map.of("type", "string", "maxLength", 512)))),
-                spec("run_saved_workflow", "Run saved workflow", "Potentially mutating: requires server opt-in, workflow.run scope, confirm=true and an audit reason.", destructiveSchema()),
-                spec("stop_workflow", "Stop MCP-owned workflow", "Stops only a workflow started by this same MCP credential; requires server opt-in and explicit confirmation.", destructiveSchema())
+                spec("list_robots", "List robots", "Lists loaded robots in this credential's explicit UUID allowlist.", "robots.list", Map.of("type", "object", "additionalProperties", false, "properties", Map.of())),
+                spec("get_robot_status", "Read robot status", "Reads robot position, dimension, battery, upgrades and process state.", "robots.status", objectSchema("robot_id", uuidSchema())),
+                spec("get_robot_inventory", "Read robot inventory", "Reads item IDs and counts in the robot inventory and hand.", "robot.inventory", objectSchema("robot_id", uuidSchema())),
+                spec("get_robot_logs", "Read robot logs", "Reads a bounded tail of a robot's logs.", "robot.logs", Map.of("type", "object", "additionalProperties", false, "required", List.of("robot_id"), "properties", Map.of("robot_id", uuidSchema(), "lines", Map.of("type", "integer", "minimum", 1, "maximum", 100)))),
+                spec("list_program_files", "List program files", "Lists permitted program files without exposing config, secrets, tokens or log contents.", "program.list", objectSchema("robot_id", uuidSchema())),
+                spec("read_program_file", "Read a program file", "Reads a permitted .py or .rflow source file; cannot read config or secret files.", "program.read", Map.of("type", "object", "additionalProperties", false, "required", List.of("robot_id", "path"), "properties", Map.of("robot_id", uuidSchema(), "path", Map.of("type", "string", "maxLength", 512)))),
+                spec("validate_workflow", "Validate saved workflow", "Server-validates and compiles a saved .rflow file without executing it.", "flow.validate", Map.of("type", "object", "additionalProperties", false, "required", List.of("robot_id", "path"), "properties", Map.of("robot_id", uuidSchema(), "path", Map.of("type", "string", "maxLength", 512)))),
+                spec("run_saved_workflow", "Run saved workflow", "Potentially mutating: requires server opt-in, workflow.run scope, confirm=true and an audit reason.", "workflow.run", destructiveSchema()),
+                spec("stop_workflow", "Stop MCP-owned workflow", "Stops only a workflow started by this same MCP credential; requires server opt-in and explicit confirmation.", "workflow.stop", destructiveSchema())
         );
     }
 
-    private static ToolSpec spec(String name, String title, String description, Map<String, Object> schema) {
-        return new ToolSpec(Tool.builder(name, schema).title(title).description(description).build());
+    private static ToolSpec spec(String name, String title, String description, String scope,
+                                 Map<String, Object> schema) {
+        return new ToolSpec(Tool.builder(name, schema).title(title).description(description).build(), scope);
     }
 
     private static Map<String, Object> objectSchema(String required, Map<String, Object> property) {
@@ -244,5 +252,5 @@ final class RobOSMcpRepositories {
         return Map.of("type", "string", "format", "uuid", "maxLength", 36);
     }
 
-    private record ToolSpec(Tool definition) { }
+    private record ToolSpec(Tool definition, String scope) { }
 }

@@ -1,7 +1,8 @@
 package dev.silverwall.programmablerobot.mcp.companion;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.modelcontextprotocol.json.McpJsonDefaults;
+import io.modelcontextprotocol.json.McpJsonMapper;
+import io.modelcontextprotocol.json.TypeRef;
 
 import java.io.IOException;
 import java.net.URI;
@@ -17,7 +18,7 @@ import java.util.Map;
 /** Small typed client for the Fabric-side loopback bridge. */
 final class BridgeClient {
     private static final int MAX_RESPONSE_BYTES = 512 * 1024;
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final McpJsonMapper JSON = McpJsonDefaults.getMapper();
 
     private final HttpClient client;
     private final URI baseUri;
@@ -75,8 +76,8 @@ final class BridgeClient {
         String responseText = new String(responseBody, StandardCharsets.UTF_8);
         Map<String, Object> parsed;
         try {
-            parsed = JSON.readValue(responseText, new TypeReference<>() { });
-        } catch (RuntimeException exception) {
+            parsed = JSON.readValue(responseText, new TypeRef<Map<String, Object>>() { });
+        } catch (RuntimeException | IOException exception) {
             throw new IOException("RobOS bridge returned invalid JSON.", exception);
         }
         if (response.statusCode() < 200 || response.statusCode() >= 300) {

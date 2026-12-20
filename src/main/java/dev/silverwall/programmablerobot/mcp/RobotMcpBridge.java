@@ -121,7 +121,17 @@ public final class RobotMcpBridge {
                 return;
             }
 
-            byte[] body = readBody(exchange);
+            String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+            if (contentType == null || !contentType.toLowerCase(java.util.Locale.ROOT).startsWith("application/json")) {
+                send(exchange, 415, Map.of("error", "Content-Type must be application/json."));
+                return;
+            }
+            byte[] body;
+            try { body = readBody(exchange); }
+            catch (IOException exception) {
+                send(exchange, 413, Map.of("error", safeMessage(exception.getMessage())));
+                return;
+            }
             JsonObject request;
             try {
                 request = JsonParser.parseString(new String(body, StandardCharsets.UTF_8)).getAsJsonObject();
