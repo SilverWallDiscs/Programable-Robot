@@ -48,6 +48,10 @@ public final class RobotFleetLeaseRegistry {
         return true;
     }
 
+    public synchronized void releaseRobot(UUID robotId) {
+        if (robotId != null) leases.remove(robotId);
+    }
+
     public synchronized void releaseOwnedBy(UUID ownerId) {
         if (ownerId != null) leases.values().removeIf(lease -> lease.ownerId().equals(ownerId));
     }
