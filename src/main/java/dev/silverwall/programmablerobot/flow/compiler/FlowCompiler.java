@@ -1,6 +1,8 @@
 package dev.silverwall.programmablerobot.flow.compiler;
 
 import dev.silverwall.programmablerobot.flow.model.Connection;
+import dev.silverwall.programmablerobot.flow.model.FlowDataType;
+import dev.silverwall.programmablerobot.flow.model.FlowLimits;
 import dev.silverwall.programmablerobot.flow.model.Node;
 import dev.silverwall.programmablerobot.flow.model.Variable;
 import dev.silverwall.programmablerobot.flow.model.Workflow;
@@ -8,6 +10,12 @@ import dev.silverwall.programmablerobot.flow.registry.FlowNodeRegistry;
 import dev.silverwall.programmablerobot.flow.validation.FlowDiagnostic;
 import dev.silverwall.programmablerobot.flow.validation.FlowValidationResult;
 import dev.silverwall.programmablerobot.flow.validation.FlowValidator;
+import dev.silverwall.programmablerobot.flow.serialization.FlowSerializer;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.regex.Pattern;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -23,39 +31,63 @@ import java.util.TreeMap;
 
 /** Compiles a validated RobOS Flow graph into structured, throttled Python. */
 public final class FlowCompiler {
+    private static final Pattern BINDING_IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,63}");
+
     private final FlowNodeRegistry registry;
     private final FlowValidator validator;
     private final FlowCompilerOptions options;
+    private final FlowLimits limits;
+    private final FlowModuleSourceProvider moduleSourceProvider;
+    private final FlowModuleLimits moduleLimits;
 
     public FlowCompiler() {
-        this(FlowNodeRegistry.builtIns(), FlowCompilerOptions.DEFAULT, dev.silverwall.programmablerobot.flow.model.FlowLimits.DEFAULT);
+        this(FlowNodeRegistry.builtIns(), FlowCompilerOptions.DEFAULT, FlowLimits.DEFAULT);
     }
 
     public FlowCompiler(FlowNodeRegistry registry) {
-        this(registry, FlowCompilerOptions.DEFAULT, dev.silverwall.programmablerobot.flow.model.FlowLimits.DEFAULT);
+        this(registry, FlowCompilerOptions.DEFAULT, FlowLimits.DEFAULT);
     }
 
     public FlowCompiler(FlowNodeRegistry registry, FlowCompilerOptions options) {
-        this(registry, options, dev.silverwall.programmablerobot.flow.model.FlowLimits.DEFAULT);
+        this(registry, options, FlowLimits.DEFAULT);
     }
 
-    public FlowCompiler(FlowNodeRegistry registry, FlowCompilerOptions options,
-                        dev.silverwall.programmablerobot.flow.model.FlowLimits limits) {
+    public FlowCompiler(FlowNodeRegistry registry, FlowCompilerOptions options, FlowLimits limits) {
+        this(registry, options, limits, null, FlowModuleLimits.DEFAULT);
+    }
+
+    public FlowCompiler(FlowNodeRegistry registry, FlowCompilerOptions options, FlowLimits limits,
+                        FlowModuleSourceProvider moduleSourceProvider) {
+        this(registry, options, limits, moduleSourceProvider, FlowModuleLimits.DEFAULT);
+    }
+
+    public FlowCompiler(FlowNodeRegistry registry, FlowCompilerOptions options, FlowLimits limits,
+                        FlowModuleSourceProvider moduleSourceProvider, FlowModuleLimits moduleLimits) {
         this.registry = registry == null ? FlowNodeRegistry.builtIns() : registry;
-        this.validator = new FlowValidator(this.registry, limits);
+        this.limits = limits == null ? FlowLimits.DEFAULT : limits;
+        this.validator = new FlowValidator(this.registry, this.limits);
         this.options = options == null ? FlowCompilerOptions.DEFAULT : options;
+        this.moduleSourceProvider = moduleSourceProvider;
+        this.moduleLimits = moduleLimits == null ? FlowModuleLimits.DEFAULT : moduleLimits;
     }
 
     public FlowCompilationResult compile(Workflow workflow) {
         FlowValidationResult validation = validator.validate(workflow);
         if (validation.hasErrors()) throw new FlowCompilationException(validation.diagnostics());
 
-        return new Session(workflow, validation.diagnostics()).compile();
+        ModuleCompilationContext moduleContext = new ModuleCompilationContext(workflow.nodes().size());
+        FlowCompilationResult root = new Session(workflow, validation.diagnostics(),
+                moduleContext, null, null, 0).compile();
+        return moduleContext.combine(root);
     }
 
     private final class Session {
         private final Workflow workflow;
         private final List<FlowDiagnostic> diagnostics;
+        private final ModuleCompilationContext moduleContext;
+        private final ModuleInterface moduleInterface;
+        private final String functionName;
+        private final int moduleDepth;
         private final Map<String, Node> nodes = new LinkedHashMap<>();
         private final Map<String, List<Connection>> outgoing = new HashMap<>();
         private final Set<String> compiledNodes = new HashSet<>();
@@ -63,9 +95,15 @@ public final class FlowCompiler {
         private final NavigableMap<Integer, String> sourceMap = new TreeMap<>();
         private int line = 1;
 
-        private Session(Workflow workflow, List<FlowDiagnostic> diagnostics) {
+        private Session(Workflow workflow, List<FlowDiagnostic> diagnostics,
+                        ModuleCompilationContext moduleContext, ModuleInterface moduleInterface,
+                        String functionName, int moduleDepth) {
             this.workflow = workflow;
             this.diagnostics = diagnostics;
+            this.moduleContext = moduleContext;
+            this.moduleInterface = moduleInterface;
+            this.functionName = functionName;
+            this.moduleDepth = moduleDepth;
             for (Node node : workflow.nodes()) nodes.put(node.id(), node);
             for (Connection edge : workflow.connections()) {
                 Node from = nodes.get(edge.fromNodeId());
@@ -80,26 +118,58 @@ public final class FlowCompiler {
             Node start = nodes.values().stream().filter(node -> "START".equals(node.typeId())).findFirst()
                     .orElseThrow(() -> failure("START_COUNT", "Workflow needs exactly one Start node.", null, null));
             compiledNodes.add(start.id());
-            emit(start.id(), 0, "# RobOS Flow generated program");
-            emit(start.id(), 0, "_flow_vars = {}");
-            for (Variable variable : workflow.variables()) {
-                String literal;
-                try {
-                    literal = FlowExpressionCompiler.pythonLiteral(variable.dataType(), variable.initialValue());
-                } catch (IllegalArgumentException exception) {
-                    throw failure("VARIABLE_INITIAL_VALUE", "Variable '" + variable.name() + "': "
-                            + exception.getMessage(), null, variable.id());
+
+            if (moduleInterface == null) {
+                emit(start.id(), 0, "# RobOS Flow generated program");
+                emit(start.id(), 0, "_flow_vars = {}");
+                for (Variable variable : workflow.variables()) {
+                    emitVariableInitialization(start, variable, 0);
                 }
-                emit(start.id(), 0, "_flow_vars[" + FlowExpressionCompiler.pythonString(variable.id()) + "] = " + literal);
+                compileSequence(target(start.id(), "next"), null, 0, 0);
+            } else {
+                List<String> arguments = new ArrayList<>();
+                for (int index = 0; index < moduleInterface.inputs().size(); index++) {
+                    arguments.add("_flow_arg_" + index);
+                }
+                emit(start.id(), 0, "def " + functionName + "(" + String.join(", ", arguments) + "):");
+                emit(start.id(), 1, "_flow_vars = {}");
+                Map<String, Integer> inputIndices = new HashMap<>();
+                for (int index = 0; index < moduleInterface.inputs().size(); index++) {
+                    inputIndices.put(moduleInterface.inputs().get(index).id(), index);
+                }
+                for (Variable variable : workflow.variables()) {
+                    Integer inputIndex = inputIndices.get(variable.id());
+                    if (inputIndex != null) {
+                        emit(start.id(), 1, "_flow_vars[" + FlowExpressionCompiler.pythonString(variable.id())
+                                + "] = _flow_arg_" + inputIndex);
+                    } else {
+                        emitVariableInitialization(start, variable, 1);
+                    }
+                }
+                compileSequence(target(start.id(), "next"), null, 1, 0);
+                List<String> outputValues = moduleInterface.outputs().stream()
+                        .map(variable -> "_flow_vars[" + FlowExpressionCompiler.pythonString(variable.id()) + "]")
+                        .toList();
+                String tuple = "(" + String.join(", ", outputValues) + (outputValues.size() == 1 ? "," : "") + ")";
+                emit(start.id(), 1, "return " + tuple);
             }
-            String first = target(start.id(), "next");
-            compileSequence(first, null, 0, 0);
 
             if (source.length() > options.maxGeneratedCharacters()) {
                 throw failure("GENERATED_SOURCE_LIMIT",
                         "Generated Python exceeds the " + options.maxGeneratedCharacters() + " character limit.", start.id(), null);
             }
             return new FlowCompilationResult(source.toString(), sourceMap, diagnostics);
+        }
+
+        private void emitVariableInitialization(Node start, Variable variable, int indent) {
+            String literal;
+            try {
+                literal = FlowExpressionCompiler.pythonLiteral(variable.dataType(), variable.initialValue());
+            } catch (IllegalArgumentException exception) {
+                throw failure("VARIABLE_INITIAL_VALUE", "Variable '" + variable.name() + "': "
+                        + exception.getMessage(), null, variable.id());
+            }
+            emit(start.id(), indent, "_flow_vars[" + FlowExpressionCompiler.pythonString(variable.id()) + "] = " + literal);
         }
 
         private void compileSequence(String first, String stopAt, int indent, int depth) {
@@ -151,6 +221,7 @@ public final class FlowCompiler {
                     case "control.if_merge", "control.try_merge", "control.loop_end" ->
                             throw failure("STRUCTURAL_NODE_POSITION", "Structural node must be reached through its parent control node.",
                                     node.id(), null);
+                    case "module.call" -> compileSubworkflow(node, indent);
                     default -> {
                         if (compilerKey.startsWith("api.")) {
                             compileRobotApiNode(node, compilerKey, indent);
@@ -164,6 +235,116 @@ public final class FlowCompiler {
                 if (isControlNode(node.typeId())) continue;
                 current = target(node.id(), "next");
             }
+        }
+
+        private void compileSubworkflow(Node node, int indent) {
+            String rawPath = parameter(node, "module", "").strip();
+            CompiledModule module;
+            try {
+                module = moduleContext.resolve(rawPath, node.id(), moduleDepth + 1);
+            } catch (RuntimeException exception) {
+                throw failure("MODULE_RESOLUTION_FAILED", safeMessage(exception), node.id(), "module");
+            }
+
+            Map<String, String> inputBindings = parseBindings(parameter(node, "inputs", ""), node, "inputs");
+            Map<String, String> outputBindings = parseBindings(parameter(node, "outputs", ""), node, "outputs");
+            validateBindingKeys(inputBindings, module.moduleInterface().inputs(), "input", node);
+            validateBindingKeys(outputBindings, module.moduleInterface().outputs(), "output", node);
+
+            List<String> arguments = new ArrayList<>();
+            for (Variable moduleInput : module.moduleInterface().inputs()) {
+                String interfaceName = moduleInput.name().substring("in_".length());
+                String callerName = inputBindings.get(interfaceName);
+                Variable callerVariable = findVariable(callerName);
+                if (callerVariable == null) {
+                    throw failure("MODULE_INPUT_VARIABLE_MISSING",
+                            "Input binding '" + interfaceName + "' references missing variable '" + callerName + "'.",
+                            node.id(), "inputs");
+                }
+                if (callerVariable.dataType() != moduleInput.dataType()) {
+                    throw failure("MODULE_INPUT_TYPE_MISMATCH",
+                            "Module input '" + interfaceName + "' requires " + moduleInput.dataType()
+                                    + " but variable '" + callerName + "' is " + callerVariable.dataType() + ".",
+                            node.id(), "inputs");
+                }
+                arguments.add("_flow_vars[" + FlowExpressionCompiler.pythonString(callerVariable.id()) + "]");
+            }
+
+            List<Variable> moduleOutputs = module.moduleInterface().outputs();
+            if (moduleOutputs.isEmpty()) {
+                emit(node.id(), indent, module.functionName() + "(" + String.join(", ", arguments) + ")");
+                return;
+            }
+
+            String temporary = "_flow_module_result_" + safeIdentifier(node.id()) + "_"
+                    + Integer.toUnsignedString(node.id().hashCode(), 36);
+            emit(node.id(), indent, temporary + " = " + module.functionName()
+                    + "(" + String.join(", ", arguments) + ")");
+            for (int index = 0; index < moduleOutputs.size(); index++) {
+                Variable moduleOutput = moduleOutputs.get(index);
+                String interfaceName = moduleOutput.name().substring("out_".length());
+                String callerName = outputBindings.get(interfaceName);
+                Variable callerVariable = findVariable(callerName);
+                if (callerVariable == null) {
+                    throw failure("MODULE_OUTPUT_VARIABLE_MISSING",
+                            "Output binding '" + interfaceName + "' references missing variable '" + callerName + "'.",
+                            node.id(), "outputs");
+                }
+                if (callerVariable.dataType() != moduleOutput.dataType()) {
+                    throw failure("MODULE_OUTPUT_TYPE_MISMATCH",
+                            "Module output '" + interfaceName + "' provides " + moduleOutput.dataType()
+                                    + " but variable '" + callerName + "' is " + callerVariable.dataType() + ".",
+                            node.id(), "outputs");
+                }
+                emit(node.id(), indent, "_flow_vars[" + FlowExpressionCompiler.pythonString(callerVariable.id())
+                        + "] = " + temporary + "[" + index + "]");
+            }
+        }
+
+        private Map<String, String> parseBindings(String raw, Node node, String parameter) {
+            Map<String, String> bindings = new LinkedHashMap<>();
+            if (raw == null || raw.isBlank()) return bindings;
+            for (String item : raw.split(",", -1)) {
+                String[] pair = item.split("=", -1);
+                if (pair.length != 2) {
+                    throw failure("MODULE_BINDING_INVALID",
+                            "Bindings must use comma-separated moduleName=workflowVariable pairs.",
+                            node.id(), parameter);
+                }
+                String moduleName = pair[0].strip();
+                String variableName = pair[1].strip();
+                if (!BINDING_IDENTIFIER.matcher(moduleName).matches()
+                        || !BINDING_IDENTIFIER.matcher(variableName).matches()
+                        || bindings.putIfAbsent(moduleName, variableName) != null) {
+                    throw failure("MODULE_BINDING_INVALID",
+                            "Bindings contain an invalid name or a duplicate module interface name.",
+                            node.id(), parameter);
+                }
+            }
+            return bindings;
+        }
+
+        private void validateBindingKeys(Map<String, String> bindings, List<Variable> interfaceVariables,
+                                         String kind, Node node) {
+            Set<String> required = new HashSet<>();
+            for (Variable variable : interfaceVariables) {
+                required.add(variable.name().substring(kind.equals("input") ? "in_".length() : "out_".length()));
+            }
+            if (!bindings.keySet().equals(required)) {
+                Set<String> missing = new HashSet<>(required);
+                missing.removeAll(bindings.keySet());
+                Set<String> extra = new HashSet<>(bindings.keySet());
+                extra.removeAll(required);
+                throw failure("MODULE_BINDINGS_MISMATCH",
+                        "Module " + kind + " bindings must exactly match its interface. Missing: "
+                                + missing + "; unexpected: " + extra + ".",
+                        node.id(), kind.equals("input") ? "inputs" : "outputs");
+            }
+        }
+
+        private Variable findVariable(String name) {
+            return workflow.variables().stream().filter(variable -> variable.name().equals(name))
+                    .findFirst().orElse(null);
         }
 
         private void compileRobotApiNode(Node node, String compilerKey, int indent) {
@@ -482,4 +663,174 @@ public final class FlowCompiler {
             return new FlowCompilationException(all);
         }
     }
+
+    private final class ModuleCompilationContext {
+        private final Map<String, CompiledModule> cache = new HashMap<>();
+        private final Set<String> activePaths = new HashSet<>();
+        private final List<CompiledModule> compiledModules = new ArrayList<>();
+        private int totalNodes;
+        private int totalBytes;
+
+        private ModuleCompilationContext(int rootNodeCount) {
+            totalNodes = rootNodeCount;
+            if (totalNodes > moduleLimits.maxTotalNodes()) {
+                throw new IllegalArgumentException("Root workflow exceeds the aggregate node limit of "
+                        + moduleLimits.maxTotalNodes() + ".");
+            }
+        }
+
+        private CompiledModule resolve(String rawPath, String callerNodeId, int depth) {
+            String path = FlowModulePath.normalize(rawPath);
+            if (activePaths.contains(path)) {
+                throw new IllegalArgumentException("Circular subworkflow dependency detected at '" + path + "'.");
+            }
+            CompiledModule cached = cache.get(path);
+            if (cached != null) return cached;
+            if (moduleSourceProvider == null) {
+                throw new IllegalArgumentException("No robot workspace module source is available.");
+            }
+            if (depth > moduleLimits.maxDepth()) {
+                throw new IllegalArgumentException("Subworkflow dependency depth exceeds "
+                        + moduleLimits.maxDepth() + " levels.");
+            }
+            if (compiledModules.size() >= moduleLimits.maxModules()) {
+                throw new IllegalArgumentException("Subworkflow dependency count exceeds "
+                        + moduleLimits.maxModules() + " unique modules.");
+            }
+
+            String document = moduleSourceProvider.read(path);
+            if (document == null || document.isBlank()) {
+                throw new IllegalArgumentException("Subworkflow module '" + path + "' was not found or is empty.");
+            }
+            int bytes = document.getBytes(StandardCharsets.UTF_8).length;
+            if (bytes > limits.maxSerializedBytes()) {
+                throw new IllegalArgumentException("Subworkflow module '" + path + "' exceeds the per-file limit of "
+                        + limits.maxSerializedBytes() + " bytes.");
+            }
+            if (totalBytes + bytes > moduleLimits.maxTotalBytes()) {
+                throw new IllegalArgumentException("Subworkflow files exceed the aggregate byte limit of "
+                        + moduleLimits.maxTotalBytes() + " bytes.");
+            }
+
+            Workflow moduleWorkflow = FlowSerializer.deserialize(document, limits);
+            if (totalNodes + moduleWorkflow.nodes().size() > moduleLimits.maxTotalNodes()) {
+                throw new IllegalArgumentException("Root workflow and subworkflows exceed the aggregate node limit of "
+                        + moduleLimits.maxTotalNodes() + ".");
+            }
+            FlowValidationResult validation = validator.validate(moduleWorkflow);
+            if (validation.hasErrors()) {
+                String firstError = validation.diagnostics().stream()
+                        .filter(item -> item.severity() == FlowDiagnostic.Severity.ERROR)
+                        .map(FlowDiagnostic::message).findFirst().orElse("Module graph is invalid.");
+                throw new IllegalArgumentException("Module '" + path + "' is invalid: " + firstError);
+            }
+
+            ModuleInterface moduleInterface = ModuleInterface.from(moduleWorkflow);
+            String functionName = moduleFunctionName(path);
+            totalNodes += moduleWorkflow.nodes().size();
+            totalBytes += bytes;
+            activePaths.add(path);
+            FlowCompilationResult result;
+            try {
+                result = new Session(moduleWorkflow, validation.diagnostics(), this,
+                        moduleInterface, functionName, depth).compile();
+            } finally {
+                activePaths.remove(path);
+            }
+
+            CompiledModule compiled = new CompiledModule(path, functionName, moduleInterface,
+                    result.source(), result.lineToNodeId(), result.diagnostics());
+            cache.put(path, compiled);
+            compiledModules.add(compiled);
+            return compiled;
+        }
+
+        private FlowCompilationResult combine(FlowCompilationResult root) {
+            StringBuilder combinedSource = new StringBuilder();
+            NavigableMap<Integer, String> combinedMap = new TreeMap<>();
+            List<FlowDiagnostic> combinedDiagnostics = new ArrayList<>();
+            for (CompiledModule module : compiledModules) {
+                int offset = countLines(combinedSource);
+                combinedSource.append(module.source());
+                module.lineToNodeId().forEach((lineNumber, nodeId) -> combinedMap.put(offset + lineNumber, nodeId));
+                combinedDiagnostics.addAll(module.diagnostics());
+            }
+            int rootOffset = countLines(combinedSource);
+            combinedSource.append(root.source());
+            root.lineToNodeId().forEach((lineNumber, nodeId) -> combinedMap.put(rootOffset + lineNumber, nodeId));
+            combinedDiagnostics.addAll(root.diagnostics());
+
+            if (combinedSource.length() > options.maxGeneratedCharacters()) {
+                throw new FlowCompilationException(List.of(FlowDiagnostic.error(
+                        "GENERATED_SOURCE_LIMIT",
+                        "Generated Python including all subworkflows exceeds the "
+                                + options.maxGeneratedCharacters() + " character limit.",
+                        null, null)));
+            }
+            return new FlowCompilationResult(combinedSource.toString(), combinedMap, combinedDiagnostics);
+        }
+
+        private int countLines(StringBuilder source) {
+            int count = 0;
+            for (int index = 0; index < source.length(); index++) {
+                if (source.charAt(index) == '\n') count++;
+            }
+            return count;
+        }
+    }
+
+    private record ModuleInterface(List<Variable> inputs, List<Variable> outputs) {
+        private ModuleInterface {
+            inputs = List.copyOf(inputs);
+            outputs = List.copyOf(outputs);
+        }
+
+        private static ModuleInterface from(Workflow workflow) {
+            List<Variable> inputs = new ArrayList<>();
+            List<Variable> outputs = new ArrayList<>();
+            for (Variable variable : workflow.variables()) {
+                if (variable.name().startsWith("in_")) {
+                    validateInterfaceVariable(variable, "in_");
+                    inputs.add(variable);
+                } else if (variable.name().startsWith("out_")) {
+                    validateInterfaceVariable(variable, "out_");
+                    outputs.add(variable);
+                }
+            }
+            if (inputs.size() > 16 || outputs.size() > 16) {
+                throw new IllegalArgumentException("A module can expose at most 16 inputs and 16 outputs.");
+            }
+            return new ModuleInterface(inputs, outputs);
+        }
+
+        private static void validateInterfaceVariable(Variable variable, String prefix) {
+            String name = variable.name().substring(prefix.length());
+            if (name.isBlank() || !BINDING_IDENTIFIER.matcher(name).matches()) {
+                throw new IllegalArgumentException("Module interface variables must use in_name or out_name identifiers.");
+            }
+            if (variable.dataType() == FlowDataType.ANY) {
+                throw new IllegalArgumentException("Module interface variable '" + variable.name()
+                        + "' must use a concrete data type instead of ANY.");
+            }
+        }
+    }
+
+    private record CompiledModule(String path, String functionName, ModuleInterface moduleInterface,
+                                  String source, NavigableMap<Integer, String> lineToNodeId,
+                                  List<FlowDiagnostic> diagnostics) {
+        private CompiledModule {
+            lineToNodeId = new TreeMap<>(lineToNodeId);
+            diagnostics = List.copyOf(diagnostics);
+        }
+    }
+
+    private static String moduleFunctionName(String path) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(path.getBytes(StandardCharsets.UTF_8));
+            return "__robos_module_" + java.util.HexFormat.of().formatHex(digest).substring(0, 16);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is not available", exception);
+        }
+    }
+
 }

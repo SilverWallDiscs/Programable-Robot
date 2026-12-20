@@ -38,3 +38,12 @@ This is the new RobOS development line for Minecraft 26.4. The version is set in
 
 - MCP is documented as a future optional integration in [the MCP design](docs/robos/mcp-integration.md) and [the roadmap](docs/flow/ROADMAP.md). This version does **not** include an active MCP server or MCP tools.
 - Subworkflows, event-driven automation, advanced breakpoints, Task Manager and robot fleet orchestration remain roadmap work.
+
+
+## 3.1.0 — Subworkflows
+
+- Added reusable \`.rflow\` modules stored under each robot's \`modules/\` directory.
+- Added a Subworkflow node with exact, typed input/output bindings.
+- Compiled nested modules into the same server-generated Python program and source map as the calling workflow.
+- Added traversal protection, cycle detection, dependency depth/count limits, aggregate node and file-byte limits.
+- Added tests for nested calls, missing modules, cyclic dependencies and interface type mismatches.

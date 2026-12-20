@@ -74,10 +74,10 @@
 - [x] Store templates as real versioned .rflow documents that open and remain editable in the visual editor.
 - [x] Add a template catalog, strict template IDs and compile/validation checks before a template is written to a robot workspace.
 - [x] Add tests that load, validate and compile every bundled template.
-- [ ] Add reusable modules and subworkflow references with typed inputs and outputs.
-- [ ] Resolve module paths relative to the robot workspace with traversal protection and explicit file-size limits.
-- [ ] Validate dependency depth, recursion and aggregate node/source limits on the server.
-- [ ] Add tests for missing modules, circular references, nested calls and module interface type mismatches.
+- [x] Add reusable modules and a Subworkflow node with typed inputs and outputs.
+- [x] Resolve module paths from the authorized robot workspace; confine them to modules/ and enforce per-file/aggregate byte limits.
+- [x] Validate dependency depth, recursion and aggregate node/source limits on the server before execution.
+- [x] Add tests for missing modules, circular references, nested calls, traversal attempts and module interface type mismatches.
 
 ## Phase 9 — Main workflow integration
 - [ ] Define the relationship between main.rflow and main.py, including a clear source-of-truth and migration policy.

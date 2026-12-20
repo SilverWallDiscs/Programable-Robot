@@ -109,3 +109,14 @@ These are design constraints for a future phase, not implemented features.
 4. Template creation uses the existing server-authoritative create-file/save path and never overwrites an existing robot file.
 5. Templates are normal editable workflows after creation. They do not retain a hidden template link or special runtime behavior.
 6. Reusable subworkflows are a separate follow-up within Phase 8. They require typed module interfaces, recursive dependency validation, path confinement and aggregate resource limits before being exposed in the node palette.
+
+
+## Phase 8 reusable subworkflow decisions
+
+1. A module is an ordinary editable \`ROBOS_FLOW|2\` document stored under the robot workspace \`modules/\` directory. The workflow remains the source of truth; no Python module is executed or imported.
+2. Variables named \`in_<name>\` declare typed inputs and variables named \`out_<name>\` declare typed outputs. Interface types must be concrete; \`ANY\` is rejected. Interface names are case-sensitive identifiers.
+3. A Subworkflow node references a path relative to the robot workspace root (for example, \`modules/repair.rflow\`) and uses comma-separated \`moduleName=callerVariable\` bindings. Every declared input and output must be bound exactly once with an exact matching type.
+4. The server resolves module text only through the already-authorized RobotEntity program-file store. Paths must remain under \`modules/\`, use \`.rflow\`, and contain no empty, dot or parent segments, backslashes or drive prefixes.
+5. Dependencies are recursively deserialized, schema-validated and compiled to generated Python helper functions before the root graph. Nested calls share the same source map and generated-source budget.
+6. The hard defaults are 8 dependency levels, 32 unique modules, 900 aggregate nodes, 1 MiB per module document and 2 MiB aggregate module source bytes. The configured per-workflow payload/decompression limits still apply independently.
+7. A path already on the active dependency stack is rejected as a circular reference. Shared dependencies are compiled once and reused for subsequent calls in the same run.

@@ -31,3 +31,24 @@ Templates are starting points, not guarantees that the environment satisfies eac
 - Keep each resource as a valid ROBOS_FLOW|2 document.
 - Add the template to FlowTemplateCatalogTest; all bundled templates are compiled in CI.
 - Never construct a resource path directly from untrusted client input. The catalog whitelist owns the resource lookup.
+
+
+## Reusable subworkflows
+
+A subworkflow is a normal editable \`.rflow\` file stored under the robot workspace's \`modules/\` folder, for example \`modules/increment.rflow\`.
+
+Declare its public inputs and outputs with workflow variables:
+
+- \`in_<name>\` is an input. Its variable type is the required input type.
+- \`out_<name>\` is an output. Its variable type is the returned output type.
+- Interface variables must use concrete types; \`ANY\` is not accepted for a module interface.
+- Other variables remain private to that module.
+
+Add a **Subworkflow** node to the calling graph. Set **Module path** to the relative path under \`modules/\`. Bind inputs and outputs with comma-separated \`moduleName=workflowVariable\` pairs:
+
+- Inputs: \`value=count\`
+- Outputs: \`result=total\`
+
+The bindings must match every declared module input/output exactly and have the same data type. Nested modules are supported. The server rejects missing files, traversal paths, circular dependencies and dependency graphs that exceed the configured hard limits before any robot action starts.
+
+Module source is loaded from the already-authorized robot workspace. It is not fetched from arbitrary URLs or client-provided filesystem paths.

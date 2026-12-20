@@ -14,6 +14,7 @@ public final class BuiltInFlowNodes {
         registry.register(new LookNode());
         registry.register(new UseNode());
         registry.register(new SayNode());
+        registry.register(new SubworkflowNode());
         registry.register(new IfNode());
         registry.register(new IfMergeNode());
         registry.register(new ForNode());

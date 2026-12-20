@@ -110,7 +110,8 @@ public final class RobotNetworking {
                 FlowExecutionService.PreparedFlow prepared;
                 try {
                     prepared = FlowExecutionService.prepare(payload.code(),
-                            RobotExecutionConfig.flowLimits(), RobotExecutionConfig.flowCompilerOptions());
+                            RobotExecutionConfig.flowLimits(), RobotExecutionConfig.flowCompilerOptions(),
+                            route.robot()::getProgramFile);
                 } catch (RuntimeException exception) {
                     String error;
                     FlowDiagnostic failedDiagnostic = null;

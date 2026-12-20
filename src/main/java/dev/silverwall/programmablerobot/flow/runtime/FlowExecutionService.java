@@ -3,6 +3,8 @@ package dev.silverwall.programmablerobot.flow.runtime;
 import dev.silverwall.programmablerobot.flow.compiler.FlowCompilationResult;
 import dev.silverwall.programmablerobot.flow.compiler.FlowCompiler;
 import dev.silverwall.programmablerobot.flow.compiler.FlowCompilerOptions;
+import dev.silverwall.programmablerobot.flow.compiler.FlowModuleLimits;
+import dev.silverwall.programmablerobot.flow.compiler.FlowModuleSourceProvider;
 import dev.silverwall.programmablerobot.flow.model.FlowLimits;
 import dev.silverwall.programmablerobot.flow.model.Workflow;
 import dev.silverwall.programmablerobot.flow.registry.FlowNodeRegistry;
@@ -22,6 +24,22 @@ public final class FlowExecutionService {
     public static PreparedFlow prepare(String submittedDocument,
                                        FlowLimits limits,
                                        FlowCompilerOptions compilerOptions) {
+        return prepare(submittedDocument, limits, compilerOptions, null, FlowModuleLimits.DEFAULT);
+    }
+
+    public static PreparedFlow prepare(String submittedDocument,
+                                       FlowLimits limits,
+                                       FlowCompilerOptions compilerOptions,
+                                       FlowModuleSourceProvider moduleSourceProvider) {
+        return prepare(submittedDocument, limits, compilerOptions,
+                moduleSourceProvider, FlowModuleLimits.DEFAULT);
+    }
+
+    public static PreparedFlow prepare(String submittedDocument,
+                                       FlowLimits limits,
+                                       FlowCompilerOptions compilerOptions,
+                                       FlowModuleSourceProvider moduleSourceProvider,
+                                       FlowModuleLimits moduleLimits) {
         FlowLimits safeLimits = limits == null ? FlowLimits.DEFAULT : limits;
         FlowCompilerOptions safeOptions = compilerOptions == null
                 ? FlowCompilerOptions.DEFAULT : compilerOptions;
@@ -38,7 +56,8 @@ public final class FlowExecutionService {
         Workflow workflow = FlowSerializer.deserialize(submittedDocument, safeLimits);
         String normalizedDocument = FlowSerializer.serializeForStorage(workflow, safeLimits);
         FlowCompilationResult compilation = new FlowCompiler(
-                FlowNodeRegistry.builtIns(), safeOptions, safeLimits).compile(workflow);
+                FlowNodeRegistry.builtIns(), safeOptions, safeLimits,
+                moduleSourceProvider, moduleLimits).compile(workflow);
         return new PreparedFlow(normalizedDocument, compilation);
     }
 }
