@@ -37,14 +37,14 @@ Select a role before assigning a workflow. **DEL ROLE** removes the selected rol
 
 ## Assign a workflow to a group
 
-1. Open and save a RobOS Flow `.rflow` file in the normal Flow editor.
-2. Return to Task Manager → **FLEET**.
+1. Open a RobOS Flow `.rflow` file in the normal Flow editor.
+2. Save it, then return to Task Manager → **FLEET**.
 3. Select the target group and eligibility role.
-4. Choose **ASSIGN FLOW**.
+4. Choose **ASSIGN FLOW**. If the selected Flow has unsaved changes, the first click requests a save and does not assign anything. After the successful save acknowledgement arrives, choose **ASSIGN FLOW** again.
 
 The assignment uses the most recently focused open Flow window with a saved `.rflow` path. The server loads that robot's saved workflow, validates and compiles it independently for each eligible target, and saves the normalized document to the target robot before starting it.
 
-The server reports totals for **STARTED**, **SKIPPED**, **DUPLICATE** and **FAILED** targets. Unloaded or out-of-range robots are skipped. Robots that fail battery, upgrade, permission, manual-control or availability checks are not started. A module dependency missing from a target robot causes that target's validation to fail without blocking other eligible robots.
+The server reports totals for **STARTED**, **SKIPPED**, **DUPLICATE** and **FAILED** targets. Unloaded or out-of-range robots are skipped. Robots that fail battery, upgrade, permission, manual-control or availability checks are not started. A module dependency missing from a target robot causes that target's validation to fail without blocking other eligible robots. For loaded, accessible targets, the reason for a skip or failure is also appended to that robot's `logs/latest.log`; unloaded or out-of-range robots cannot receive an individual log entry.
 
 ## Coordination and recovery
 

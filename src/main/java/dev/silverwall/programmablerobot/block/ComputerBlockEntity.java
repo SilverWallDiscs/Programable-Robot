@@ -139,7 +139,6 @@ public final class ComputerBlockEntity extends BlockEntity {
 
     /** Returns robot files only for robots this viewer is allowed to access. */
     public synchronized String getExplorerEntries(ServerLevel level, UUID viewerId) {
-        StringBuilder entries = new StringBuilder(getExplorerEntries());
         Vec3 center = Vec3.atCenterOf(worldPosition);
         List<RobotEntity> nearby = level.getEntitiesOfClass(
                         RobotEntity.class, new AABB(worldPosition).inflate(35.0D),
@@ -152,26 +151,17 @@ public final class ComputerBlockEntity extends BlockEntity {
                 .limit(24)
                 .toList();
 
-        for (RobotEntity robot : nearby) {
+        List<ComputerExplorerSnapshot.RobotEntry> snapshot = nearby.stream().map(robot -> {
             String root = "@" + robot.getUUID();
-            String robotEntries = robot.getProgramExplorerEntries(root);
-            if (entries.length() + robotEntries.length() + root.length() + robot.getRobotName().length()
-                    + robot.getRobotColor().length() + robot.getAutomationLastEvent().length()
-                    + robot.getAutomationLastOutcome().length() + 96 > 7_900) break;
-            int batteryPercent = Math.round(100.0F * robot.getBatteryLevel() / Math.max(1, robot.getBatteryCapacity()));
-            entries.append("D|").append(root).append('|')
-                    .append(robot.getRobotName()).append('|')
-                    .append(robot.getRobotColor()).append('|')
-                    .append(robot.isRunning() ? "1" : "0").append('|')
-                    .append(Math.max(0, Math.min(100, batteryPercent))).append('|')
-                    .append(robot.isCharging() ? "1" : "0").append('|')
-                    .append(robot.getAutomationLastEvent()).append('|')
-                    .append(robot.getAutomationLastOutcome()).append('\n');
-            entries.append(robotEntries);
-        }
-        return entries.toString();
+            int batteryPercent = Math.round(100.0F * robot.getBatteryLevel()
+                    / Math.max(1, robot.getBatteryCapacity()));
+            return new ComputerExplorerSnapshot.RobotEntry(
+                    root, robot.getRobotName(), robot.getRobotColor(), robot.isRunning(),
+                    batteryPercent, robot.isCharging(), robot.getAutomationLastEvent(),
+                    robot.getAutomationLastOutcome(), robot.getProgramExplorerEntries(root));
+        }).toList();
+        return ComputerExplorerSnapshot.build(getExplorerEntries(), snapshot);
     }
-
     /** Returns the bounded saved fleet groups and roles for this computer. */
     public synchronized String getFleetProfileJson() {
         return fleetProfileJson;
