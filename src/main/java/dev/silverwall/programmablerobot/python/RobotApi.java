@@ -7,6 +7,11 @@ import dev.silverwall.programmablerobot.registry.ModBlocks;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.PlacementInfo;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.Container;
@@ -32,6 +37,7 @@ import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
@@ -52,10 +58,12 @@ import java.time.Duration;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public final class RobotApi {
     private final RobotEntity robot;
     private final net.minecraft.server.level.ServerLevel level;
+    private final ThreadLocal<Integer> actionTimeoutSeconds = ThreadLocal.withInitial(() -> 300);
 
     public RobotApi(RobotEntity robot, net.minecraft.server.level.ServerLevel level) {
         this.robot = robot;
@@ -612,17 +620,29 @@ public final class RobotApi {
 
     @HostAccess.Export
     public boolean moveTo(int x, int y, int z) {
-        BlockPos goal = new BlockPos(x, y, z);
-        List<Direction> path = onServer(() -> findSafePath(goal));
-        if (path == null) return false;
-        for (Direction direction : path) {
-            CompletableFuture<Boolean> action = onServer(() -> {
-                updateFacing(direction);
-                return robot.beginWalk(direction);
-            });
-            if (!awaitAction(action)) return false;
+        return moveTo(x, y, z, actionTimeoutSeconds.get());
+    }
+
+    /** Move with a bounded per-step timeout, used by saved routes and Flow nodes. */
+    @HostAccess.Export
+    public boolean moveTo(int x, int y, int z, int timeoutSeconds) {
+        int previousTimeout = actionTimeoutSeconds.get();
+        actionTimeoutSeconds.set(Math.max(1, Math.min(60, timeoutSeconds)));
+        try {
+            BlockPos goal = new BlockPos(x, y, z);
+            List<Direction> path = onServer(() -> findSafePath(goal));
+            if (path == null) return false;
+            for (Direction direction : path) {
+                CompletableFuture<Boolean> action = onServer(() -> {
+                    updateFacing(direction);
+                    return robot.beginWalk(direction);
+                });
+                if (!awaitAction(action)) return false;
+            }
+            return true;
+        } finally {
+            actionTimeoutSeconds.set(previousTimeout);
         }
-        return true;
     }
 
     @HostAccess.Export
@@ -959,6 +979,291 @@ public final class RobotApi {
         });
     }
 
+    /**
+     * Crafts through the server recipe registry using a simulated 3x3 crafting
+     * grid. Ingredients, remainders and output are committed together only when
+     * every resulting stack fits in the robot's inventory/hand.
+     *
+     * @return number of successful crafts (not number of output items)
+     */
+    @HostAccess.Export
+    public int craft(String recipeId, int amount) {
+        if (recipeId == null || recipeId.length() > 128
+                || !recipeId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || amount <= 0) return 0;
+        return onServer(() -> {
+            RecipeHolder<?> holder = level.getServer().getRecipeManager().getRecipes().stream()
+                    .filter(candidate -> candidate.id().toString().equals(recipeId))
+                    .findFirst().orElse(null);
+            if (holder == null || !(holder.value() instanceof CraftingRecipe recipe)) return 0;
+
+            List<ItemStack> working = copyRobotStorage();
+            int crafted = 0;
+            int requested = Math.min(16, amount);
+            for (int attempt = 0; attempt < requested; attempt++) {
+                List<ItemStack> trial = copyStacks(working);
+                CraftingInput input = createCraftingInput(recipe, trial);
+                if (input == null || !recipe.matches(input, level)) break;
+
+                ItemStack output = recipe.assemble(input);
+                if (output.isEmpty()) break;
+                for (ItemStack remainder : recipe.getRemainingItems(input)) {
+                    if (!remainder.isEmpty() && !insertIntoWorkingInventory(trial, remainder.copy())) {
+                        output = ItemStack.EMPTY;
+                        break;
+                    }
+                }
+                if (output.isEmpty() || !insertIntoWorkingInventory(trial, output.copy())) break;
+                working = trial;
+                crafted++;
+            }
+
+            if (crafted > 0) {
+                for (int slot = 0; slot < robot.getRobotInventory().size(); slot++) {
+                    robot.getRobotInventory().set(slot, working.get(slot));
+                }
+                robot.setRobotHand(working.get(working.size() - 1));
+                robot.appendLog("[CRAFT] Crafted " + crafted + " batch(es) of " + recipeId + ".");
+            }
+            return crafted;
+        });
+    }
+
+    private CraftingInput createCraftingInput(CraftingRecipe recipe, List<ItemStack> working) {
+        PlacementInfo placement = recipe.placementInfo();
+        if (placement == null || placement.isImpossibleToPlace()) return null;
+
+        List<ItemStack> grid = new ArrayList<>(Collections.nCopies(9, ItemStack.EMPTY));
+        var slotsToIngredients = placement.slotsToIngredientIndex();
+        List<Ingredient> ingredients = placement.ingredients();
+        for (int slot = 0; slot < Math.min(9, slotsToIngredients.size()); slot++) {
+            int ingredientIndex = slotsToIngredients.getInt(slot);
+            if (ingredientIndex == PlacementInfo.EMPTY_SLOT) continue;
+            if (ingredientIndex < 0 || ingredientIndex >= ingredients.size()) return null;
+            Ingredient ingredient = ingredients.get(ingredientIndex);
+            int sourceSlot = -1;
+            for (int index = 0; index < working.size(); index++) {
+                ItemStack candidate = working.get(index);
+                if (!candidate.isEmpty() && ingredient.test(candidate)) {
+                    sourceSlot = index;
+                    break;
+                }
+            }
+            if (sourceSlot < 0) return null;
+            ItemStack source = working.get(sourceSlot);
+            grid.set(slot, source.copyWithCount(1));
+            source.shrink(1);
+            if (source.isEmpty()) working.set(sourceSlot, ItemStack.EMPTY);
+        }
+        return CraftingInput.of(3, 3, grid);
+    }
+
+    private List<ItemStack> copyRobotStorage() {
+        List<ItemStack> copy = new ArrayList<>(robot.getRobotInventory().size() + 1);
+        for (ItemStack stack : robot.getRobotInventory()) copy.add(stack.copy());
+        copy.add(robot.getRobotHand().copy());
+        return copy;
+    }
+
+    private List<ItemStack> copyStacks(List<ItemStack> source) {
+        List<ItemStack> copy = new ArrayList<>(source.size());
+        for (ItemStack stack : source) copy.add(stack.copy());
+        return copy;
+    }
+
+    private boolean insertIntoWorkingInventory(List<ItemStack> slots, ItemStack incoming) {
+        if (incoming.isEmpty()) return true;
+        for (ItemStack existing : slots) {
+            if (!existing.isEmpty() && ItemStack.isSameItemSameComponents(existing, incoming)
+                    && existing.getCount() < existing.getMaxStackSize()) {
+                int moved = Math.min(incoming.getCount(), existing.getMaxStackSize() - existing.getCount());
+                existing.grow(moved);
+                incoming.shrink(moved);
+                if (incoming.isEmpty()) return true;
+            }
+        }
+        for (int index = 0; index < slots.size() && !incoming.isEmpty(); index++) {
+            if (slots.get(index).isEmpty()) {
+                int moved = Math.min(incoming.getCount(), incoming.getMaxStackSize());
+                slots.set(index, incoming.copyWithCount(moved));
+                incoming.shrink(moved);
+            }
+        }
+        return incoming.isEmpty();
+    }
+
+    @HostAccess.Export
+    public boolean retryAction(String action, String argument, int attempts, int timeoutSeconds) {
+        if (action == null || action.length() > 24) return false;
+        String selected = action.toLowerCase(Locale.ROOT);
+        String value = argument == null ? "" : argument.strip();
+        if (value.length() > 128) return false;
+        int boundedAttempts = Math.max(1, Math.min(5, attempts));
+        int boundedTimeout = Math.max(1, Math.min(60, timeoutSeconds));
+        int previousTimeout = actionTimeoutSeconds.get();
+        actionTimeoutSeconds.set(boundedTimeout);
+        try {
+            for (int attempt = 1; attempt <= boundedAttempts; attempt++) {
+                if (Thread.currentThread().isInterrupted() || robot.isRemoved()) return false;
+                boolean succeeded;
+                try {
+                    succeeded = switch (selected) {
+                        case "move" -> value.isEmpty() ? move() : move(value);
+                        case "move_to" -> retryMoveTo(value);
+                        case "break" -> break_block();
+                        case "place" -> place_block();
+                        case "harvest" -> harvest();
+                        case "home" -> home();
+                        case "fix" -> fix_position();
+                        case "use" -> {
+                            String response = value.isEmpty() ? use() : use(value);
+                            yield response.endsWith("successful");
+                        }
+                        default -> false;
+                    };
+                } catch (RuntimeException exception) {
+                    succeeded = false;
+                    String message = exception.getMessage() == null
+                            ? exception.getClass().getSimpleName() : exception.getMessage();
+                    final String safeMessage = message.substring(0, Math.min(message.length(), 180));
+                    level.getServer().execute(() -> {
+                        if (!robot.isRemoved()) robot.appendLog("[RETRY] " + safeMessage);
+                    });
+                }
+                if (succeeded) return true;
+                if (attempt < boundedAttempts) {
+                    try {
+                        Thread.sleep(250L);
+                    } catch (InterruptedException exception) {
+                        Thread.currentThread().interrupt();
+                        return false;
+                    }
+                }
+            }
+            return false;
+        } finally {
+            actionTimeoutSeconds.set(previousTimeout);
+        }
+    }
+
+    private boolean retryMoveTo(String coordinates) {
+        String[] parts = coordinates.split(",", -1);
+        if (parts.length != 3) return false;
+        try {
+            return moveTo(Integer.parseInt(parts[0].strip()),
+                    Integer.parseInt(parts[1].strip()),
+                    Integer.parseInt(parts[2].strip()), actionTimeoutSeconds.get());
+        } catch (NumberFormatException exception) {
+            return false;
+        }
+    }
+
+    /** Small, explicit recovery strategies; never accepts arbitrary commands. */
+    @HostAccess.Export
+    public boolean recover(String strategy) {
+        if (strategy == null) return false;
+        return switch (strategy.toLowerCase(Locale.ROOT)) {
+            case "stop" -> onServer(() -> {
+                robot.cancelRobotAction();
+                robot.setWandering(false, 0);
+                if (robot.isJetpackEnabled()) robot.setJetpackEnabled(false);
+                return true;
+            });
+            case "fix" -> fix_position();
+            case "home" -> home();
+            default -> false;
+        };
+    }
+
+    @HostAccess.Export
+    public boolean gpsMark(String name) {
+        return onServer(() -> {
+            RobotNavigationProfile profile = loadNavigationProfile();
+            BlockPos pos = robot.blockPosition();
+            boolean saved = profile.saveMarker(name, level.dimension().location().toString(),
+                    pos.getX(), pos.getY(), pos.getZ());
+            if (saved) saveNavigationProfile(profile);
+            return saved;
+        });
+    }
+
+    @HostAccess.Export
+    public String gpsGetJson(String name) {
+        return onServer(() -> {
+            RobotNavigationProfile.Position marker = loadNavigationProfile().marker(name);
+            return GSON.toJson(marker);
+        });
+    }
+
+    @HostAccess.Export
+    public String gpsListJson() {
+        return onServer(() -> GSON.toJson(loadNavigationProfile().markerNames()));
+    }
+
+    @HostAccess.Export
+    public boolean routeBegin(String name) {
+        return onServer(() -> {
+            RobotNavigationProfile profile = loadNavigationProfile();
+            BlockPos pos = robot.blockPosition();
+            boolean saved = profile.beginRoute(name, level.dimension().location().toString(),
+                    pos.getX(), pos.getY(), pos.getZ());
+            if (saved) saveNavigationProfile(profile);
+            return saved;
+        });
+    }
+
+    @HostAccess.Export
+    public boolean routeAdd(String name) {
+        return onServer(() -> {
+            RobotNavigationProfile profile = loadNavigationProfile();
+            BlockPos pos = robot.blockPosition();
+            boolean saved = profile.appendRoutePoint(name, level.dimension().location().toString(),
+                    pos.getX(), pos.getY(), pos.getZ());
+            if (saved) saveNavigationProfile(profile);
+            return saved;
+        });
+    }
+
+    @HostAccess.Export
+    public boolean routeFollow(String name) {
+        return routeFollow(name, 30);
+    }
+
+    @HostAccess.Export
+    public boolean routeFollow(String name, int timeoutSeconds) {
+        RobotNavigationProfile.Route route = onServer(() -> loadNavigationProfile().route(name));
+        if (route == null || !route.dimension().equals(level.dimension().location().toString())) return false;
+        int timeout = Math.max(1, Math.min(60, timeoutSeconds));
+        List<RobotNavigationProfile.Position> points = route.points();
+        for (RobotNavigationProfile.Position point : points) {
+            if (!route.dimension().equals(level.dimension().location().toString())
+                    || !moveTo(point.x(), point.y(), point.z(), timeout)) return false;
+        }
+        return true;
+    }
+
+    @HostAccess.Export
+    public boolean routeClear(String name) {
+        return onServer(() -> {
+            RobotNavigationProfile profile = loadNavigationProfile();
+            boolean removed = profile.clearRoute(name);
+            if (removed) saveNavigationProfile(profile);
+            return removed;
+        });
+    }
+
+    @HostAccess.Export
+    public String routeListJson() {
+        return onServer(() -> GSON.toJson(loadNavigationProfile().routeNames()));
+    }
+
+    private RobotNavigationProfile loadNavigationProfile() {
+        return RobotNavigationProfile.parse(robot.getProgramFile("config/navigation.json"));
+    }
+
+    private boolean saveNavigationProfile(RobotNavigationProfile profile) {
+        return robot.saveProgramFile("config/navigation.json", profile.toJson());
+    }
+
     @HostAccess.Export
     public void sleep(double seconds) {
         long millis = (long) (Math.max(0.0D, Math.min(30.0D, seconds)) * 1000.0D);
@@ -1017,8 +1322,12 @@ public final class RobotApi {
     }
 
     private boolean awaitAction(CompletableFuture<Boolean> action) {
+        int timeout = Math.max(1, Math.min(300, actionTimeoutSeconds.get()));
         try {
-            return action.get(300, TimeUnit.SECONDS);
+            return action.get(timeout, TimeUnit.SECONDS);
+        } catch (TimeoutException exception) {
+            level.getServer().execute(robot::cancelRobotAction);
+            return false;
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             level.getServer().execute(robot::cancelRobotAction);
