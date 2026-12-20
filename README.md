@@ -33,6 +33,10 @@ The explorer updates as robots enter or leave the 3-block range. A robot's files
 
 Python `print("hello")` writes only to that robot's `logs/latest.log`, not to chat. Use `say("hello")` when a script explicitly needs to broadcast a chat message. Python syntax is checked after each editor auto-save. Syntax and runtime errors are sent to the open computer editor with their source line highlighted in red; runtime exceptions also appear in that robot's log.
 
+## Robot fleet management
+
+See [RobOS Fleet Management](docs/robos/fleet-management.md) for groups, roles, batch workflow assignment and lease behavior.
+
 ## RobOS Flow templates
 
 Right-click an empty area inside a robot workspace or folder and choose **New workflow from template…**. Select a patrol, mining, farming, inventory-return, coordinate-route or recharge template, choose a new .rflow filename, and it opens in RobOS Flow after creation. Templates are ordinary editable workflow documents; adjust directions, items, coordinates and upgrade requirements before running them.
