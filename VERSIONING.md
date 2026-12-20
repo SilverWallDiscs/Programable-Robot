@@ -4,7 +4,7 @@ Programmable Robot follows **Semantic Versioning (SemVer)** with the format:
 
 `MAJOR.MINOR.PATCH`
 
-The current development line is **3.5.0**, on branch `v3.5.0`. The version is defined in one place: `mod_version` in `gradle.properties`.
+The current development line is **3.6.0**, on branch `v3.6.0`. The version is defined in one place: `mod_version` in `gradle.properties`.
 
 ## What each number means
 
