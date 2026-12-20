@@ -1,7 +1,7 @@
 # RobOS Flow roadmap
 
-**Current version:** `3.5.0` (in development)  
-**Version branch:** `v3.5.0`  
+**Current version:** `3.6.0` (in development)  
+**Version branch:** `v3.6.0`  
 **Version policy:** [VERSIONING.md](../../VERSIONING.md)  
 **Release status:** Not published; a matching Git tag is required to trigger the release workflow.
 
@@ -113,12 +113,12 @@
 - [x] Separate syntax validation from robot execution capacity and test bounded queue admission.
 
 ## Phase 13 — Robot fleet management
-- [ ] Add named groups and saved roles for accessible robots.
-- [ ] Support assigning the same validated workflow to multiple selected robots.
-- [ ] Add task assignment policies based on availability, battery, upgrades and permissions.
-- [ ] Add coordination primitives with explicit ownership/lease and timeout semantics.
-- [ ] Prevent two workflows from issuing conflicting actions to one robot.
-- [ ] Test partial failure, offline robots, duplicate task delivery and server restart recovery.
+- [x] Add named groups and saved roles for accessible robots.
+- [x] Support assigning the same validated workflow to multiple selected robots.
+- [x] Add task assignment policies based on availability, battery, upgrades and permissions.
+- [x] Add coordination primitives with explicit ownership/lease and timeout semantics.
+- [x] Prevent two workflows from issuing conflicting actions to one robot.
+- [x] Test partial failure, offline robots, duplicate task delivery and server restart recovery.
 
 ## Phase 14 — Expanded robot capabilities
 - [ ] Add crafting and supported workstation/container automation where the Minecraft API permits it.
