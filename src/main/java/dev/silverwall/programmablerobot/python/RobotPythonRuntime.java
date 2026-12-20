@@ -193,7 +193,8 @@ public final class RobotPythonRuntime {
         int validationToken = token.incrementAndGet();
         int sourceRevision = code.hashCode();
 
-        EXECUTOR.submit(() -> {
+        try {
+            EXECUTOR.submit(() -> {
             int line = 0;
             String message = "";
             try (Context context = Context.newBuilder("python")
@@ -221,7 +222,19 @@ public final class RobotPythonRuntime {
                         dev.silverwall.programmablerobot.network.RobotNetworking.virtualPath(robot, file),
                         resultLine, resultMessage, sourceRevision);
             });
-        });
+        } catch (RejectedExecutionException exception) {
+            level.getServer().execute(() -> {
+                if (player.isRemoved() || robot.isRemoved()) return;
+                net.minecraft.core.BlockPos computerPos = robot.getLinkedComputerPos();
+                if (computerPos == null || !level.hasChunkAt(computerPos) ||
+                        !(level.getBlockEntity(computerPos) instanceof ComputerBlockEntity)) return;
+                dev.silverwall.programmablerobot.network.RobotNetworking.sendDiagnostic(
+                        player, computerPos,
+                        dev.silverwall.programmablerobot.network.RobotNetworking.virtualPath(robot, file),
+                        0, "Runtime queue is full; syntax validation will retry after capacity is available.",
+                        sourceRevision);
+            });
+        }
     }
 
     public static void start(RobotEntity robot) {
@@ -277,6 +290,7 @@ public final class RobotPythonRuntime {
         try {
             submitted = EXECUTOR.submit(() -> {
             state.startedAtNanos = System.nanoTime();
+            if (flowTrace != null) flowTrace.started();
             serverLevel.getServer().execute(() -> {
                 if (!robot.isRemoved() && RUNS.get(id) == state) {
                     robot.setRuntimeMessage("RUNNING");
@@ -383,7 +397,6 @@ public final class RobotPythonRuntime {
             return false;
         }
 
-        if (flowTrace != null) flowTrace.started();
         if (EXECUTOR.getQueue().contains(submitted)) {
             robot.setRuntimeMessage("QUEUED FOR RUNTIME");
             robot.appendLog("[SCHEDULER] Program queued while runtime workers are busy.");
