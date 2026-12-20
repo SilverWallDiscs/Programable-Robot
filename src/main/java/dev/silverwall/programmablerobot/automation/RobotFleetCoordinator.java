@@ -1,6 +1,7 @@
 package dev.silverwall.programmablerobot.automation;
 
 import dev.silverwall.programmablerobot.entity.RobotEntity;
+import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import net.minecraft.server.level.ServerLevel;
 
 import java.nio.charset.StandardCharsets;
@@ -37,11 +38,10 @@ public final class RobotFleetCoordinator {
         if (robot == null || !(robot.level() instanceof ServerLevel level)) return;
         RobotFleetLeaseRegistry.Lease lease = LEASES.get(robot.getUUID(), level.getGameTime());
         if (lease == null) return;
-        if (!robot.isAlive() || !robot.isRunning()) {
-            LEASES.release(robot.getUUID(), lease.ownerId(), lease.taskId());
-            return;
-        }
-        LEASES.renew(robot.getUUID(), lease.ownerId(), lease.taskId(), level.getGameTime(), LEASE_TICKS);
+        boolean activeTask = RobotPythonRuntime.isFleetTaskActive(
+                robot, lease.ownerId(), lease.taskId());
+        LEASES.renewForActiveTask(robot.getUUID(), lease.ownerId(), lease.taskId(),
+                level.getGameTime(), LEASE_TICKS, robot.isAlive(), activeTask);
     }
 
     public static void releaseRobot(UUID robotId) {
