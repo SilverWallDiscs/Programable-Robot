@@ -34,7 +34,6 @@ public final class RobotAutomationManager {
         if (robot == null || !(robot.level() instanceof ServerLevel level) || !robot.isAlive()) return;
 
         RobotAutomationState state = robot.getAutomationState();
-        state.repair();
         long now = level.getGameTime();
         observePreviousRun(robot, state);
 

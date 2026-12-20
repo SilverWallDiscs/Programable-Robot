@@ -21,6 +21,7 @@ public final class RobotProgramLauncher {
         RobotMainProgramPolicy.EntryPoint entryPoint =
                 RobotMainProgramPolicy.select(robot.getProgramFiles());
 
+        boolean started;
         if (entryPoint == RobotMainProgramPolicy.EntryPoint.FLOW) {
             String document = robot.getProgramFile(RobotMainProgramPolicy.MAIN_FLOW);
             try {
@@ -32,7 +33,7 @@ public final class RobotProgramLauncher {
                     robot.setRuntimeMessage("AUTOMATION ERROR: main.rflow could not be saved");
                     return false;
                 }
-                RobotPythonRuntime.start(robot, prepared.compilation().source(),
+                started = RobotPythonRuntime.tryStart(robot, prepared.compilation().source(),
                         prepared.compilation().lineToNodeId(), RobotMainProgramPolicy.MAIN_FLOW);
             } catch (RuntimeException exception) {
                 String message = safe(exception.getMessage());
@@ -42,10 +43,10 @@ public final class RobotProgramLauncher {
                 return false;
             }
         } else {
-            RobotPythonRuntime.start(robot);
+            started = RobotPythonRuntime.tryStart(robot);
         }
 
-        if (!robot.isRunning()) {
+        if (!started) {
             robot.appendLog("[AUTOMATION] Main program did not acquire the robot for event '" + safeEvent + "'.");
             return false;
         }

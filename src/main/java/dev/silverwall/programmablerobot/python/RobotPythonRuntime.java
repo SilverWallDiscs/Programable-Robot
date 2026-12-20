@@ -198,8 +198,7 @@ public final class RobotPythonRuntime {
     }
 
     public static void start(RobotEntity robot) {
-        if (robot == null) return;
-        start(robot, robot.getMainPy());
+        tryStart(robot);
     }
 
     /**
@@ -207,21 +206,34 @@ public final class RobotPythonRuntime {
      * through the same isolated, throttled runtime without modifying main.py.
      */
     public static void start(RobotEntity robot, String programSource) {
-        start(robot, programSource, null, null);
+        tryStart(robot, programSource);
     }
 
-    /** Runs server-compiled Flow source while streaming source-map transitions to RobOS. */
+    /** Compatibility wrapper for callers that do not need admission status. */
     public static void start(RobotEntity robot, String programSource,
                              Map<Integer, String> flowSourceMap, String flowFile) {
+        tryStart(robot, programSource, flowSourceMap, flowFile);
+    }
+
+    public static boolean tryStart(RobotEntity robot) {
+        return robot != null && tryStart(robot, robot.getMainPy(), null, null);
+    }
+
+    public static boolean tryStart(RobotEntity robot, String programSource) {
+        return tryStart(robot, programSource, null, null);
+    }
+
+    public static boolean tryStart(RobotEntity robot, String programSource,
+                                   Map<Integer, String> flowSourceMap, String flowFile) {
         if (robot == null || !(robot.level() instanceof ServerLevel serverLevel) ||
-                programSource == null || programSource.length() > 32_768) return;
+                programSource == null || programSource.length() > 32_768) return false;
 
         UUID id = robot.getUUID();
         RunState state = new RunState();
-        if (RUNS.putIfAbsent(id, state) != null) return;
+        if (RUNS.putIfAbsent(id, state) != null) return false;
         if (!robot.tryBeginProgram()) {
             RUNS.remove(id, state);
-            return;
+            return false;
         }
 
         FlowTraceBridge flowTrace = flowSourceMap == null || flowSourceMap.isEmpty()
@@ -322,6 +334,7 @@ public final class RobotPythonRuntime {
                 });
             }
         });
+        return true;
     }
 
     public static void stop(RobotEntity robot) {
