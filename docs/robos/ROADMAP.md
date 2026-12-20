@@ -1,0 +1,198 @@
+# RobOS roadmap
+
+**Target branch:** `v3.9.0`  
+**Status:** In development  
+**Scope:** RobOS desktop, computer block, Python editor, applications, documentation and Robot Fleet reliability.
+
+This roadmap tracks the next integrated RobOS improvement cycle. The existing RobOS Flow development roadmap is complete and is not continued here; Flow-specific changes in this roadmap are limited to the listed editor usability improvements and regression coverage.
+
+## Development principles
+
+- Work directly on `v3.9.0`; do not merge into `main` as part of this work.
+- Complete and verify each phase before starting dependent work.
+- Preserve server authority for robot access, files, fleet assignments and program execution.
+- Keep computer-owned desktop files separate from robot-owned workspaces.
+- Prefer shared UI components and registries over duplicated implementations.
+- Add regression tests for every fixed bug and bounded behavior for client/server payloads and persisted data.
+- Do not remove old resources or formats until their replacement has been verified and any required migration is complete.
+
+## Phase 1 — Critical fixes and reliability
+
+**Goal:** Fix existing behavior before expanding the desktop.
+
+- [ ] Fix Python execution so Run on a selected `.py` file executes that Python file and never silently runs its paired `.rflow` file.
+- [ ] Keep the default entry-point policy explicit: root `main.rflow` may remain the automatic default when present, but the explicit Run Python action must always execute `main.py` (or the selected Python file).
+- [ ] Fix initial RobOS discovery so every robot the current player is authorized to see is present as soon as the desktop opens, including robots protected by Security Lock when the viewer is authorized.
+- [ ] Make the initial computer-open response contain a consistent robot/explorer snapshot; do not require a manual desktop refresh to populate icons.
+- [ ] Audit Robot Fleet end to end: saved groups and roles, candidate selection, task assignment, execution requests, coordination leases, status updates, partial failure and recovery.
+- [ ] Fix the specific Fleet operations that fail and add tests for their expected behavior instead of treating the existing unit tests as sufficient proof of integration.
+- [ ] Add regression tests for Python-vs-Flow dispatch, authorized/unauthorized locked robots and Fleet assignment/execution paths.
+
+**Acceptance criteria**
+- Running a `.py` file never dispatches its paired `.rflow` file.
+- Desktop robot icons are correct on the first open and remain permission-filtered.
+- Fleet operations work with online, offline, busy, low-battery and partially failing robots.
+
+## Phase 2 — Desktop filesystem and context menus
+
+**Goal:** Make the RobOS desktop a usable workspace, not just a launcher for robot files.
+
+- [ ] Introduce a computer-owned desktop filesystem with persistent files and directories.
+- [ ] Keep desktop files separate from each robot's workspace and from bundled read-only documentation resources.
+- [ ] Add a desktop-background right-click menu with New File, New Folder, Refresh and relevant desktop actions.
+- [ ] Support creating, opening, renaming, editing, moving and deleting desktop files and folders where appropriate.
+- [ ] Extend context menus to work consistently on desktop icons, empty desktop space, workspace folders and workspace files.
+- [ ] Ensure right-clicking a file or folder selects the intended target before showing its actions.
+- [ ] Add safe path normalization, name validation, storage limits and server-side authorization for persisted computer files.
+- [ ] Preserve existing robot workspace operations and their permission checks.
+
+**Acceptance criteria**
+- Players can create and manage files and folders on the desktop without selecting a robot.
+- Computer-owned files persist across closing/reopening RobOS and server restarts.
+- Desktop files cannot be mistaken for robot program files or bypass robot access checks.
+
+## Phase 3 — Python editor improvements
+
+**Goal:** Make editing Python comfortable and predictable.
+
+- [ ] Extract or build a dedicated `RobOSCodeEditor` component so editor behavior is not scattered through the screen implementation.
+- [ ] Add syntax highlighting for Python keywords, strings, comments, numbers, operators, built-ins and known Robot API functions.
+- [ ] Implement Tab indentation and Shift+Tab dedentation for selected lines and the current line.
+- [ ] Implement smart Enter behavior: preserve the current indentation and add one indentation level after block headers such as `if`, `for`, `while`, `def`, `class`, `try` and `with`.
+- [ ] Handle block indentation and dedentation without corrupting the cursor, selection or line endings.
+- [ ] Add Tab-based completion for recognized keywords and common prefixes (for example, `whi` → `while` and `pri` → `print`).
+- [ ] Provide completion suggestions for available Robot API functions and their signatures where possible.
+- [ ] Define predictable completion behavior: accept a suggestion when one is selected; otherwise use a deterministic best match and preserve normal Tab indentation when no completion applies.
+- [ ] Preserve editing, selection, scrolling, save, autosave and run behavior for large files within existing limits.
+
+**Acceptance criteria**
+- Indentation works for nested blocks and selected lines.
+- Completion does not unexpectedly replace text or steal normal editor input.
+- Highlighting and completion are driven by a shared, maintainable Python token/API definition.
+
+## Phase 4 — Window manager, Flow zoom and Settings app
+
+**Goal:** Give RobOS consistent window management and user-configurable presentation.
+
+### Window manager
+- [ ] Add resize hit regions for all window edges and corners.
+- [ ] Support dragging edges and corners with the expected horizontal, vertical and diagonal resize behavior.
+- [ ] Enforce sensible minimum dimensions and keep windows reachable within the desktop work area.
+- [ ] Keep maximize, restore, minimize, focus order and editor-widget layout correct after resizing.
+- [ ] Ensure active drag/resize operations do not conflict with text selection, Flow canvas panning or node dragging.
+
+### Flow editor usability
+- [ ] Expand the zoom-out range so large workflows can be viewed at a useful overview scale.
+- [ ] Keep zoom centered around the cursor and preserve pan behavior.
+- [ ] Add or improve a Fit to View action if needed so the complete graph can be framed quickly.
+- [ ] Verify node hit-testing, selection, wires, minimap and inspector behavior at extreme zoom levels.
+
+### Settings application
+- [ ] Add a Settings application to the RobOS desktop.
+- [ ] Add selectable desktop themes and accent colors using the shared RobOS theme system.
+- [ ] Add an overall UI scale setting for text, icons and app controls.
+- [ ] Add window-size and application-density preferences so users can choose a larger or more compact layout.
+- [ ] Apply settings consistently to existing and newly opened windows.
+- [ ] Persist preferences in the appropriate client-side configuration; do not store purely visual preferences in robot program files.
+- [ ] Validate settings and provide safe defaults/reset behavior.
+
+**Acceptance criteria**
+- Windows can be resized from edges and corners without breaking their contents.
+- Flow graphs remain usable at both overview and detail zoom levels.
+- Settings survive a client restart and do not affect server-side robot execution.
+
+## Phase 5 — Computer model, collision and interaction
+
+**Goal:** Replace the temporary computer model and make the world interaction match the complete model.
+
+- [ ] Migrate `robos_pc.bbmodel`, `robos_pc.png` and `robos_pc_screen.png` from `Temporal_file/new computer model and textures` into permanent project/resource locations.
+- [ ] Use the permanent Blockbench model and texture paths from code and resource definitions.
+- [ ] Update model, blockstate, item model, render layers and texture references to match the new model.
+- [ ] Verify orientation and appearance for every supported horizontal facing direction.
+- [ ] Remove all code, build, resource and documentation references to `Temporal_file`.
+- [ ] Replace the current simplified collision/selection geometry with shapes matching the new computer's physical footprint.
+- [ ] Ensure both halves of the computer have correct collision and selection behavior.
+- [ ] Allow interaction with any intended clickable part of the computer to open the same RobOS instance and target the same Block Entity.
+- [ ] Preserve correct placement checks, neighbor updates, removal/drop behavior and cleanup when either half is broken.
+- [ ] Add tests or an in-game verification checklist for placement, collision, selection, interaction and chunk unload/reload.
+
+**Acceptance criteria**
+- The new computer model loads only from permanent resource locations.
+- Players can collide with and interact with the intended surfaces of the complete computer.
+- Breaking either half cannot leave an invalid or inaccessible computer.
+
+## Phase 6 — Interactive Documentation Browser
+
+**Goal:** Replace the RTF help experience with a searchable, navigable documentation app inside RobOS.
+
+- [ ] Convert the existing Documentation desktop app into a fake in-world web browser/documentation viewer; no external internet connection is required.
+- [ ] Build a browser-like layout with a top navigation/header area, page title or address field, category sidebar, search field and scrollable content area.
+- [ ] Support internal page navigation, back/forward where practical, category indexes, search results and clickable cross-references.
+- [ ] Render readable headings, paragraphs, code examples, tables, callouts and copy-code actions.
+- [ ] Document the Python Robot API, including function signatures, parameters, return values, required upgrades, behavior and examples (for example `name()`, `move()`, `look()`, `break()` and `use()`).
+- [ ] Include documentation for sensors, movement, world interaction, inventory, files, automation, upgrades, Robot Fleet, RobOS Flow, MCP setup and administration.
+- [ ] Migrate the useful information from all existing RTF help pages, tutorials and examples before removing their old references.
+- [ ] Generate or validate API reference sections from the actual Robot API/registry definitions where possible, avoiding a manually duplicated API catalog.
+- [ ] Reuse the Flow node registry for node documentation and keep generated documentation checks in the build.
+- [ ] Include beginner tutorials, complete examples, troubleshooting and permission/Security Lock explanations.
+- [ ] Keep bundled documentation read-only and versioned with the mod.
+
+**Acceptance criteria**
+- Documentation opens from the desktop and works fully offline inside RobOS.
+- Users can search for a function and navigate to its reference and examples.
+- Documented APIs, parameters and Flow nodes match the implementation.
+
+## Phase 7 — Small RobOS applications and games
+
+**Goal:** Add lightweight apps that make the desktop feel like a complete operating environment.
+
+### Minesweeper
+- [ ] Add a Minesweeper app with configurable board sizes/difficulty.
+- [ ] Implement mine placement, adjacent-mine counts, reveal, flood reveal, flags, win/loss states and restart.
+- [ ] Add a timer and mine counter.
+- [ ] Keep the game responsive to window resizing and UI scale changes.
+
+### Snake
+- [ ] Add a Snake app with keyboard controls, food spawning, collision, score and restart.
+- [ ] Add difficulty/speed progression and a game-over state.
+- [ ] Keep movement on a controlled tick/update interval rather than per-frame unbounded work.
+- [ ] Keep both games client-side; they must not consume robot runtime workers or create unnecessary server traffic.
+- [ ] Integrate both apps with normal window focus, minimize, restore, close and resize behavior.
+- [ ] Optionally persist local best scores in client preferences.
+
+**Acceptance criteria**
+- Both games launch from desktop icons and behave correctly while other RobOS windows are open.
+- Game updates remain bounded and independent of server-side robot execution.
+
+## Phase 8 — Integration, regression and release readiness
+
+**Goal:** Verify the complete RobOS experience as one system.
+
+- [ ] Test opening RobOS with multiple authorized robots, including Security Lock cases, without manual refresh.
+- [ ] Test Python files, Flow files, paired `.py`/`.rflow` files, explicit Run actions, save and stop.
+- [ ] Test desktop file creation, editing, moving, deletion and persistence across client/server restarts.
+- [ ] Test Python syntax highlighting, indentation, completion, selection and large-file behavior.
+- [ ] Test resizing, maximizing, minimizing, UI scales, themes and all Settings preferences.
+- [ ] Test Flow zoom, panning, node hit-testing, wires, minimap and debugging visuals.
+- [ ] Test the new computer model, all collision/selection surfaces, both block halves, drops and chunk reload.
+- [ ] Test Documentation Browser search, navigation, examples and API accuracy.
+- [ ] Test Minesweeper and Snake at different window sizes and while other apps are active.
+- [ ] Run Robot Fleet integration tests with offline, busy, low-battery, unauthorized and partially failing robots.
+- [ ] Run the full Gradle test/build pipeline and confirm GitHub Actions passes.
+- [ ] Review logs for client exceptions, server exceptions, malformed packets, data migration failures and resource-loading errors.
+- [ ] Update README, changelog, admin documentation and version notes for the completed work.
+
+## Recommended execution order
+
+1. Phase 1 — Critical fixes and reliability.
+2. Phase 2 — Desktop filesystem and context menus.
+3. Phase 3 — Python editor improvements.
+4. Phase 4 — Window manager, Flow zoom and Settings app.
+5. Phase 5 — Computer model, collision and interaction.
+6. Phase 6 — Interactive Documentation Browser.
+7. Phase 7 — Small RobOS applications and games.
+8. Phase 8 — Integration, regression and release readiness.
+
+## Definition of done
+
+A phase is complete only when its implementation, relevant automated tests and in-game verification are finished, its acceptance criteria pass, and this file is updated. A feature that merely compiles is not considered complete.
