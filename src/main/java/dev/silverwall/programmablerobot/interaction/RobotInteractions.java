@@ -54,7 +54,7 @@ public final class RobotInteractions {
             String status = robot == null ? "NO ROBOT CONNECTED" : robot.getRuntimeMessage();
             ServerPlayNetworking.send(serverPlayer,
                     new ComputerOpenPayload(pos, "help/info.rtf", computer.readFile("help/info.rtf"), status,
-                            computer.getExplorerEntries(serverLevel)));
+                            computer.getExplorerEntries(serverLevel, serverPlayer.getUUID())));
             return InteractionResult.SUCCESS;
         });
 
