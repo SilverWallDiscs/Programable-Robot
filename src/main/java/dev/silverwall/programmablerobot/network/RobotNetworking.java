@@ -201,9 +201,21 @@ public final class RobotNetworking {
 
             if (action.equals("save")) {
                 RobotRoute route = resolveRoute(player, level, pos, file);
-                if (route == null || payload.code().length() >
-                        (route.path().endsWith(".rflow") ? 1_048_576 : 32_768) ||
-                        !route.robot().saveProgramFile(route.path(), payload.code())) return;
+                if (route == null) return;
+
+                String currentContent = route.robot().getProgramFile(route.path());
+                int maximumLength = route.path().endsWith(".rflow") ? 1_048_576 : 32_768;
+                if (payload.code() == null || payload.code().length() > maximumLength) {
+                    send(player, level, computer, file, currentContent,
+                            "SAVE REJECTED: FILE SIZE LIMIT EXCEEDED");
+                    return;
+                }
+                if (!route.robot().saveProgramFile(route.path(), payload.code())) {
+                    send(player, level, computer, file, currentContent,
+                            "SAVE FAILED: INVALID FILE OR ROBOT STORAGE LIMIT");
+                    return;
+                }
+
                 send(player, level, computer, file, route.robot().getProgramFile(route.path()), status(route.robot()));
                 if (route.path().endsWith(".py")) {
                     RobotPythonRuntime.validateSyntax(level, player, route.robot(), route.path(), payload.code());
