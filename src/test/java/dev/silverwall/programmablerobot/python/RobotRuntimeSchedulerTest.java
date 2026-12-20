@@ -8,10 +8,29 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RobotRuntimeSchedulerTest {
+
+    @Test
+    void syntaxValidationHasSeparateBoundedCapacity() {
+        ThreadPoolExecutor runtime = RobotRuntimeScheduler.create();
+        ThreadPoolExecutor validation = RobotRuntimeScheduler.createValidationExecutor();
+        try {
+            assertNotSame(runtime, validation);
+            assertEquals(RobotRuntimeScheduler.WORKER_COUNT, runtime.getCorePoolSize());
+            assertEquals(RobotRuntimeScheduler.QUEUE_CAPACITY, runtime.getQueue().remainingCapacity());
+            assertEquals(RobotRuntimeScheduler.VALIDATION_WORKER_COUNT, validation.getCorePoolSize());
+            assertEquals(RobotRuntimeScheduler.VALIDATION_QUEUE_CAPACITY,
+                    validation.getQueue().remainingCapacity());
+        } finally {
+            runtime.shutdownNow();
+            validation.shutdownNow();
+        }
+    }
+
     @Test
     void runtimeQueueIsBoundedBehindTwoWorkers() throws Exception {
         ThreadPoolExecutor executor = RobotRuntimeScheduler.create();
