@@ -210,6 +210,8 @@ tasks.register("verifyFlowNodeDocs", JavaExec) {
 tasks.named("check") {
     dependsOn tasks.named("verifyFlowNodeDocs")
     dependsOn tasks.named("compileGametestJava")
+    // Run the live server GameTests in CI instead of only compiling their source set.
+    dependsOn tasks.named("runGameTest")
 }
 
 
