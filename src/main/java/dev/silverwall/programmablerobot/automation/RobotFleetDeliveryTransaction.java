@@ -13,6 +13,7 @@ import java.util.function.Predicate;
 public final class RobotFleetDeliveryTransaction {
     public enum Status {
         STARTED,
+        DUPLICATE,
         PROFILE_PERSIST_FAILED,
         WORKFLOW_SAVE_FAILED,
         RUNTIME_REJECTED,
@@ -41,6 +42,10 @@ public final class RobotFleetDeliveryTransaction {
         final String committedProfile;
         try {
             previousProfile = RobotFleetProfile.serialize(RobotFleetProfile.parse(rawProfile));
+            if (RobotFleetProfile.wasTaskDelivered(previousProfile, requestId, robotId)) {
+                return new Result(Status.DUPLICATE,
+                        "Duplicate assignment request ignored; this robot already received the task.");
+            }
             committedProfile = RobotFleetProfile.recordTaskDelivery(previousProfile, requestId, robotId);
         } catch (RuntimeException exception) {
             return new Result(Status.OPERATION_FAILED,
@@ -49,9 +54,8 @@ public final class RobotFleetDeliveryTransaction {
 
         try {
             if (!persistProfile.test(committedProfile)) {
-                return rollback(Status.PROFILE_PERSIST_FAILED,
-                        "Failed: the computer could not persist the delivery marker.",
-                        previousProfile, committedProfile, requestId, robotId, persistProfile);
+                return new Result(Status.PROFILE_PERSIST_FAILED,
+                        "Failed: the computer could not persist the delivery marker.");
             }
             if (!saveWorkflow.getAsBoolean()) {
                 return rollback(Status.WORKFLOW_SAVE_FAILED,
