@@ -56,7 +56,10 @@ public final class RobOSScreen extends Screen {
                                   boolean charging, boolean remote, String state, String programFile,
                                   String defaultEntry, long runtimeMillis, int queuePosition,
                                   String activeNode, String recentLog, String lastError,
-                                  String lastEvent, String lastOutcome) {}
+                                  String lastEvent, String lastOutcome, String upgrades) {}
+    private record FleetGroupInfo(String name, List<String> members) {}
+    private record FleetRoleInfo(String name, int minimumBattery, List<String> requiredUpgrades,
+                                  boolean requireIdle) {}
     private record FileInfo(String path, String name, boolean directory) {}
     private record Point(int x, int y) {}
 
@@ -68,6 +71,14 @@ public final class RobOSScreen extends Screen {
     private final BlockPos computerPos;
     private final List<RobotInfo> robots = new ArrayList<>();
     private final List<TaskRobotInfo> taskManagerRobots = new ArrayList<>();
+    private final List<FleetGroupInfo> fleetGroups = new ArrayList<>();
+    private final List<FleetRoleInfo> fleetRoles = new ArrayList<>();
+    private final Set<String> fleetSelectedRobotRoots = new LinkedHashSet<>();
+    private boolean fleetManagerMode;
+    private String fleetSelectedGroup = "";
+    private String fleetSelectedRole = "";
+    private int fleetGroupScroll;
+    private int fleetRoleScroll;
     private int taskWorkersActive;
     private int taskWorkerCapacity = 2;
     private int taskQueuedRuns;
@@ -195,6 +206,41 @@ public final class RobOSScreen extends Screen {
             taskQueuedRuns = Math.max(0, jsonInt(root, "queuedRuns", 0));
             taskQueueCapacity = Math.max(1, jsonInt(root, "queueCapacity", 32));
 
+            fleetGroups.clear();
+            JsonArray groupEntries = root.has("groups") && root.get("groups").isJsonArray()
+                    ? root.getAsJsonArray("groups") : new JsonArray();
+            for (JsonElement element : groupEntries) {
+                if (!element.isJsonObject() || fleetGroups.size() >= 16) continue;
+                JsonObject group = element.getAsJsonObject();
+                List<String> members = new ArrayList<>();
+                JsonArray ids = group.has("robots") && group.get("robots").isJsonArray()
+                        ? group.getAsJsonArray("robots") : new JsonArray();
+                for (JsonElement id : ids) {
+                    if (id.isJsonPrimitive() && id.getAsJsonPrimitive().isString()
+                            && id.getAsString().length() <= 36) members.add(id.getAsString());
+                }
+                fleetGroups.add(new FleetGroupInfo(jsonString(group, "name", "Group"), List.copyOf(members)));
+            }
+
+            fleetRoles.clear();
+            JsonArray roleEntries = root.has("roles") && root.get("roles").isJsonArray()
+                    ? root.getAsJsonArray("roles") : new JsonArray();
+            for (JsonElement element : roleEntries) {
+                if (!element.isJsonObject() || fleetRoles.size() >= 16) continue;
+                JsonObject role = element.getAsJsonObject();
+                List<String> required = new ArrayList<>();
+                JsonArray upgrades = role.has("requiredUpgrades") && role.get("requiredUpgrades").isJsonArray()
+                        ? role.getAsJsonArray("requiredUpgrades") : new JsonArray();
+                for (JsonElement upgrade : upgrades) {
+                    if (upgrade.isJsonPrimitive() && upgrade.getAsJsonPrimitive().isString()) {
+                        required.add(upgrade.getAsString());
+                    }
+                }
+                fleetRoles.add(new FleetRoleInfo(jsonString(role, "name", "Role"),
+                        Math.max(0, Math.min(100, jsonInt(role, "minimumBattery", 0))),
+                        List.copyOf(required), jsonBoolean(role, "requireIdle", true)));
+            }
+
             taskManagerRobots.clear();
             JsonArray entries = root.has("robots") && root.get("robots").isJsonArray()
                     ? root.getAsJsonArray("robots") : new JsonArray();
@@ -219,11 +265,18 @@ public final class RobOSScreen extends Screen {
                         jsonString(entry, "recentLog", ""),
                         jsonString(entry, "lastError", ""),
                         jsonString(entry, "lastEvent", ""),
-                        jsonString(entry, "lastOutcome", "")
+                        jsonString(entry, "lastOutcome", ""),
+                        jsonString(entry, "upgrades", "")
                 ));
             }
             taskManagerRobots.sort(Comparator.comparing(TaskRobotInfo::name,
                     String.CASE_INSENSITIVE_ORDER));
+            if (!fleetGroups.isEmpty() && fleetGroups.stream().noneMatch(g -> g.name().equals(fleetSelectedGroup))) {
+                fleetSelectedGroup = "";
+            }
+            if (!fleetRoles.isEmpty() && fleetRoles.stream().noneMatch(r -> r.name().equals(fleetSelectedRole))) {
+                fleetSelectedRole = "";
+            }
         } catch (RuntimeException ignored) {
             // Ignore malformed or stale monitoring data without interrupting the desktop.
         }
@@ -1299,7 +1352,7 @@ public final class RobOSScreen extends Screen {
     }
 
     private void openNameDialog(String type, String robotRoot, String directory) {
-        if (robotRoot == null) {
+        if (robotRoot == null && (type == null || !type.startsWith("fleet-"))) {
             status = "OPEN A ROBOT FILES WINDOW FIRST";
             return;
         }
@@ -1339,7 +1392,8 @@ public final class RobOSScreen extends Screen {
                 .setShowBackground(true)
                 .setShowDecorations(false)
                 .build(font, 216, 20, Component.literal("Name"));
-        nameDialogWidget.setCharacterLimit(nameDialogType != null
+        nameDialogWidget.setCharacterLimit("fleet-role".equals(nameDialogType) ? 96
+                : nameDialogType != null
                 && (nameDialogType.equals("flow-parameter") || nameDialogType.equals("flow-search")
                 || nameDialogType.equals("flow-comment") || nameDialogType.equals("flow-frame")) ? 512 : 64);
         nameDialogWidget.setLineLimit(1);
@@ -1353,6 +1407,70 @@ public final class RobOSScreen extends Screen {
         if (!nameDialogOpen || nameDialogWidget == null) return;
         String name = nameDialogWidget.getValue() == null ? "" : nameDialogWidget.getValue().strip();
 
+        if ("fleet-group".equals(nameDialogType)) {
+            if (!name.matches("[A-Za-z0-9 _.-]{1,32}") || name.equals(".") || name.equals("..")) {
+                status = "GROUP NAME MUST BE 1–32 SAFE CHARACTERS";
+                return;
+            }
+            JsonObject request = new JsonObject();
+            request.addProperty("name", name);
+            JsonArray members = new JsonArray();
+            for (String root : fleetSelectedRobotRoots) {
+                if (!root.startsWith("@")) continue;
+                String rawId = root.substring(1);
+                try { members.add(java.util.UUID.fromString(rawId).toString()); }
+                catch (IllegalArgumentException ignored) { }
+            }
+            request.add("robots", members);
+            ClientPlayNetworking.send(new ComputerActionPayload(
+                    computerPos, "fleet_group_save", "", request.toString()));
+            fleetSelectedGroup = name;
+            status = "SAVING FLEET GROUP " + name;
+            closeNameDialog();
+            return;
+        }
+
+        if ("fleet-role".equals(nameDialogType)) {
+            String[] parts = name.split("\\|", 3);
+            String roleName = parts.length > 0 ? parts[0].strip() : "";
+            if (!roleName.matches("[A-Za-z0-9 _.-]{1,32}") || roleName.equals(".") || roleName.equals("..")
+                    || parts.length < 2) {
+                status = "USE RoleName|minimumBattery|upgrade1,upgrade2";
+                return;
+            }
+            int minimumBattery;
+            try { minimumBattery = Integer.parseInt(parts[1].strip()); }
+            catch (NumberFormatException exception) {
+                status = "BATTERY MUST BE A NUMBER FROM 0 TO 100";
+                return;
+            }
+            if (minimumBattery < 0 || minimumBattery > 100) {
+                status = "BATTERY MUST BE BETWEEN 0 AND 100";
+                return;
+            }
+            JsonObject request = new JsonObject();
+            request.addProperty("name", roleName);
+            request.addProperty("minimumBattery", minimumBattery);
+            request.addProperty("requireIdle", true);
+            JsonArray required = new JsonArray();
+            if (parts.length == 3 && !parts[2].isBlank()) {
+                for (String raw : parts[2].split(",")) {
+                    String upgrade = raw.strip().toLowerCase(java.util.Locale.ROOT);
+                    if (!upgrade.matches("[a-z0-9_]{1,32}")) {
+                        status = "INVALID UPGRADE ID: " + shorten(upgrade, 32);
+                        return;
+                    }
+                    required.add(upgrade);
+                }
+            }
+            request.add("requiredUpgrades", required);
+            ClientPlayNetworking.send(new ComputerActionPayload(
+                    computerPos, "fleet_role_save", "", request.toString()));
+            fleetSelectedRole = roleName;
+            status = "SAVING FLEET ROLE " + roleName;
+            closeNameDialog();
+            return;
+        }
 
         if ("flow-template".equals(nameDialogType)) {
             if (nameDialogRobotRoot == null || selectedFlowTemplateId == null) {
@@ -1566,14 +1684,18 @@ public final class RobOSScreen extends Screen {
         graphics.fill(x - 2, y - 2, x + 264, y + 126, 0xB0000000);
         graphics.fill(x, y, x + 260, y + 122, 0xF00B1C2B);
         graphics.fill(x, y, x + 260, y + 2, RobOSTheme.CYAN);
-        String title = "flow-parameter".equals(nameDialogType) ? "EDIT NODE PARAMETER"
+        String title = "fleet-group".equals(nameDialogType) ? "CREATE FLEET GROUP"
+                : "fleet-role".equals(nameDialogType) ? "SAVE FLEET ROLE"
+                : "flow-parameter".equals(nameDialogType) ? "EDIT NODE PARAMETER"
                 : "flow-search".equals(nameDialogType) ? "SEARCH FLOW NODES"
                 : "flow-comment".equals(nameDialogType) ? "EDIT WORKFLOW COMMENT"
                 : "flow-frame".equals(nameDialogType) ? "RENAME WORKFLOW GROUP"
                 : "flow-export".equals(nameDialogType) ? "EXPORT PYTHON FILE"
                 : nameDialogType.equals("folder") ? "CREATE FOLDER" : "CREATE FILE";
         graphics.text(font, title, x + 12, y + 12, RobOSTheme.CYAN, false);
-        String label = "flow-parameter".equals(nameDialogType) ? "Value (validated by node type)"
+        String label = "fleet-group".equals(nameDialogType) ? "Group name (selected robots are saved)"
+                : "fleet-role".equals(nameDialogType) ? "Role|minimum battery %|upgrade IDs (scanner,long_arm)"
+                : "flow-parameter".equals(nameDialogType) ? "Value (validated by node type)"
                 : "flow-search".equals(nameDialogType) ? "Filter by node name, ID or description"
                 : "flow-comment".equals(nameDialogType) ? "Comment text"
                 : "flow-frame".equals(nameDialogType) ? "Group title"
@@ -2276,7 +2398,8 @@ public final class RobOSScreen extends Screen {
     private void drawTaskManager(GuiGraphicsExtractor graphics, RobOSWindow window) {
         int x = window.x + 12;
         int y = window.y + 38;
-        graphics.text(font, "PROCESS OVERVIEW", x, y, RobOSTheme.CYAN, false);
+        graphics.text(font, fleetManagerMode ? "ROBOT FLEET" : "PROCESS OVERVIEW",
+                x, y, RobOSTheme.CYAN, false);
 
         String capacity = "WORKERS " + taskWorkersActive + "/" + taskWorkerCapacity
                 + "   QUEUE " + taskQueuedRuns + "/" + taskQueueCapacity;
@@ -2285,6 +2408,14 @@ public final class RobOSScreen extends Screen {
         graphics.text(font, capacity, x, y + 17, capacityColor, false);
         int refreshX = window.x + window.width - 84;
         drawActionButton(graphics, refreshX, y - 2, 72, "REFRESH", RobOSTheme.CYAN);
+        int fleetX = window.x + window.width - 146;
+        drawActionButton(graphics, fleetX, y - 2, 56,
+                fleetManagerMode ? "TASKS" : "FLEET",
+                fleetManagerMode ? RobOSTheme.AMBER : RobOSTheme.CYAN);
+        if (fleetManagerMode) {
+            drawFleetManager(graphics, window);
+            return;
+        }
 
         int rowTop = y + 42;
         int rowHeight = 78;
@@ -2365,6 +2496,234 @@ public final class RobOSScreen extends Screen {
         }
     }
 
+    private void drawFleetManager(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        int x = window.x + 12;
+        int y = window.y + 62;
+        int contentWidth = window.width - 24;
+        int half = (contentWidth - 10) / 2;
+        int roleX = x + half + 10;
+
+        graphics.text(font, "GROUPS", x, y, RobOSTheme.CYAN, false);
+        graphics.text(font, "ROLES", roleX, y, RobOSTheme.CYAN, false);
+        int groupEnd = Math.min(fleetGroups.size(), fleetGroupScroll + 3);
+        for (int i = fleetGroupScroll; i < groupEnd; i++) {
+            FleetGroupInfo group = fleetGroups.get(i);
+            int rowY = y + 14 + (i - fleetGroupScroll) * 14;
+            int color = group.name().equals(fleetSelectedGroup) ? RobOSTheme.GREEN : RobOSTheme.TEXT;
+            graphics.fill(x, rowY - 2, x + half, rowY + 11,
+                    group.name().equals(fleetSelectedGroup) ? 0xFF15344A : 0xFF0D2032);
+            graphics.text(font, shorten(group.name() + "  (" + group.members().size() + ")",
+                    half - 8), x + 5, rowY, color, false);
+        }
+        if (fleetGroups.isEmpty()) graphics.text(font, "No groups saved", x + 4, y + 17, RobOSTheme.MUTED, false);
+        drawActionButton(graphics, x + half - 36, y - 3, 16, "<", RobOSTheme.CYAN_DIM);
+        drawActionButton(graphics, x + half - 18, y - 3, 16, ">", RobOSTheme.CYAN_DIM);
+
+        int roleEnd = Math.min(fleetRoles.size(), fleetRoleScroll + 3);
+        for (int i = fleetRoleScroll; i < roleEnd; i++) {
+            FleetRoleInfo role = fleetRoles.get(i);
+            int rowY = y + 14 + (i - fleetRoleScroll) * 14;
+            int color = role.name().equals(fleetSelectedRole) ? RobOSTheme.GREEN : RobOSTheme.TEXT;
+            graphics.fill(roleX, rowY - 2, roleX + half, rowY + 11,
+                    role.name().equals(fleetSelectedRole) ? 0xFF15344A : 0xFF0D2032);
+            graphics.text(font, shorten(role.name() + "  " + role.minimumBattery() + "%  "
+                    + String.join(",", role.requiredUpgrades()), half - 8),
+                    roleX + 5, rowY, color, false);
+        }
+        if (fleetRoles.isEmpty()) graphics.text(font, "No roles saved", roleX + 4, y + 17, RobOSTheme.MUTED, false);
+        drawActionButton(graphics, roleX + half - 36, y - 3, 16, "<", RobOSTheme.CYAN_DIM);
+        drawActionButton(graphics, roleX + half - 18, y - 3, 16, ">", RobOSTheme.CYAN_DIM);
+
+        int buttonY = y + 60;
+        int bx = x;
+        int[] widths = {66, 76, 58, 62, 56, 82};
+        String[] labels = {"NEW GROUP", "SAVE MEMBERS", "DEL GROUP", "NEW ROLE", "DEL ROLE", "ASSIGN FLOW"};
+        int[] colors = {RobOSTheme.CYAN, RobOSTheme.GREEN, RobOSTheme.RED,
+                RobOSTheme.CYAN, RobOSTheme.RED, RobOSTheme.AMBER};
+        for (int i = 0; i < widths.length; i++) {
+            drawActionButton(graphics, bx, buttonY, widths[i], labels[i], colors[i]);
+            bx += widths[i] + 4;
+        }
+
+        int listY = buttonY + 25;
+        graphics.text(font, "AVAILABLE ROBOTS  ·  SELECT MEMBERS FOR THE ACTIVE GROUP",
+                x, listY, RobOSTheme.CYAN_DIM, false);
+        int rowTop = listY + 14;
+        int rowHeight = 18;
+        int visibleRows = Math.max(1, (window.y + window.height - 20 - rowTop) / rowHeight);
+        int first = Math.min(window.scrollLine, Math.max(0, taskManagerRobots.size() - visibleRows));
+        int last = Math.min(taskManagerRobots.size(), first + visibleRows);
+        for (int i = first; i < last; i++) {
+            TaskRobotInfo robot = taskManagerRobots.get(i);
+            int ry = rowTop + (i - first) * rowHeight;
+            boolean selected = fleetSelectedRobotRoots.contains(robot.root());
+            graphics.fill(x, ry - 1, x + contentWidth, ry + rowHeight - 2,
+                    selected ? 0xFF15344A : 0xFF0D2032);
+            graphics.text(font, selected ? "[x]" : "[ ]", x + 4, ry + 3,
+                    selected ? RobOSTheme.GREEN : RobOSTheme.MUTED, false);
+            graphics.text(font, shorten(robot.name(), 112), x + 30, ry + 3, RobOSTheme.TEXT, false);
+            String details = robot.battery() + "%  " + (robot.remote() ? "REMOTE" : robot.state())
+                    + "  " + (robot.upgrades().isBlank() ? "no upgrades" : robot.upgrades());
+            graphics.text(font, shorten(details, Math.max(100, contentWidth - 170)),
+                    x + 150, ry + 3, RobOSTheme.MUTED, false);
+        }
+        if (taskManagerRobots.isEmpty()) {
+            graphics.text(font, "No accessible robots are currently in range of this computer.",
+                    x, rowTop + 5, RobOSTheme.MUTED, false);
+        }
+        if (taskManagerRobots.size() > visibleRows) {
+            graphics.text(font, "SCROLL TO VIEW MORE ROBOTS",
+                    x, window.y + window.height - 17, RobOSTheme.MUTED, false);
+        }
+        String selection = "GROUP: " + (fleetSelectedGroup.isBlank() ? "NONE" : fleetSelectedGroup)
+                + "   ROLE: " + (fleetSelectedRole.isBlank() ? "NONE" : fleetSelectedRole)
+                + "   SELECTED: " + fleetSelectedRobotRoots.size();
+        graphics.text(font, shorten(selection, contentWidth), x + 190, listY, RobOSTheme.MUTED, false);
+    }
+
+    private boolean handleFleetManagerClick(RobOSWindow window, double mouseX, double mouseY) {
+        int x = window.x + 12;
+        int y = window.y + 62;
+        int contentWidth = window.width - 24;
+        int half = (contentWidth - 10) / 2;
+        int roleX = x + half + 10;
+        if (inside(mouseX, mouseY, window.x + window.width - 146, window.y + 36, 56, 18)) {
+            fleetManagerMode = false;
+            window.status = "TASK MANAGER";
+            return true;
+        }
+        int refreshX = window.x + window.width - 84;
+        if (inside(mouseX, mouseY, refreshX, window.y + 36, 72, 18)) {
+            requestTaskManagerSnapshot(true);
+            window.status = "FLEET REFRESH REQUESTED";
+            return true;
+        }
+
+        if (inside(mouseX, mouseY, x + half - 36, y - 3, 16, 18)) {
+            fleetGroupScroll = Math.max(0, fleetGroupScroll - 1);
+            return true;
+        }
+        if (inside(mouseX, mouseY, x + half - 18, y - 3, 16, 18)) {
+            fleetGroupScroll = Math.min(Math.max(0, fleetGroups.size() - 3), fleetGroupScroll + 1);
+            return true;
+        }
+        if (inside(mouseX, mouseY, roleX + half - 36, y - 3, 16, 18)) {
+            fleetRoleScroll = Math.max(0, fleetRoleScroll - 1);
+            return true;
+        }
+        if (inside(mouseX, mouseY, roleX + half - 18, y - 3, 16, 18)) {
+            fleetRoleScroll = Math.min(Math.max(0, fleetRoles.size() - 3), fleetRoleScroll + 1);
+            return true;
+        }
+
+        for (int i = fleetGroupScroll; i < Math.min(fleetGroups.size(), fleetGroupScroll + 3); i++) {
+            int rowY = y + 14 + (i - fleetGroupScroll) * 14;
+            if (inside(mouseX, mouseY, x, rowY - 2, half - 40, 13)) {
+                FleetGroupInfo group = fleetGroups.get(i);
+                fleetSelectedGroup = group.name();
+                fleetSelectedRobotRoots.clear();
+                for (String id : group.members()) fleetSelectedRobotRoots.add("@" + id);
+                window.status = "SELECTED GROUP " + group.name();
+                return true;
+            }
+        }
+        for (int i = fleetRoleScroll; i < Math.min(fleetRoles.size(), fleetRoleScroll + 3); i++) {
+            int rowY = y + 14 + (i - fleetRoleScroll) * 14;
+            if (inside(mouseX, mouseY, roleX, rowY - 2, half - 40, 13)) {
+                fleetSelectedRole = fleetRoles.get(i).name();
+                window.status = "SELECTED ROLE " + fleetSelectedRole;
+                return true;
+            }
+        }
+
+        int buttonY = y + 60;
+        int bx = x;
+        int[] widths = {66, 76, 58, 62, 56, 82};
+        int button = -1;
+        for (int i = 0; i < widths.length; i++) {
+            if (inside(mouseX, mouseY, bx, buttonY, widths[i], 18)) { button = i; break; }
+            bx += widths[i] + 4;
+        }
+        if (button == 0) {
+            openNameDialog("fleet-group", null, "");
+            return true;
+        }
+        if (button == 1) {
+            if (fleetSelectedGroup.isBlank()) { window.status = "SELECT OR CREATE A GROUP FIRST"; return true; }
+            JsonObject request = new JsonObject();
+            request.addProperty("name", fleetSelectedGroup);
+            JsonArray members = new JsonArray();
+            for (String root : fleetSelectedRobotRoots) {
+                try { members.add(java.util.UUID.fromString(root.substring(1)).toString()); }
+                catch (RuntimeException ignored) { }
+            }
+            request.add("robots", members);
+            ClientPlayNetworking.send(new ComputerActionPayload(
+                    computerPos, "fleet_group_save", "", request.toString()));
+            window.status = "SAVING GROUP MEMBERS...";
+            return true;
+        }
+        if (button == 2) {
+            if (fleetSelectedGroup.isBlank()) { window.status = "SELECT A GROUP FIRST"; return true; }
+            ClientPlayNetworking.send(new ComputerActionPayload(
+                    computerPos, "fleet_group_delete", "", fleetSelectedGroup));
+            fleetSelectedGroup = "";
+            fleetSelectedRobotRoots.clear();
+            window.status = "DELETING FLEET GROUP...";
+            return true;
+        }
+        if (button == 3) {
+            openNameDialog("fleet-role", null, "");
+            return true;
+        }
+        if (button == 4) {
+            if (fleetSelectedRole.isBlank()) { window.status = "SELECT A ROLE FIRST"; return true; }
+            ClientPlayNetworking.send(new ComputerActionPayload(
+                    computerPos, "fleet_role_delete", "", fleetSelectedRole));
+            fleetSelectedRole = "";
+            window.status = "DELETING FLEET ROLE...";
+            return true;
+        }
+        if (button == 5) {
+            if (fleetSelectedGroup.isBlank() || fleetSelectedRole.isBlank()) {
+                window.status = "SELECT A GROUP AND ROLE FIRST";
+                return true;
+            }
+            RobOSWindow workflow = windows.stream()
+                    .filter(candidate -> candidate.type == RobOSWindow.Type.FLOW
+                            && candidate.filePath != null && candidate.filePath.endsWith(".rflow"))
+                    .max(Comparator.comparingInt(candidate -> candidate.z)).orElse(null);
+            if (workflow == null) {
+                window.status = "OPEN A SAVED .RFLOW WORKFLOW FIRST";
+                return true;
+            }
+            if (workflow.flowDirty) saveFlowWindow(workflow);
+            JsonObject request = new JsonObject();
+            request.addProperty("group", fleetSelectedGroup);
+            request.addProperty("role", fleetSelectedRole);
+            request.addProperty("requestId", java.util.UUID.randomUUID().toString());
+            ClientPlayNetworking.send(new ComputerActionPayload(
+                    computerPos, "fleet_assign", workflow.filePath, request.toString()));
+            window.status = "ASSIGNING " + workflow.filePath + " TO " + fleetSelectedGroup;
+            return true;
+        }
+
+        int listY = buttonY + 25 + 14;
+        int rowHeight = 18;
+        int visibleRows = Math.max(1, (window.y + window.height - 20 - listY) / rowHeight);
+        int first = Math.min(window.scrollLine, Math.max(0, taskManagerRobots.size() - visibleRows));
+        int row = (int) ((mouseY - listY) / rowHeight);
+        int index = first + row;
+        if (row >= 0 && row < visibleRows && index >= 0 && index < taskManagerRobots.size()
+                && mouseY < listY + visibleRows * rowHeight) {
+            String root = taskManagerRobots.get(index).root();
+            if (!fleetSelectedRobotRoots.add(root)) fleetSelectedRobotRoots.remove(root);
+            window.status = fleetSelectedRobotRoots.size() + " ROBOTS SELECTED";
+            return true;
+        }
+        return true;
+    }
+
     private static String formatRuntime(long millis) {
         long seconds = Math.max(0L, millis / 1_000L);
         long hours = seconds / 3_600L;
@@ -2376,6 +2735,7 @@ public final class RobOSScreen extends Screen {
     }
 
     private boolean handleTaskManagerClick(RobOSWindow window, double mouseX, double mouseY) {
+        if (fleetManagerMode) return handleFleetManagerClick(window, mouseX, mouseY);
         int y = window.y + 38;
         int refreshX = window.x + window.width - 84;
         if (inside(mouseX, mouseY, refreshX, y - 2, 72, 18)) {
@@ -2570,6 +2930,7 @@ public final class RobOSScreen extends Screen {
     }
 
     private void openTaskManager() {
+        fleetManagerMode = false;
         RobOSWindow existing = windows.stream()
                 .filter(window -> window.type == RobOSWindow.Type.TASK_MANAGER)
                 .findFirst().orElse(null);
