@@ -148,7 +148,7 @@ final class RobosMcpToolRepository implements McpSyncToolRepository {
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("robot_uuid", robot.getUUID().toString());
             result.put("name", robot.getRobotName());
-            result.put("dimension", robot.level().dimension().location().toString());
+            result.put("dimension", robot.level().dimension().identifier().toString());
             result.put("position", position);
             result.put("battery", robot.getBatteryLevel());
             result.put("battery_capacity", robot.getBatteryCapacity());
@@ -371,7 +371,7 @@ final class RobosMcpToolRepository implements McpSyncToolRepository {
         return Map.of(
                 "robot_uuid", robot.getUUID().toString(),
                 "name", robot.getRobotName(),
-                "dimension", robot.level().dimension().location().toString(),
+                "dimension", robot.level().dimension().identifier().toString(),
                 "battery", robot.getBatteryLevel(),
                 "battery_capacity", robot.getBatteryCapacity(),
                 "charging", robot.isCharging(),

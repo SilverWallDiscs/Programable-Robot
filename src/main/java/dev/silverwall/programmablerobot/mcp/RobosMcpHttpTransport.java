@@ -29,6 +29,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -49,6 +53,7 @@ final class RobosMcpHttpTransport implements AutoCloseable {
     private final RobosMcpRequestLimiter rateLimiter;
     private final Semaphore inFlight;
     private final ThreadPoolExecutor executor;
+    private final ScheduledExecutorService requestDeadlines;
     private HttpServer httpServer;
     private volatile boolean running;
 
@@ -58,6 +63,11 @@ final class RobosMcpHttpTransport implements AutoCloseable {
         this.rateLimiter = new RobosMcpRequestLimiter(config.maxRequestsPerMinute());
         this.inFlight = new Semaphore(config.maxInFlight());
         this.executor = createExecutor(config.maxInFlight());
+        this.requestDeadlines = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "RobOS-MCP-Request-Deadlines");
+            thread.setDaemon(true);
+            return thread;
+        });
         this.mcpServer = McpServer.builder()
                 .serverInfo(McpSchema.Implementation.builder("robos-mcp", "3.6.0")
                         .title("RobOS MCP Server")
@@ -76,8 +86,8 @@ final class RobosMcpHttpTransport implements AutoCloseable {
         HttpServer created = HttpServer.create(new InetSocketAddress(loopback, config.port()), 16);
         created.createContext(ENDPOINT, this::handle);
         created.setExecutor(executor);
-        created.start();
         this.httpServer = created;
+        created.start();
         this.running = true;
     }
 
@@ -94,6 +104,20 @@ final class RobosMcpHttpTransport implements AutoCloseable {
 
     private void handle(HttpExchange exchange) {
         boolean acquired = false;
+        long deadlineMillis = config.requestTimeoutMillis() + 1_000L;
+        final ScheduledFuture<?> deadline;
+        try {
+            deadline = requestDeadlines.schedule(() -> {
+                try {
+                    exchange.close();
+                } catch (RuntimeException ignored) {
+                    // The exchange may already be closed by a normal response.
+                }
+            }, deadlineMillis, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException exception) {
+            exchange.close();
+            return;
+        }
         try {
             if (!ENDPOINT.equals(exchange.getRequestURI().getPath())) {
                 sendText(exchange, 404, "MCP endpoint not found.");
@@ -247,6 +271,7 @@ final class RobosMcpHttpTransport implements AutoCloseable {
                     throwable.getClass().getSimpleName());
             sendTextQuietly(exchange, 500, "RobOS MCP could not complete the request.");
         } finally {
+            deadline.cancel(false);
             if (acquired) inFlight.release();
             exchange.close();
         }
@@ -369,10 +394,16 @@ final class RobosMcpHttpTransport implements AutoCloseable {
     public void close() {
         running = false;
         if (httpServer != null) {
-            httpServer.stop(1);
-            httpServer = null;
+            try {
+                httpServer.stop(0);
+            } catch (RuntimeException exception) {
+                ProgrammableRobot.LOGGER.debug("[RobOS MCP] HTTP listener was already stopped.");
+            } finally {
+                httpServer = null;
+            }
         }
         mcpServer.closeGracefully();
+        requestDeadlines.shutdownNow();
         executor.shutdownNow();
     }
 }
