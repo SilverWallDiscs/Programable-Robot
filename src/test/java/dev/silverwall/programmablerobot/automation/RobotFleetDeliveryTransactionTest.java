@@ -27,6 +27,9 @@ class RobotFleetDeliveryTransactionTest {
                     assertTrue(RobotFleetProfile.wasTaskDelivered(storedProfile.get(), request, robot));
                     return true;
                 }, () -> {
+                    fail("Workflow restoration must not run after a successful start.");
+                    return false;
+                }, () -> {
                     assertEquals(2, sequence.getAndIncrement());
                     return true;
                 });
@@ -45,6 +48,7 @@ class RobotFleetDeliveryTransactionTest {
                 RobotFleetProfile.EMPTY_JSON, request, robot);
         AtomicBoolean persisted = new AtomicBoolean();
         AtomicBoolean workflowTouched = new AtomicBoolean();
+        AtomicBoolean restored = new AtomicBoolean();
         AtomicBoolean runtimeTouched = new AtomicBoolean();
 
         RobotFleetDeliveryTransaction.Result result = RobotFleetDeliveryTransaction.execute(
@@ -55,6 +59,9 @@ class RobotFleetDeliveryTransactionTest {
                     workflowTouched.set(true);
                     return true;
                 }, () -> {
+                    restored.set(true);
+                    return true;
+                }, () -> {
                     runtimeTouched.set(true);
                     return true;
                 });
@@ -62,6 +69,7 @@ class RobotFleetDeliveryTransactionTest {
         assertEquals(RobotFleetDeliveryTransaction.Status.DUPLICATE, result.status());
         assertFalse(persisted.get());
         assertFalse(workflowTouched.get());
+        assertFalse(restored.get());
         assertFalse(runtimeTouched.get());
     }
 
@@ -70,6 +78,7 @@ class RobotFleetDeliveryTransactionTest {
         UUID request = UUID.randomUUID();
         UUID robot = UUID.randomUUID();
         AtomicBoolean workflowTouched = new AtomicBoolean();
+        AtomicBoolean restoreTouched = new AtomicBoolean();
         AtomicBoolean runtimeTouched = new AtomicBoolean();
 
         RobotFleetDeliveryTransaction.Result result = RobotFleetDeliveryTransaction.execute(
@@ -78,12 +87,16 @@ class RobotFleetDeliveryTransactionTest {
                     workflowTouched.set(true);
                     return true;
                 }, () -> {
+                    restoreTouched.set(true);
+                    return true;
+                }, () -> {
                     runtimeTouched.set(true);
                     return true;
                 });
 
         assertEquals(RobotFleetDeliveryTransaction.Status.PROFILE_PERSIST_FAILED, result.status());
         assertFalse(workflowTouched.get());
+        assertFalse(restoreTouched.get());
         assertFalse(runtimeTouched.get());
     }
 
@@ -93,14 +106,22 @@ class RobotFleetDeliveryTransactionTest {
         UUID robot = UUID.randomUUID();
         String previous = historyWithFullCapacity(robot);
         AtomicReference<String> stored = new AtomicReference<>(previous);
+        AtomicBoolean restoreTouched = new AtomicBoolean();
 
         RobotFleetDeliveryTransaction.Result result = RobotFleetDeliveryTransaction.execute(
                 previous, request, robot, profile -> {
                     stored.set(profile);
                     return true;
-                }, () -> false, () -> fail("Runtime must not start after a save failure"));
+                }, () -> false, () -> {
+                    restoreTouched.set(true);
+                    return true;
+                }, () -> {
+                    fail("Runtime must not start after a save failure.");
+                    return false;
+                });
 
         assertEquals(RobotFleetDeliveryTransaction.Status.WORKFLOW_SAVE_FAILED, result.status());
+        assertFalse(restoreTouched.get());
         assertEquals(RobotFleetProfile.serialize(RobotFleetProfile.parse(previous)), stored.get());
         assertFalse(RobotFleetProfile.wasTaskDelivered(stored.get(), request, robot));
         assertEquals(RobotFleetProfile.MAX_DELIVERED_TASKS,
@@ -108,19 +129,27 @@ class RobotFleetDeliveryTransactionTest {
     }
 
     @Test
-    void runtimeRejectionRollsBackMarkerAndAllowsTheSameRequestToRetry() {
+    void runtimeRejectionRestoresPreviousWorkflowAndDeliveryHistoryAndAllowsRetry() {
         UUID request = UUID.randomUUID();
         UUID robot = UUID.randomUUID();
         AtomicReference<String> stored = new AtomicReference<>(RobotFleetProfile.EMPTY_JSON);
+        AtomicReference<String> workflow = new AtomicReference<>("old workflow");
         AtomicBoolean admit = new AtomicBoolean(false);
 
         RobotFleetDeliveryTransaction.Result rejected = RobotFleetDeliveryTransaction.execute(
                 stored.get(), request, robot, profile -> {
                     stored.set(profile);
                     return true;
-                }, () -> true, admit::get);
+                }, () -> {
+                    workflow.set("new workflow");
+                    return true;
+                }, () -> {
+                    workflow.set("old workflow");
+                    return true;
+                }, admit::get);
 
         assertEquals(RobotFleetDeliveryTransaction.Status.RUNTIME_REJECTED, rejected.status());
+        assertEquals("old workflow", workflow.get());
         assertFalse(RobotFleetProfile.wasTaskDelivered(stored.get(), request, robot));
 
         admit.set(true);
@@ -128,9 +157,16 @@ class RobotFleetDeliveryTransactionTest {
                 stored.get(), request, robot, profile -> {
                     stored.set(profile);
                     return true;
-                }, () -> true, admit::get);
+                }, () -> {
+                    workflow.set("new workflow");
+                    return true;
+                }, () -> {
+                    workflow.set("old workflow");
+                    return true;
+                }, admit::get);
 
         assertTrue(retry.started());
+        assertEquals("new workflow", workflow.get());
         assertTrue(RobotFleetProfile.wasTaskDelivered(stored.get(), request, robot));
     }
 
@@ -145,12 +181,12 @@ class RobotFleetDeliveryTransactionTest {
                 stored.get(), request, failedRobot, profile -> {
                     stored.set(profile);
                     return true;
-                }, () -> false, () -> true);
+                }, () -> false, () -> true, () -> true);
         RobotFleetDeliveryTransaction.Result succeeded = RobotFleetDeliveryTransaction.execute(
                 stored.get(), request, healthyRobot, profile -> {
                     stored.set(profile);
                     return true;
-                }, () -> true, () -> true);
+                }, () -> true, () -> true, () -> true);
 
         assertEquals(RobotFleetDeliveryTransaction.Status.WORKFLOW_SAVE_FAILED, failed.status());
         assertTrue(succeeded.started());
@@ -159,20 +195,28 @@ class RobotFleetDeliveryTransactionTest {
     }
 
     @Test
-    void runtimeExceptionRollsBackDeliveryMarker() {
+    void runtimeExceptionRestoresPreviousWorkflowAndDeliveryMarker() {
         UUID request = UUID.randomUUID();
         UUID robot = UUID.randomUUID();
         AtomicReference<String> stored = new AtomicReference<>(RobotFleetProfile.EMPTY_JSON);
+        AtomicReference<String> workflow = new AtomicReference<>("old workflow");
 
         RobotFleetDeliveryTransaction.Result result = RobotFleetDeliveryTransaction.execute(
                 stored.get(), request, robot, profile -> {
                     stored.set(profile);
                     return true;
-                }, () -> true, () -> {
+                }, () -> {
+                    workflow.set("new workflow");
+                    return true;
+                }, () -> {
+                    workflow.set("old workflow");
+                    return true;
+                }, () -> {
                     throw new IllegalStateException("simulated runtime failure");
                 });
 
         assertEquals(RobotFleetDeliveryTransaction.Status.OPERATION_FAILED, result.status());
+        assertEquals("old workflow", workflow.get());
         assertFalse(RobotFleetProfile.wasTaskDelivered(stored.get(), request, robot));
         assertTrue(result.message().contains("simulated runtime failure"));
     }
@@ -185,7 +229,7 @@ class RobotFleetDeliveryTransactionTest {
 
         RobotFleetDeliveryTransaction.Result result = RobotFleetDeliveryTransaction.execute(
                 RobotFleetProfile.EMPTY_JSON, request, robot, profile -> writes.incrementAndGet() == 1,
-                () -> false, () -> true);
+                () -> false, () -> true, () -> true);
 
         assertEquals(RobotFleetDeliveryTransaction.Status.ROLLBACK_FAILED, result.status());
         assertEquals(2, writes.get());
