@@ -48,8 +48,8 @@ The server reports totals for **STARTED**, **SKIPPED**, **DUPLICATE** and **FAIL
 
 ## Coordination and recovery
 
-- Every accepted robot task receives an exclusive lease scoped to that robot UUID, the requesting player UUID and a task UUID derived from the assignment request.
-- Leases expire after 200 server ticks (10 seconds at 20 TPS) unless renewed while the robot process remains active.
+- Every accepted robot task receives an exclusive lease scoped to that robot UUID, the requesting player UUID and a task UUID derived from the assignment request. The runtime process retains that exact owner/task identity.
+- Leases expire after 200 server ticks (10 seconds at 20 TPS) unless the matching Fleet process remains active; an unrelated or cancelled run cannot keep an old Fleet lease alive.
 - Competing assignments cannot claim the same robot while a lease is active. The runtime's existing per-robot running guard also prevents a manual or automated run from starting over an active program.
 - The computer persists the most recent 64 task-delivery IDs per fleet profile. Replaying the same assignment request cannot start the same robot task twice, including after a server restart while that delivery marker is retained. If runtime admission rejects a task before it starts, the delivery marker is rolled back so the same request can be retried.
 - Active leases are deliberately transient. They are cleared during server shutdown, and the in-memory lease registry starts empty after restart. A stale lease therefore cannot permanently lock a robot.
