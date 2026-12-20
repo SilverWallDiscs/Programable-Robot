@@ -45,7 +45,9 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Bind Fleet lease renewal to the exact admitted runtime owner/task identity; test cancellation, dead-robot cleanup and stale-tick isolation.
 - [x] Make each Fleet target delivery transactional: persist the idempotency marker before modifying the target workflow, then restore both the previous robot file and marker history on workflow-save or runtime-admission failure; test isolated partial failures.
 - [x] Add cross-component Fleet lifecycle regression tests for delivery markers, lease acquisition/renewal, cancellation, retry and duplicate suppression.
-- [ ] Complete the new `RobotFleetAssignmentService` extraction: route the production packet handler through it and add focused tests for admission, duplicate suppression, lease release/retention, queued execution and rollback recovery.
+- [x] Extract the per-target `RobotFleetAssignmentService` so Fleet assignment ordering can be tested independently of Minecraft packet code.
+- [x] Add focused service tests for accepted/queued admission, duplicate suppression, eligibility skips, busy leases, workflow-save failure and runtime-rejection rollback.
+- [ ] Route the production Fleet packet handler through `RobotFleetAssignmentService` and verify the adapter preserves logging, lease identity, workflow preparation and partial-failure reporting.
 
 **Acceptance criteria**
 - Running root `main.py` never dispatches its paired `.rflow` file when the user explicitly selects Python.
