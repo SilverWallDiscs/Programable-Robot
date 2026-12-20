@@ -44,6 +44,10 @@ public final class RobotFleetCoordinator {
         LEASES.renew(robot.getUUID(), lease.ownerId(), lease.taskId(), level.getGameTime(), LEASE_TICKS);
     }
 
+    public static void releaseRobot(UUID robotId) {
+        LEASES.releaseRobot(robotId);
+    }
+
     public static void releaseOwnedBy(UUID ownerId) {
         LEASES.releaseOwnedBy(ownerId);
     }
