@@ -105,6 +105,34 @@ class RobotFleetProfileTest {
     }
 
     @Test
+    void runtimeAdmissionRollbackRestoresDeliveryHistoryAndAllowsSameRequestRetry() {
+        UUID robot = UUID.randomUUID();
+        String previousProfile = RobotFleetProfile.EMPTY_JSON;
+        UUID oldestRequest = null;
+        for (int i = 0; i < RobotFleetProfile.MAX_DELIVERED_TASKS; i++) {
+            UUID request = UUID.randomUUID();
+            if (i == 0) oldestRequest = request;
+            previousProfile = RobotFleetProfile.recordTaskDelivery(previousProfile, request, robot);
+        }
+
+        UUID failedRequest = UUID.randomUUID();
+        String committedProfile = RobotFleetProfile.recordTaskDelivery(
+                previousProfile, failedRequest, robot);
+        assertFalse(RobotFleetProfile.wasTaskDelivered(committedProfile, oldestRequest, robot));
+
+        String rolledBackProfile = RobotFleetProfile.rollbackTaskDelivery(
+                committedProfile, previousProfile, failedRequest, robot);
+        assertEquals(RobotFleetProfile.serialize(RobotFleetProfile.parse(previousProfile)),
+                rolledBackProfile);
+        assertTrue(RobotFleetProfile.wasTaskDelivered(rolledBackProfile, oldestRequest, robot));
+        assertFalse(RobotFleetProfile.wasTaskDelivered(rolledBackProfile, failedRequest, robot));
+
+        String retriedProfile = RobotFleetProfile.recordTaskDelivery(
+                rolledBackProfile, failedRequest, robot);
+        assertTrue(RobotFleetProfile.wasTaskDelivered(retriedProfile, failedRequest, robot));
+    }
+
+    @Test
     void rejectsOversizedAndUnsafeNames() {
         assertThrows(IllegalArgumentException.class, () -> RobotFleetProfile.saveGroup(
                 RobotFleetProfile.EMPTY_JSON, "../fleet", List.of()));
