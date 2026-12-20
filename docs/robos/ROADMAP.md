@@ -38,14 +38,14 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Centralize the alive, Security Lock access and 3/35-block discovery rule across the explorer, Task Manager and Fleet file routing; test boundaries and invalid distances.
 - [x] Add a payload-budget regression test ensuring one robot's large file list cannot hide later authorized robot entries.
 - [ ] Add server integration tests for the initial explorer payload and end-to-end permission-filtered robot visibility.
-- [ ] Test initial `computer_open` payload construction with live viewer-filtered explorer entries; the actual player network receiver path remains part of the full integration audit.
-- [ ] Add a Fabric server GameTest for live ComputerBlockEntity discovery with Security Lock, normal range and antenna range.
+- [x] Test initial `computer_open` payload construction with live viewer-filtered explorer entries through the shared payload factory; the actual player network receiver path remains part of the full integration audit.
+- [x] Add a Fabric server GameTest for live ComputerBlockEntity discovery with Security Lock, normal range and antenna range (the CI pipeline is being updated to execute, not merely compile, these GameTests).
 - [x] Add a lease-renewal regression test covering repeated renewal beyond the original 200-tick expiry.
 - [x] Roll back a persisted Fleet delivery marker when runtime admission rejects a task; test retries and preservation of the full 64-entry history.
 - [x] Bind Fleet lease renewal to the exact admitted runtime owner/task identity; test cancellation, dead-robot cleanup and stale-tick isolation.
 - [x] Make each Fleet target delivery transactional: persist the idempotency marker before modifying the target workflow, then restore both the previous robot file and marker history on workflow-save or runtime-admission failure; test isolated partial failures.
 - [x] Add cross-component Fleet lifecycle regression tests for delivery markers, lease acquisition/renewal, cancellation, retry and duplicate suppression.
-- [ ] Add integration tests for Fleet assignment, queued execution and failure recovery.
+- [ ] Complete the new `RobotFleetAssignmentService` extraction: route the production packet handler through it and add focused tests for admission, duplicate suppression, lease release/retention, queued execution and rollback recovery.
 
 **Acceptance criteria**
 - Running root `main.py` never dispatches its paired `.rflow` file when the user explicitly selects Python.
