@@ -142,7 +142,7 @@ final class RobOSMcpRepositories {
                 }
                 if ("robos://robots".equals(uri)) {
                     return McpSyncResource.of((context, request) -> {
-                        String content = jsonString(bridge.call(token(context), "list_robots", Map.of()).get("result"));
+                        String content = resourceContent(context, "list_robots", Map.of());
                         return McpSyncResponse.result(ReadResourceResult.builder(List.of(
                                 TextResourceContents.builder(uri, content).mimeType("application/json").build()
                         )).build());
@@ -165,13 +165,26 @@ final class RobOSMcpRepositories {
                 return McpSyncResource.of((context, request) -> {
                     Map<String, Object> args = action.equals("logs")
                             ? Map.of("robot_id", robotId, "lines", 40) : Map.of("robot_id", robotId);
-                    String content = jsonString(bridge.call(token(context), tool, args).get("result"));
+                    String content = resourceContent(context, tool, args);
                     return McpSyncResponse.result(ReadResourceResult.builder(List.of(
                             TextResourceContents.builder(uri, content).mimeType("application/json").build()
                     )).build());
                 });
             }
         };
+    }
+
+    private String resourceContent(McpRequestContext context, String tool, Map<String, Object> arguments) {
+        try {
+            return jsonString(bridge.call(token(context), tool, arguments).get("result"));
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return jsonString(Map.of("error", "RobOS bridge request was interrupted."));
+        } catch (IOException | SecurityException exception) {
+            String message = exception.getMessage() == null ? "RobOS bridge request failed." : exception.getMessage();
+            String safe = message.replace('\r', ' ').replace('\n', ' ');
+            return jsonString(Map.of("error", safe.substring(0, Math.min(240, safe.length()))));
+        }
     }
 
     private static String safeName(Object value) {

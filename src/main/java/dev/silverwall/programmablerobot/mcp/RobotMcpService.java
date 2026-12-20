@@ -243,7 +243,7 @@ final class RobotMcpService {
         return Map.of("run_handle", runHandleId.toString(), "robot_id", robotId.toString(),
                 "path", handle.programPath(), "status", status,
                 "running", robot.isRunning(), "elapsed_millis", process.elapsedMillis(),
-                "queue_position", process.queuePosition(), "current_node", process.activeNodeId(),
+                "queue_position", process.queuePosition(), "current_node", safe(process.activeNodeId(), 128),
                 "runtime_message", safe(robot.getRuntimeMessage(), 220));
     }
 
