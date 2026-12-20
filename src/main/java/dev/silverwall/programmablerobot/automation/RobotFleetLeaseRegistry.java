@@ -39,6 +39,28 @@ public final class RobotFleetLeaseRegistry {
         return true;
     }
 
+    /**
+     * Renews only while the same owner/task pair still owns an active runtime process.
+     * A stale tick cannot release a newer task's lease.
+     */
+    public synchronized boolean renewForActiveTask(UUID robotId, UUID ownerId, UUID taskId,
+                                                   long now, long durationTicks,
+                                                   boolean robotAlive, boolean taskActive) {
+        Lease current = leases.get(robotId);
+        if (current == null) return false;
+        if (current.expiresAt() <= now) {
+            leases.remove(robotId);
+            return false;
+        }
+        if (!current.ownerId().equals(ownerId) || !current.taskId().equals(taskId)) return false;
+        if (!robotAlive || !taskActive || durationTicks < 1) {
+            leases.remove(robotId);
+            return false;
+        }
+        leases.put(robotId, new Lease(robotId, ownerId, taskId, now + durationTicks));
+        return true;
+    }
+
     public synchronized boolean release(UUID robotId, UUID ownerId, UUID taskId) {
         Lease current = leases.get(robotId);
         if (current == null || !current.ownerId().equals(ownerId) || !current.taskId().equals(taskId)) {
