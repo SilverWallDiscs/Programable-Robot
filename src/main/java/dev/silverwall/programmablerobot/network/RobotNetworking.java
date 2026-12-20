@@ -633,7 +633,7 @@ public final class RobotNetworking {
 
     private static String safeTaskText(String value, int maximum) {
         if (value == null) return "";
-        String safe = value.replace('|', '/').replace('\\r', ' ').replace('\\n', ' ').strip();
+        String safe = value.replace('|', '/').replace('\r', ' ').replace('\n', ' ').strip();
         return safe.substring(0, Math.min(maximum, safe.length()));
     }
 
