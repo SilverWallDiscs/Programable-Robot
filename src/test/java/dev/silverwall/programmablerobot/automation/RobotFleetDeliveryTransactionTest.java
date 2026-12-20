@@ -38,6 +38,34 @@ class RobotFleetDeliveryTransactionTest {
     }
 
     @Test
+    void alreadyDeliveredTaskIsRejectedBeforeAnyMutation() {
+        UUID request = UUID.randomUUID();
+        UUID robot = UUID.randomUUID();
+        String previous = RobotFleetProfile.recordTaskDelivery(
+                RobotFleetProfile.EMPTY_JSON, request, robot);
+        AtomicBoolean persisted = new AtomicBoolean();
+        AtomicBoolean workflowTouched = new AtomicBoolean();
+        AtomicBoolean runtimeTouched = new AtomicBoolean();
+
+        RobotFleetDeliveryTransaction.Result result = RobotFleetDeliveryTransaction.execute(
+                previous, request, robot, profile -> {
+                    persisted.set(true);
+                    return true;
+                }, () -> {
+                    workflowTouched.set(true);
+                    return true;
+                }, () -> {
+                    runtimeTouched.set(true);
+                    return true;
+                });
+
+        assertEquals(RobotFleetDeliveryTransaction.Status.DUPLICATE, result.status());
+        assertFalse(persisted.get());
+        assertFalse(workflowTouched.get());
+        assertFalse(runtimeTouched.get());
+    }
+
+    @Test
     void profilePersistenceFailureDoesNotModifyWorkflowOrStartRuntime() {
         UUID request = UUID.randomUUID();
         UUID robot = UUID.randomUUID();
