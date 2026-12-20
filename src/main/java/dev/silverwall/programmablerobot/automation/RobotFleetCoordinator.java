@@ -33,7 +33,7 @@ public final class RobotFleetCoordinator {
         LEASES.release(robot.getUUID(), ownerId, taskId(requestId, robot.getUUID()));
     }
 
-    /** Called from each robot's server tick; running work renews its lease, completed work releases it. */
+    /** Called from each robot's server tick; only the exact active Fleet task renews its lease. */
     public static void tick(RobotEntity robot) {
         if (robot == null || !(robot.level() instanceof ServerLevel level)) return;
         RobotFleetLeaseRegistry.Lease lease = LEASES.get(robot.getUUID(), level.getGameTime());
