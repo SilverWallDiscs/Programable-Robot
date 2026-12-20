@@ -77,40 +77,80 @@ final class RobOSMcpRepositories {
     }
 
     McpSyncResourceRepository resources() {
-        List<Resource> definitions = List.of(
-                Resource.builder("robos://robots", "robots")
-                        .title("Authorized RobOS robots")
-                        .description("Status summary of robots in this MCP credential's explicit allowlist.")
-                        .mimeType("application/json").build(),
-                Resource.builder("robos://docs/flow/nodes", "robos-flow-node-catalog")
-                        .title("RobOS Flow node catalog")
-                        .description("The built-in RobOS Flow node catalog and compiler capabilities.")
-                        .mimeType("text/markdown").build()
-        );
+        Resource catalog = Resource.builder("robos://docs/flow/nodes", "robos-flow-node-catalog")
+                .title("RobOS Flow node catalog")
+                .description("The built-in RobOS Flow node catalog and compiler capabilities.")
+                .mimeType("text/markdown").build();
         return new McpSyncResourceRepository() {
             @Override
             public ResourcesPage list(McpRequestContext ctx, String cursor) {
-                return ResourcesPage.of(definitions);
+                List<Resource> listed = new ArrayList<>();
+                listed.add(catalog);
+                try {
+                    Object scopesValue = bridge.authenticate(token(ctx)).get("scopes");
+                    if (!(scopesValue instanceof List<?> scopes) || !scopes.contains("robots.list")) {
+                        return ResourcesPage.of(listed);
+                    }
+                    Object rawRobots = bridge.call(token(ctx), "list_robots", Map.of()).get("result");
+                    if (rawRobots instanceof List<?> robots) {
+                        for (Object raw : robots) {
+                            if (!(raw instanceof Map<?, ?> robot) || !(robot.get("robot_id") instanceof String id)) continue;
+                            String prefix = "robos://robots/" + id + "/";
+                            listed.add(Resource.builder(prefix + "status", "robot-status-" + id)
+                                    .title("Robot status: " + safeName(robot.get("name")))
+                                    .description("Current dimension, coordinates, battery, upgrades and runtime state.")
+                                    .mimeType("application/json").build());
+                            listed.add(Resource.builder(prefix + "inventory", "robot-inventory-" + id)
+                                    .title("Robot inventory: " + safeName(robot.get("name")))
+                                    .description("Current inventory and held stack.")
+                                    .mimeType("application/json").build());
+                            listed.add(Resource.builder(prefix + "logs", "robot-logs-" + id)
+                                    .title("Robot logs: " + safeName(robot.get("name")))
+                                    .description("Bounded recent log output.")
+                                    .mimeType("application/json").build());
+                        }
+                    }
+                } catch (Exception ignored) {
+                    // The static documentation resource remains available when no robot scope is granted.
+                }
+                return ResourcesPage.of(List.copyOf(listed));
             }
 
             @Override
             public McpSyncResource find(McpRequestContext ctx, String uri) {
-                Resource resource = definitions.stream().filter(item -> item.uri().equals(uri)).findFirst().orElse(null);
-                if (resource == null) return null;
+                if (catalog.uri().equals(uri)) {
+                    return McpSyncResource.of((context, request) -> McpSyncResponse.result(
+                            ReadResourceResult.builder(List.of(TextResourceContents.builder(uri, readBundledCatalog())
+                                    .mimeType(catalog.mimeType()).build())).build()));
+                }
+                String[] parts = uri.split("/", -1);
+                if (parts.length != 5 || !"robos:".equals(parts[0]) || !"robots".equals(parts[2])) return null;
+                String robotId = parts[3];
+                String action = parts[4];
+                String tool = switch (action) {
+                    case "status" -> "get_robot_status";
+                    case "inventory" -> "get_robot_inventory";
+                    case "logs" -> "get_robot_logs";
+                    default -> null;
+                };
+                if (tool == null) return null;
+                try { java.util.UUID.fromString(robotId); }
+                catch (RuntimeException exception) { return null; }
                 return McpSyncResource.of((context, request) -> {
-                    String content;
-                    if ("robos://docs/flow/nodes".equals(uri)) {
-                        content = readBundledCatalog();
-                    } else {
-                        Map<String, Object> response = bridge.call(token(context), "list_robots", Map.of());
-                        content = jsonString(response.get("result"));
-                    }
+                    Map<String, Object> args = action.equals("logs")
+                            ? Map.of("robot_id", robotId, "lines", 40) : Map.of("robot_id", robotId);
+                    String content = jsonString(bridge.call(token(context), tool, args).get("result"));
                     return McpSyncResponse.result(ReadResourceResult.builder(List.of(
-                            TextResourceContents.builder(uri, content).mimeType(resource.mimeType()).build()
+                            TextResourceContents.builder(uri, content).mimeType("application/json").build()
                     )).build());
                 });
             }
         };
+    }
+
+    private static String safeName(Object value) {
+        if (!(value instanceof String name)) return "robot";
+        return name.substring(0, Math.min(32, name.length())).replaceAll("[\\r\\n/]", " ");
     }
 
     McpSyncPromptRepository prompts() {
