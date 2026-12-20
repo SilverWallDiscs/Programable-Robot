@@ -4,6 +4,10 @@ import dev.silverwall.programmablerobot.client.ProgrammableRobotClient;
 import dev.silverwall.programmablerobot.flow.templates.FlowTemplateCatalog;
 import dev.silverwall.programmablerobot.flow.runtime.FlowDebugProfile;
 import dev.silverwall.programmablerobot.network.ComputerActionPayload;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.silverwall.programmablerobot.flow.model.Comment;
 import dev.silverwall.programmablerobot.flow.model.Connection;
 import dev.silverwall.programmablerobot.flow.model.FlowDataType;
@@ -48,6 +52,11 @@ import java.util.LinkedHashSet;
 public final class RobOSScreen extends Screen {
     private record RobotInfo(String root, String name, String color, boolean running,
                              boolean charging, int battery, String lastEvent, String lastOutcome) {}
+    private record TaskRobotInfo(String root, String name, String color, int battery,
+                                  boolean charging, boolean remote, String state, String programFile,
+                                  String defaultEntry, long runtimeMillis, int queuePosition,
+                                  String activeNode, String recentLog, String lastError,
+                                  String lastEvent, String lastOutcome) {}
     private record FileInfo(String path, String name, boolean directory) {}
     private record Point(int x, int y) {}
 
@@ -58,6 +67,12 @@ public final class RobOSScreen extends Screen {
 
     private final BlockPos computerPos;
     private final List<RobotInfo> robots = new ArrayList<>();
+    private final List<TaskRobotInfo> taskManagerRobots = new ArrayList<>();
+    private int taskWorkersActive;
+    private int taskWorkerCapacity = 2;
+    private int taskQueuedRuns;
+    private int taskQueueCapacity = 32;
+    private int taskManagerRefreshTicks;
     private final List<RobOSWindow> windows = new ArrayList<>();
     private final List<DesktopIcon> icons = new ArrayList<>();
     private final Map<String, Point> iconPositions = new HashMap<>();
@@ -166,6 +181,82 @@ public final class RobOSScreen extends Screen {
 
     public void acceptRobotStatus(String newStatus) {
         if (newStatus != null && !newStatus.isBlank()) status = newStatus;
+    }
+
+    /** Replaces the bounded server snapshot shown by the Task Manager app. */
+    public void acceptTaskManagerSnapshot(String snapshot) {
+        if (snapshot == null || snapshot.isBlank() || snapshot.length() > 16_384) return;
+        try {
+            JsonElement parsed = JsonParser.parseString(snapshot);
+            if (!parsed.isJsonObject()) return;
+            JsonObject root = parsed.getAsJsonObject();
+            taskWorkersActive = Math.max(0, jsonInt(root, "activeWorkers", 0));
+            taskWorkerCapacity = Math.max(1, jsonInt(root, "workerCapacity", 2));
+            taskQueuedRuns = Math.max(0, jsonInt(root, "queuedRuns", 0));
+            taskQueueCapacity = Math.max(1, jsonInt(root, "queueCapacity", 32));
+
+            taskManagerRobots.clear();
+            JsonArray entries = root.has("robots") && root.get("robots").isJsonArray()
+                    ? root.getAsJsonArray("robots") : new JsonArray();
+            for (JsonElement element : entries) {
+                if (!element.isJsonObject() || taskManagerRobots.size() >= 24) continue;
+                JsonObject entry = element.getAsJsonObject();
+                String robotRoot = jsonString(entry, "root", "");
+                if (!robotRoot.startsWith("@") || robotRoot.length() > 40) continue;
+                taskManagerRobots.add(new TaskRobotInfo(
+                        robotRoot,
+                        jsonString(entry, "name", "Robot"),
+                        jsonString(entry, "color", "light_blue"),
+                        Math.max(0, Math.min(100, jsonInt(entry, "battery", 100))),
+                        jsonBoolean(entry, "charging", false),
+                        jsonBoolean(entry, "remote", false),
+                        jsonString(entry, "state", "IDLE"),
+                        jsonString(entry, "programFile", "main.py"),
+                        jsonString(entry, "defaultEntry", "main.py"),
+                        Math.max(0L, jsonLong(entry, "runtimeMillis", 0L)),
+                        Math.max(0, jsonInt(entry, "queuePosition", 0)),
+                        jsonString(entry, "activeNode", ""),
+                        jsonString(entry, "recentLog", ""),
+                        jsonString(entry, "lastError", ""),
+                        jsonString(entry, "lastEvent", ""),
+                        jsonString(entry, "lastOutcome", "")
+                ));
+            }
+            taskManagerRobots.sort(Comparator.comparing(TaskRobotInfo::name,
+                    String.CASE_INSENSITIVE_ORDER));
+        } catch (RuntimeException ignored) {
+            // Ignore malformed or stale monitoring data without interrupting the desktop.
+        }
+    }
+
+    private static String jsonString(JsonObject object, String key, String fallback) {
+        if (object == null || !object.has(key) || object.get(key).isJsonNull()) return fallback;
+        try {
+            String value = object.get(key).getAsString();
+            return value.substring(0, Math.min(value.length(), 180));
+        } catch (RuntimeException ignored) {
+            return fallback;
+        }
+    }
+
+    private static int jsonInt(JsonObject object, String key, int fallback) {
+        try { return object.get(key).getAsInt(); }
+        catch (RuntimeException ignored) { return fallback; }
+    }
+
+    private static long jsonLong(JsonObject object, String key, long fallback) {
+        try { return object.get(key).getAsLong(); }
+        catch (RuntimeException ignored) { return fallback; }
+    }
+
+    private static boolean jsonBoolean(JsonObject object, String key, boolean fallback) {
+        try { return object.get(key).getAsBoolean(); }
+        catch (RuntimeException ignored) { return fallback; }
+    }
+
+    private void requestTaskManagerSnapshot(boolean force) {
+        ClientPlayNetworking.send(new ComputerActionPayload(
+                computerPos, "task_snapshot", "", force ? "force" : ""));
     }
 
     public void acceptDiagnostic(String file, int line, String message, int revision) {
@@ -441,12 +532,12 @@ public final class RobOSScreen extends Screen {
         icons.clear();
         int columns = Math.max(1, Math.min(8, (width - 24) / 88));
         DesktopIcon.Type[] appTypes = {
-                DesktopIcon.Type.COMPUTER, DesktopIcon.Type.TERMINAL,
-                DesktopIcon.Type.SYSTEM, DesktopIcon.Type.HELP
+                DesktopIcon.Type.COMPUTER, DesktopIcon.Type.TASK_MANAGER,
+                DesktopIcon.Type.TERMINAL, DesktopIcon.Type.SYSTEM, DesktopIcon.Type.HELP
         };
-        String[] appIds = {"computer", "terminal", "system", "help"};
-        String[] appNames = {"My Computer", "Terminal", "System Info", "Documentation"};
-        String[] appColors = {"cyan", "green", "purple", "amber"};
+        String[] appIds = {"computer", "task-manager", "terminal", "system", "help"};
+        String[] appNames = {"My Computer", "Task Manager", "Terminal", "System Info", "Documentation"};
+        String[] appColors = {"cyan", "blue", "green", "purple", "amber"};
         for (int i = 0; i < appTypes.length; i++) {
             int x = 12 + (i % columns) * 88;
             int y = 38 + (i / columns) * 86;
@@ -496,6 +587,15 @@ public final class RobOSScreen extends Screen {
     public void tick() {
         super.tick();
         if (bootTicks < 32) bootTicks++;
+
+        boolean taskManagerOpen = windows.stream().anyMatch(
+                window -> window.type == RobOSWindow.Type.TASK_MANAGER && !window.minimized);
+        if (taskManagerOpen && ++taskManagerRefreshTicks >= 20) {
+            taskManagerRefreshTicks = 0;
+            requestTaskManagerSnapshot(false);
+        } else if (!taskManagerOpen) {
+            taskManagerRefreshTicks = 0;
+        }
 
         RobOSWindow active = focusedWindow();
         if (active == null) return;
@@ -676,6 +776,15 @@ public final class RobOSScreen extends Screen {
                 graphics.fill(x + 15, y + 13, x + 27, y + 15, 0xFF071321);
                 graphics.fill(x + 15, y + 19, x + 27, y + 21, 0xFF071321);
             }
+            case TASK_MANAGER -> {
+                graphics.fill(x + 9, y + 10, x + 33, y + 34, accent);
+                graphics.fill(x + 13, y + 14, x + 29, y + 16, 0xFF071321);
+                graphics.fill(x + 13, y + 19, x + 29, y + 21, 0xFF071321);
+                graphics.fill(x + 13, y + 24, x + 29, y + 26, 0xFF071321);
+                graphics.fill(x + 13, y + 29, x + 21, y + 31, 0xFF071321);
+                graphics.fill(x + 6, y + 13, x + 9, y + 16, RobOSTheme.GREEN);
+                graphics.fill(x + 6, y + 22, x + 9, y + 25, RobOSTheme.GREEN);
+            }
             default -> { }
         }
     }
@@ -706,6 +815,7 @@ public final class RobOSScreen extends Screen {
             case TERMINAL -> drawTerminal(graphics, window);
             case SYSTEM -> drawSystemInfo(graphics, window);
             case HUB -> drawHub(graphics, window);
+            case TASK_MANAGER -> drawTaskManager(graphics, window);
         }
     }
 
@@ -2163,6 +2273,172 @@ public final class RobOSScreen extends Screen {
         }
     }
 
+    private void drawTaskManager(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        int x = window.x + 12;
+        int y = window.y + 38;
+        graphics.text(font, "PROCESS OVERVIEW", x, y, RobOSTheme.CYAN, false);
+
+        String capacity = "WORKERS " + taskWorkersActive + "/" + taskWorkerCapacity
+                + "   QUEUE " + taskQueuedRuns + "/" + taskQueueCapacity;
+        int capacityColor = taskQueuedRuns >= taskQueueCapacity
+                ? RobOSTheme.RED : taskQueuedRuns > 0 ? RobOSTheme.AMBER : RobOSTheme.GREEN;
+        graphics.text(font, capacity, x, y + 17, capacityColor, false);
+        int refreshX = window.x + window.width - 84;
+        drawActionButton(graphics, refreshX, y - 2, 72, "REFRESH", RobOSTheme.CYAN);
+
+        int rowTop = y + 42;
+        int rowHeight = 78;
+        int visibleRows = Math.max(1, (window.height - 98) / rowHeight);
+        int first = Math.min(window.scrollLine,
+                Math.max(0, taskManagerRobots.size() - visibleRows));
+        int last = Math.min(taskManagerRobots.size(), first + visibleRows);
+        if (taskManagerRobots.isEmpty()) {
+            graphics.fill(x, rowTop, window.x + window.width - 12, rowTop + 58, 0xFF10243A);
+            graphics.text(font, "No accessible robot processes were found.",
+                    x + 12, rowTop + 13, RobOSTheme.TEXT, false);
+            graphics.text(font, "Snapshots refresh automatically while this window is open.",
+                    x + 12, rowTop + 30, RobOSTheme.MUTED, false);
+        }
+
+        for (int i = first; i < last; i++) {
+            TaskRobotInfo robot = taskManagerRobots.get(i);
+            int rowY = rowTop + (i - first) * rowHeight;
+            int rowRight = window.x + window.width - 12;
+            int accent = RobOSTheme.accent(robot.color());
+            graphics.fill(x, rowY, rowRight, rowY + rowHeight - 5, 0xFF10243A);
+            graphics.fill(x, rowY, x + 2, rowY + rowHeight - 5,
+                    robot.lastError().isBlank() ? accent : RobOSTheme.RED);
+
+            drawRobotAvatar(graphics, x + 10, rowY + 13, accent, 0);
+            graphics.text(font, shorten(robot.name(), 210), x + 52, rowY + 6,
+                    RobOSTheme.TEXT, false);
+
+            String state = robot.state();
+            int stateColor = state.equalsIgnoreCase("ERROR") || !robot.lastError().isBlank()
+                    ? RobOSTheme.RED
+                    : state.equalsIgnoreCase("QUEUED") || state.equalsIgnoreCase("STARTING")
+                    ? RobOSTheme.AMBER
+                    : state.equalsIgnoreCase("RUNNING") || state.equalsIgnoreCase("PAUSED")
+                    ? RobOSTheme.GREEN : RobOSTheme.MUTED;
+            graphics.text(font, shorten(state, 100), x + 52, rowY + 19,
+                    stateColor, false);
+
+            String program = "PROGRAM  " + robot.programFile() + "   BATTERY  "
+                    + robot.battery() + "%" + (robot.charging() ? "  CHARGING" : "");
+            graphics.text(font, shorten(program, Math.max(80, window.width - 245)),
+                    x + 52, rowY + 32, RobOSTheme.MUTED, false);
+
+            String runtime = "RUNTIME  " + formatRuntime(robot.runtimeMillis());
+            String activity = robot.state().equalsIgnoreCase("QUEUED")
+                    ? "QUEUE POSITION  " + Math.max(1, robot.queuePosition())
+                    : !robot.activeNode().isBlank() ? "NODE  " + robot.activeNode()
+                    : robot.remote() ? "MANUAL CONTROL" : runtime;
+            graphics.text(font, shorten(activity, Math.max(80, window.width - 245)),
+                    x + 52, rowY + 44, RobOSTheme.CYAN_DIM, false);
+
+            String detail = !robot.lastError().isBlank()
+                    ? "ERROR  " + robot.lastError()
+                    : !robot.recentLog().isBlank() ? robot.recentLog()
+                    : !robot.lastEvent().isBlank()
+                    ? "AUTO  " + robot.lastEvent() + " / " + robot.lastOutcome()
+                    : "NO RECENT OUTPUT";
+            graphics.text(font, shorten(detail, Math.max(80, window.width - 245)),
+                    x + 52, rowY + 57,
+                    robot.lastError().isBlank() ? RobOSTheme.MUTED : RobOSTheme.RED, false);
+
+            int actionX = window.x + window.width - 164;
+            int actionY = rowY + 22;
+            if (robot.remote()) {
+                drawActionButton(graphics, actionX + 100, actionY, 48, "OPEN", RobOSTheme.CYAN);
+                graphics.text(font, "REMOTE", actionX, actionY + 26, RobOSTheme.AMBER, false);
+            } else {
+                drawActionButton(graphics, actionX, actionY, 44, "STOP", RobOSTheme.RED);
+                drawActionButton(graphics, actionX + 48, actionY, 50, "RESTART", RobOSTheme.AMBER);
+                drawActionButton(graphics, actionX + 102, actionY, 48, "OPEN", RobOSTheme.CYAN);
+            }
+        }
+
+        if (taskManagerRobots.size() > visibleRows) {
+            String page = "SHOWING " + (first + 1) + "-" + last + " OF " + taskManagerRobots.size()
+                    + "   ·   SCROLL TO VIEW MORE";
+            graphics.text(font, page, x, window.y + window.height - 18, RobOSTheme.MUTED, false);
+        }
+    }
+
+    private static String formatRuntime(long millis) {
+        long seconds = Math.max(0L, millis / 1_000L);
+        long hours = seconds / 3_600L;
+        long minutes = (seconds / 60L) % 60L;
+        long remainder = seconds % 60L;
+        return hours > 0
+                ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", hours, minutes, remainder)
+                : String.format(java.util.Locale.ROOT, "%02d:%02d", minutes, remainder);
+    }
+
+    private boolean handleTaskManagerClick(RobOSWindow window, double mouseX, double mouseY) {
+        int y = window.y + 38;
+        int refreshX = window.x + window.width - 84;
+        if (inside(mouseX, mouseY, refreshX, y - 2, 72, 18)) {
+            requestTaskManagerSnapshot(true);
+            window.status = "REFRESH REQUESTED";
+            return true;
+        }
+
+        int rowTop = y + 42;
+        int rowHeight = 78;
+        int visibleRows = Math.max(1, (window.height - 98) / rowHeight);
+        int first = Math.min(window.scrollLine,
+                Math.max(0, taskManagerRobots.size() - visibleRows));
+        int row = (int) ((mouseY - rowTop) / rowHeight);
+        int index = first + row;
+        if (row >= 0 && row < visibleRows && index < taskManagerRobots.size()
+                && index >= 0 && mouseY < rowTop + visibleRows * rowHeight) {
+            TaskRobotInfo robot = taskManagerRobots.get(index);
+            int actionX = window.x + window.width - 164;
+            int actionY = rowTop + row * rowHeight + 22;
+            String activeFile = robot.programFile().isBlank()
+                    ? robot.defaultEntry() : robot.programFile();
+            String virtualPath = robot.root() + "/" + activeFile;
+
+            if (robot.remote()) {
+                if (inside(mouseX, mouseY, actionX + 100, actionY, 48, 18)) {
+                    requestTaskManagerFile(robot, activeFile);
+                    return true;
+                }
+                return true;
+            }
+            if (inside(mouseX, mouseY, actionX, actionY, 44, 18)) {
+                ClientPlayNetworking.send(new ComputerActionPayload(
+                        computerPos, "stop", virtualPath, ""));
+                window.status = "STOP REQUESTED · " + robot.name();
+                return true;
+            }
+            if (inside(mouseX, mouseY, actionX + 48, actionY, 50, 18)) {
+                ClientPlayNetworking.send(new ComputerActionPayload(
+                        computerPos, "task_restart", virtualPath, ""));
+                window.status = "RESTART REQUESTED · " + robot.name();
+                return true;
+            }
+            if (inside(mouseX, mouseY, actionX + 102, actionY, 48, 18)) {
+                requestTaskManagerFile(robot, activeFile);
+                return true;
+            }
+            return true;
+        }
+        return true;
+    }
+
+    private void requestTaskManagerFile(TaskRobotInfo robot, String relativePath) {
+        if (robot == null || pendingOpenFile != null) return;
+        String safePath = relativePath == null || relativePath.isBlank()
+                ? robot.defaultEntry() : relativePath;
+        if (safePath.startsWith("/") || safePath.contains("..") || safePath.length() > 128) return;
+        pendingRobotRoot = robot.root();
+        pendingOpenFile = robot.root() + "/" + safePath;
+        ClientPlayNetworking.send(new ComputerActionPayload(
+                computerPos, "open", pendingOpenFile, ""));
+    }
+
     private void drawActionButton(GuiGraphicsExtractor graphics, int x, int y, int w,
                                   String label, int accent) {
         graphics.fill(x, y, x + w, y + 18, 0xFF15344A);
@@ -2286,10 +2562,23 @@ public final class RobOSScreen extends Screen {
         switch (icon.type) {
             case ROBOT -> openRobotWorkspace(findRobot(icon.root));
             case COMPUTER -> openWindow(RobOSWindow.Type.HUB, "Robot Hub", null);
+            case TASK_MANAGER -> openTaskManager();
             case TERMINAL -> openWindow(RobOSWindow.Type.TERMINAL, "Terminal", null);
             case SYSTEM -> openWindow(RobOSWindow.Type.SYSTEM, "System Monitor", null);
             case HELP -> requestHelp();
         }
+    }
+
+    private void openTaskManager() {
+        RobOSWindow existing = windows.stream()
+                .filter(window -> window.type == RobOSWindow.Type.TASK_MANAGER)
+                .findFirst().orElse(null);
+        if (existing != null) {
+            focusWindow(existing);
+        } else {
+            openWindow(RobOSWindow.Type.TASK_MANAGER, "Robot Task Manager", null);
+        }
+        requestTaskManagerSnapshot(true);
     }
 
     private void requestHelp() {
@@ -2315,6 +2604,10 @@ public final class RobOSScreen extends Screen {
             w = Math.min(width - 26, Math.max(360, (int) Math.round(width * 0.76)));
             h = Math.min(height - TASKBAR_HEIGHT - 30,
                     Math.max(280, (int) Math.round(height * 0.72)));
+        } else if (type == RobOSWindow.Type.TASK_MANAGER) {
+            w = Math.min(width - 20, Math.max(500, (int) Math.round(width * 0.82)));
+            h = Math.min(height - TASKBAR_HEIGHT - 30,
+                    Math.max(300, (int) Math.round(height * 0.76)));
         } else {
             w = Math.min(baseWidth, Math.max(210,
                     Math.min(width - 26, (int) Math.round(width * 0.28))));
@@ -2490,14 +2783,15 @@ public final class RobOSScreen extends Screen {
         }
 
         if (startMenuOpen && left) {
-            int menuX = 8, menuY = height - TASKBAR_HEIGHT - 158;
-            if (inside(mx, my, menuX, menuY, 178, 152)) {
+            int menuX = 8, menuY = height - TASKBAR_HEIGHT - 187;
+            if (inside(mx, my, menuX, menuY, 178, 181)) {
                 int item = (int) ((my - menuY - 29) / 29);
                 startMenuOpen = false;
                 if (item == 0) openWindow(RobOSWindow.Type.HUB, "Robot Hub", null);
-                else if (item == 1) openWindow(RobOSWindow.Type.TERMINAL, "Terminal", null);
-                else if (item == 2) openWindow(RobOSWindow.Type.SYSTEM, "System Monitor", null);
-                else if (item == 3) requestHelp();
+                else if (item == 1) openTaskManager();
+                else if (item == 2) openWindow(RobOSWindow.Type.TERMINAL, "Terminal", null);
+                else if (item == 3) openWindow(RobOSWindow.Type.SYSTEM, "System Monitor", null);
+                else if (item == 4) requestHelp();
                 return true;
             }
             startMenuOpen = false;
@@ -2604,6 +2898,10 @@ public final class RobOSScreen extends Screen {
 
             if (window.type == RobOSWindow.Type.FLOW) {
                 return handleFlowEditorClick(window, mx, my);
+            }
+
+            if (window.type == RobOSWindow.Type.TASK_MANAGER) {
+                return handleTaskManagerClick(window, mx, my);
             }
 
             if (window.type == RobOSWindow.Type.WORKSPACE) {
@@ -2953,6 +3251,14 @@ public final class RobOSScreen extends Screen {
                 }
                 return true;
             }
+            if (window.type == RobOSWindow.Type.TASK_MANAGER) {
+                int rowHeight = 78;
+                int visibleRows = Math.max(1, (window.height - 98) / rowHeight);
+                int max = Math.max(0, taskManagerRobots.size() - visibleRows);
+                window.scrollLine = Math.max(0, Math.min(max,
+                        window.scrollLine - (int) Math.signum(scrollY)));
+                return true;
+            }
             if (window.type == RobOSWindow.Type.FILE_VIEWER || window.type == RobOSWindow.Type.WORKSPACE) {
                 int amount = (int) Math.round(scrollY * 3);
                 if (window.type == RobOSWindow.Type.WORKSPACE) {
@@ -3036,11 +3342,11 @@ public final class RobOSScreen extends Screen {
     }
 
     private void drawStartMenu(GuiGraphicsExtractor graphics) {
-        int x = 8, y = height - TASKBAR_HEIGHT - 158;
-        graphics.fill(x, y, x + 178, y + 152, 0xF00B1C2B);
+        int x = 8, y = height - TASKBAR_HEIGHT - 187;
+        graphics.fill(x, y, x + 178, y + 181, 0xF00B1C2B);
         graphics.fill(x, y, x + 178, y + 1, RobOSTheme.CYAN);
         graphics.text(font, "ROBOS APPLICATIONS", x + 10, y + 10, RobOSTheme.CYAN, false);
-        String[] items = {"Robot Hub", "Terminal", "System Monitor", "Documentation"};
+        String[] items = {"Robot Hub", "Task Manager", "Terminal", "System Monitor", "Documentation"};
         for (int i = 0; i < items.length; i++) {
             int iy = y + 31 + i * 29;
             graphics.fill(x + 6, iy - 4, x + 172, iy + 21, 0xFF132B40);
@@ -3065,6 +3371,7 @@ public final class RobOSScreen extends Screen {
     private int appAccent(DesktopIcon.Type type) {
         return switch (type) {
             case COMPUTER -> RobOSTheme.CYAN;
+            case TASK_MANAGER -> RobOSTheme.accent("blue");
             case TERMINAL -> RobOSTheme.GREEN;
             case SYSTEM -> RobOSTheme.accent("purple");
             case HELP -> RobOSTheme.AMBER;
