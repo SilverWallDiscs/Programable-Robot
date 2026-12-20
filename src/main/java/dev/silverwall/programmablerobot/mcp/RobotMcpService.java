@@ -88,7 +88,7 @@ final class RobotMcpService {
                 boolean stopped = RobotPythonRuntime.stopIfOwnedBy(robot, principal.runOwnerId());
                 robot.appendLog("[MCP] stop_workflow principal=" + principal.id()
                         + " accepted=" + stopped + " reason=" + safeAuditReason(reason));
-                return Map.of("robot_id", robot.getUUID().toString(), "stopped", stopped,
+                yield Map.of("robot_id", robot.getUUID().toString(), "stopped", stopped,
                         "message", stopped ? "Your MCP-launched workflow was stopped." :
                                 "No workflow owned by this MCP credential is running.");
             }
