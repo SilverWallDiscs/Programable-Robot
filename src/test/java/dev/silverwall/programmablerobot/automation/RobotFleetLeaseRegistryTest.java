@@ -49,6 +49,25 @@ class RobotFleetLeaseRegistryTest {
     }
 
     @Test
+    void restartClearsTransientLeaseButPersistentDeliveryStillBlocksReplay() {
+        RobotFleetLeaseRegistry beforeRestart = new RobotFleetLeaseRegistry();
+        UUID robot = UUID.randomUUID(), owner = UUID.randomUUID();
+        UUID task = UUID.randomUUID(), request = UUID.randomUUID();
+        assertEquals(RobotFleetLeaseRegistry.Claim.ACQUIRED,
+                beforeRestart.acquire(robot, owner, task, 10, 200));
+
+        String savedProfile = RobotFleetProfile.recordTaskDelivery(
+                RobotFleetProfile.EMPTY_JSON, request, robot);
+
+        RobotFleetLeaseRegistry afterRestart = new RobotFleetLeaseRegistry();
+        assertNull(afterRestart.get(robot, 11));
+        String restoredProfile = RobotFleetProfile.serialize(RobotFleetProfile.parse(savedProfile));
+        assertTrue(RobotFleetProfile.wasTaskDelivered(restoredProfile, request, robot));
+        assertEquals(restoredProfile,
+                RobotFleetProfile.recordTaskDelivery(restoredProfile, request, robot));
+    }
+
+    @Test
     void entityUnloadReleasesItsLeaseWithoutTouchingOtherRobots() {
         RobotFleetLeaseRegistry registry = new RobotFleetLeaseRegistry();
         UUID firstRobot = UUID.randomUUID(), secondRobot = UUID.randomUUID();

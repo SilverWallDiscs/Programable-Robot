@@ -59,6 +59,13 @@ class RobotFleetProfileTest {
         assertTrue(RobotFleetProfile.wasTaskDelivered(withRole, request, robot));
         assertEquals(1, RobotFleetProfile.parse(withRole).groups().size());
         assertEquals(1, RobotFleetProfile.parse(withRole).roles().size());
+
+        // The computer block entity stores this profile as a string in NBT.
+        // Parsing and serializing it simulates the persisted value after a restart.
+        String restoredProfile = RobotFleetProfile.serialize(RobotFleetProfile.parse(withRole));
+        assertTrue(RobotFleetProfile.wasTaskDelivered(restoredProfile, request, robot));
+        assertEquals(restoredProfile,
+                RobotFleetProfile.recordTaskDelivery(restoredProfile, request, robot));
     }
 
     @Test

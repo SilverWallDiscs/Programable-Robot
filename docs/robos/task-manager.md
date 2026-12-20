@@ -31,4 +31,9 @@ Every request is checked again by the server against the robot UUID, the player'
 
 ## Limits
 
-The server snapshot is capped at 16 KiB and includes at most 24 robots. The client also caps the parsed list at 24. The server keeps a bounded cache per player/computer and sends updates only when the serialized snapshot changes. Runtime queue capacity and robot count are fixed server-side in this version.
+The server snapshot is capped at 32 KiB and includes at most 24 robots. The client also caps the parsed list at 24. The server keeps a bounded cache per player/computer and sends updates only when the serialized snapshot changes. Runtime queue capacity and robot count are fixed server-side in this version.
+
+
+## Fleet view
+
+The **Fleet** view adds saved groups and eligibility roles, plus batch assignment of a saved `.rflow` workflow. See [RobOS Fleet Management](fleet-management.md) for the complete workflow, limits and recovery behavior.
