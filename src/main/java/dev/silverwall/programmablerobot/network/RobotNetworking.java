@@ -583,8 +583,8 @@ public final class RobotNetworking {
                     computer.migrateLegacyProgramTo(target);
                     target.setLinkedComputerPos(computerPos);
                     target.setLogs("");
-                    target.appendLog("[FLEET] Assigned validated workflow " + sourceRoute.path()
-                            + " from fleet group '" + safeTaskText(groupName, 32) + "'.");
+                    target.appendLog("[FLEET] Preparing validated workflow " + sourceRoute.path()
+                            + " for fleet group '" + safeTaskText(groupName, 32) + "'.");
                     Set<String> breakpoints = FlowDebugProfile.breakpointsFor(
                             target.getProgramFile(FlowDebugProfile.FILE_PATH), sourceRoute.path());
                     UUID fleetTaskId = RobotFleetCoordinator.taskId(requestId, targetId);
@@ -597,6 +597,11 @@ public final class RobotNetworking {
                                             prepared.compilation().source(), prepared.compilation().lineToNodeId(),
                                             sourceRoute.path(), breakpoints, player.getUUID(), fleetTaskId));
                     if (!delivery.started()) {
+                        if (delivery.status() == RobotFleetDeliveryTransaction.Status.DUPLICATE) {
+                            duplicates++;
+                            target.appendLog("[FLEET] Duplicate assignment request ignored.");
+                            continue;
+                        }
                         failed++;
                         target.appendLog("[FLEET] " + safeTaskText(delivery.message(), 180));
                         if (delivery.status() == RobotFleetDeliveryTransaction.Status.ROLLBACK_FAILED) {
@@ -604,6 +609,8 @@ public final class RobotNetworking {
                         }
                         continue;
                     }
+                    target.appendLog("[FLEET] Assigned validated workflow " + sourceRoute.path()
+                            + " from fleet group '" + safeTaskText(groupName, 32) + "'.");
                     keepLease = true;
                     started++;
                 } catch (RuntimeException targetFailure) {
