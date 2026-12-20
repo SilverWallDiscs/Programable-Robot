@@ -2,6 +2,15 @@
 
 All notable changes to Programmable Robot are documented here.
 
+## [3.4.1] — Unreleased
+
+This PATCH release fixes a RobOS action packet encoding limit and empty robot-hand persistence.
+
+### Fixed
+
+- Raise the computer action identifier limit so the 17-character `debug_breakpoints` action can be sent and decoded.
+- Skip writing the robot main-hand ItemStack when it is empty; loading already defaults a missing hand entry to empty.
+
 ## [3.4.0] — Unreleased
 
 This MINOR version adds a server-authoritative, node-aware debugger for RobOS Flow.
