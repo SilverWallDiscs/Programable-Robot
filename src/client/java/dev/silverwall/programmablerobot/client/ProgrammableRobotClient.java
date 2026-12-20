@@ -12,6 +12,7 @@ import dev.silverwall.programmablerobot.network.ComputerLogUpdatePayload;
 import dev.silverwall.programmablerobot.network.ComputerExplorerPayload;
 import dev.silverwall.programmablerobot.network.ComputerDiagnosticPayload;
 import dev.silverwall.programmablerobot.network.ComputerFlowTracePayload;
+import dev.silverwall.programmablerobot.network.ComputerTaskManagerPayload;
 import dev.silverwall.programmablerobot.registry.ModEntities;
 import dev.silverwall.programmablerobot.registry.ModMenus;
 import net.fabricmc.api.ClientModInitializer;
@@ -94,6 +95,14 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
                             payload.state(), payload.line(), payload.message(), payload.suggestion(),
                             payload.breakpoints(), payload.watches(), payload.history()
                     );
+                }
+            });
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ComputerTaskManagerPayload.TYPE, (payload, context) -> {
+            context.client().execute(() -> {
+                if (activeRobOSScreen != null && activeRobOSScreen.belongsTo(payload.pos())) {
+                    activeRobOSScreen.acceptTaskManagerSnapshot(payload.snapshot());
                 }
             });
         });
