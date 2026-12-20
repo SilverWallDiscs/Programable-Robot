@@ -165,6 +165,7 @@ tasks.register("mcpCompanionJar", ShadowJar) {
     archiveBaseName = "robos-mcp-companion"
     archiveVersion = project.version
     archiveClassifier = ""
+    destinationDirectory = layout.buildDirectory.dir("embedded-mcp")
     mergeServiceFiles()
     manifest {
         attributes(
@@ -176,7 +177,16 @@ tasks.register("mcpCompanionJar", ShadowJar) {
     exclude "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA"
 }
 
+// Keep the MCP SDK and Jetty out of the Fabric classloader. The companion is embedded
+// as a nested executable JAR and extracted to config/programmable_robot/mcp at runtime.
+tasks.named("shadowJar", ShadowJar) {
+    dependsOn tasks.named("mcpCompanionJar")
+    from(tasks.named("mcpCompanionJar", ShadowJar).flatMap { it.archiveFile }) {
+        into "META-INF/robos"
+        rename { "robos-mcp-companion.jar" }
+    }
+}
+
 tasks.named("build") {
     dependsOn tasks.named("shadowJar")
-    dependsOn tasks.named("mcpCompanionJar")
 }

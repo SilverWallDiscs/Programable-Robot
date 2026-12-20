@@ -47,7 +47,7 @@ public final class RobOSMcpCompanion {
         BridgeClient bridge = new BridgeClient(options.bridgePort(), bridgeSecret, Duration.ofSeconds(5));
         RobOSMcpRepositories repositories = new RobOSMcpRepositories(bridge, stdioToken);
         McpServer server = McpServer.builder()
-                .serverInfo(Implementation.builder("robos-mcp-companion", "3.8.0")
+                .serverInfo(Implementation.builder("robos-mcp-companion", "3.8.1")
                         .title("RobOS MCP Companion")
                         .description("Scoped, authenticated access to Programmable Robot.")
                         .build())

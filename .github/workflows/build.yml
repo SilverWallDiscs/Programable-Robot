@@ -1386,6 +1386,40 @@ jobs:
           exit 1
 
 
+      - name: Verify embedded MCP companion distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          version = Path("gradle.properties").read_text(encoding="utf-8")
+          version = next(line.split("=", 1)[1] for line in version.splitlines() if line.startswith("mod_version="))
+          mod_jar = Path(f"build/libs/programmable-robot-{version}.jar")
+          extracted = Path("build/smoke-test/robos-mcp-companion.jar")
+          embedded_name = "META-INF/robos/robos-mcp-companion.jar"
+
+          assert mod_jar.is_file(), f"Missing installable mod JAR: {mod_jar}"
+          with zipfile.ZipFile(mod_jar) as mod:
+              names = set(mod.namelist())
+              assert embedded_name in names, "Companion JAR is not embedded in the mod"
+              assert not any(name.endswith("robos-mcp-companion.jar") and name != embedded_name
+                             for name in names), "Unexpected second companion payload"
+              extracted.parent.mkdir(parents=True, exist_ok=True)
+              extracted.write_bytes(mod.read(embedded_name))
+
+          with zipfile.ZipFile(extracted) as companion:
+              names = set(companion.namelist())
+              assert "dev/silverwall/programmablerobot/mcp/companion/RobOSMcpCompanion.class" in names
+              manifest = companion.read("META-INF/MANIFEST.MF").decode("utf-8")
+              assert "Main-Class: dev.silverwall.programmablerobot.mcp.companion.RobOSMcpCompanion" in manifest
+          print("MCP_COMPANION_EMBEDDED_OK single_installable_mod_jar=true nested_executable=true")
+          PY
+          java -jar build/smoke-test/robos-mcp-companion.jar --help > build/smoke-test/mcp-companion-help.txt 2>&1
+          grep -Fq "RobOS MCP Companion:" build/smoke-test/mcp-companion-help.txt
+          echo "MCP_COMPANION_EXECUTABLE_OK standalone_jvm=true"
+
       - name: Smoke-test embedded GraalPy and regex language
         shell: bash
         run: |
@@ -1443,9 +1477,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Programmable-Robot-${{ steps.project-version.outputs.version }}-Minecraft-${{ steps.project-version.outputs.minecraft }}
-          path: |
-            build/libs/programmable-robot-${{ steps.project-version.outputs.version }}.jar
-            build/libs/robos-mcp-companion-${{ steps.project-version.outputs.version }}.jar
+          path: build/libs/programmable-robot-${{ steps.project-version.outputs.version }}.jar
           if-no-files-found: error
           retention-days: 30
 
@@ -1453,7 +1485,5 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            build/libs/programmable-robot-${{ steps.project-version.outputs.version }}.jar
-            build/libs/robos-mcp-companion-${{ steps.project-version.outputs.version }}.jar
+          files: build/libs/programmable-robot-${{ steps.project-version.outputs.version }}.jar
           generate_release_notes: true

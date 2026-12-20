@@ -2,7 +2,7 @@
 
 RobOS exposes an optional Model Context Protocol (MCP) integration for external AI clients. The MCP SDK runs in a standalone companion JVM; it is not loaded into the Fabric mod's classloader and never runs on the Minecraft tick thread.
 
-This integration is disabled by default. Its Fabric-side bridge binds only to `127.0.0.1`; remote access is provided by the companion's Streamable HTTP transport and requires TLS, an exact allowed Host and a bearer token.
+This integration is disabled by default. Its Fabric-side bridge binds only to `127.0.0.1`; remote access is provided by the companion's Streamable HTTP transport and requires TLS, an exact allowed Host and a bearer token. The companion is bundled inside `programmable-robot-*.jar` and automatically extracted on server startup; a separate companion download is not required.
 
 ## Architecture
 
@@ -30,6 +30,7 @@ Start the Minecraft server once with RobOS installed. The mod creates:
 
 - `config/programmable_robot/mcp/mcp.json`
 - `config/programmable_robot/mcp/bridge.secret`
+- `config/programmable_robot/mcp/robos-mcp-companion.jar` (extracted from the installed mod JAR and refreshed when the bundled companion changes)
 
 The default config is intentionally disabled:
 
@@ -87,7 +88,7 @@ Use separate tokens for separate agents or administrators. Scopes are applied wh
 
 ## 3. Connect a local MCP host over STDIO
 
-Copy the companion JAR from the GitHub Actions artifact and point your MCP host to it. Example host configuration:
+Point your MCP host to the companion JAR that RobOS extracted automatically when the server started. No separate download or manual extraction is needed. Example host configuration:
 
 ```json
 {
@@ -96,7 +97,7 @@ Copy the companion JAR from the GitHub Actions artifact and point your MCP host 
       "command": "java",
       "args": [
         "-jar",
-        "C:/RobOS/robos-mcp-companion-3.8.0.jar",
+        "C:/Minecraft/config/programmable_robot/mcp/robos-mcp-companion.jar",
         "--bridge-port",
         "39371",
         "--bridge-secret-file",

@@ -39,7 +39,10 @@ public final class ProgrammableRobot implements ModInitializer {
                 RobotFleetCoordinator.releaseRobot(robot.getUUID());
             }
         });
-        ServerLifecycleEvents.SERVER_STARTED.register(RobotMcpBridge::start);
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            dev.silverwall.programmablerobot.mcp.RobotMcpCompanionInstaller.installBundled();
+            RobotMcpBridge.start(server);
+        });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             RobotMcpBridge.stop();
             RobotPythonRuntime.stopAll();
