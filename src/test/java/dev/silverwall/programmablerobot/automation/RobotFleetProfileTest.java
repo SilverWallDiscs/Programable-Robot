@@ -84,6 +84,6 @@ class RobotFleetProfileTest {
     void rejectsOversizedAndUnsafeNames() {
         assertThrows(IllegalArgumentException.class, () -> RobotFleetProfile.saveGroup(
                 RobotFleetProfile.EMPTY_JSON, "../fleet", List.of()));
-        assertThrows(IllegalArgumentException.class, () -> RobotFleetProfile.parse("x".repeat(20_000)));
+        assertThrows(IllegalArgumentException.class, () -> RobotFleetProfile.parse("x".repeat(30_000)));
     }
 }
