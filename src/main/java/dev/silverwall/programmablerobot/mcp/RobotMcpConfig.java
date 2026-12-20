@@ -2,14 +2,13 @@ package dev.silverwall.programmablerobot.mcp;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.annotations.SerializedName;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
@@ -21,13 +20,12 @@ import java.util.UUID;
 public final class RobotMcpConfig {
     public static final String DIRECTORY = "programmable_robot/mcp";
     public static final String CONFIG_FILE = "mcp.json";
-    public static final String SECRET_FILE = "bridge.secret";
     private static final int MAX_CONFIG_BYTES = 64 * 1024;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private boolean enabled;
-    private int bridgePort = 39_371;
+    @SerializedName(value = "httpPort", alternate = {"bridgePort"})
+    private int httpPort = 39_371;
     private int requestsPerMinute = 60;
     private boolean allowWorkflowRuns;
     private boolean allowWorkflowStops;
@@ -68,7 +66,6 @@ public final class RobotMcpConfig {
             if (config == null) config = new RobotMcpConfig();
         }
         config.sanitize();
-        ensureBridgeSecret(directory.resolve(SECRET_FILE));
         return config;
     }
 
@@ -116,7 +113,10 @@ public final class RobotMcpConfig {
     }
 
     public boolean enabled() { return enabled; }
-    public int bridgePort() { return bridgePort; }
+    /** MCP HTTP listener port. The JSON key remains bridgePort for existing 3.8.x configs. */
+    public int httpPort() { return httpPort; }
+    @Deprecated
+    public int bridgePort() { return httpPort; }
     public int requestsPerMinute() { return requestsPerMinute; }
     public boolean allowWorkflowRuns() { return allowWorkflowRuns; }
     public boolean allowWorkflowStops() { return allowWorkflowStops; }
@@ -143,24 +143,10 @@ public final class RobotMcpConfig {
     }
 
     private void sanitize() {
-        bridgePort = Math.max(1024, Math.min(65535, bridgePort));
+        httpPort = Math.max(1024, Math.min(65535, httpPort));
         requestsPerMinute = Math.max(1, Math.min(600, requestsPerMinute));
         if (tokens == null) tokens = new ArrayList<>();
         if (tokens.size() > 64) tokens = new ArrayList<>(tokens.subList(0, 64));
     }
 
-    private static void ensureBridgeSecret(Path secretPath) throws IOException {
-        if (!Files.exists(secretPath)) {
-            byte[] secret = new byte[32];
-            RANDOM.nextBytes(secret);
-            Files.writeString(secretPath, java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(secret)
-                    + System.lineSeparator(), StandardCharsets.US_ASCII);
-            try {
-                Files.setPosixFilePermissions(secretPath, Set.of(
-                        PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-            } catch (UnsupportedOperationException ignored) {
-                // Windows ACLs are inherited from the config directory.
-            }
-        }
-    }
 }

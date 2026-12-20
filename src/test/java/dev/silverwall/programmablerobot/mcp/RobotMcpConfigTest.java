@@ -14,13 +14,15 @@ class RobotMcpConfigTest {
     Path configDirectory;
 
     @Test
-    void mcpIsDisabledByDefaultAndCreatesAnIndependentBridgeSecret() throws Exception {
+    void mcpIsDisabledByDefaultAndDoesNotCreateAnExternalBridgeSecret() throws Exception {
         RobotMcpConfig config = RobotMcpConfig.load(configDirectory);
         Path directory = configDirectory.resolve(RobotMcpConfig.DIRECTORY);
 
         assertFalse(config.enabled());
         assertFalse(Files.exists(directory.resolve("does-not-exist")));
-        assertTrue(Files.readString(directory.resolve(RobotMcpConfig.SECRET_FILE)).strip().length() >= 40);
+        assertFalse(Files.exists(directory.resolve("bridge.secret")),
+                "The in-process MCP server must not create a companion bridge secret.");
+        assertEquals(39_371, config.httpPort());
         assertNull(config.authenticate("a".repeat(48)));
     }
 
@@ -32,7 +34,7 @@ class RobotMcpConfigTest {
         String configJson = """
                 {
                   "enabled": true,
-                  "bridgePort": 39371,
+                  "bridgePort": 39420,
                   "requestsPerMinute": 9999,
                   "allowWorkflowRuns": false,
                   "allowWorkflowStops": false,
@@ -58,6 +60,7 @@ class RobotMcpConfigTest {
         assertTrue(principal.hasScope("program.read"));
         assertFalse(principal.hasScope("workflow.run"));
         assertEquals(600, config.requestsPerMinute());
+        assertEquals(39_420, config.httpPort());
         assertFalse(config.allowWorkflowRuns());
         assertFalse(config.allowWorkflowStops());
         assertNull(config.authenticate("different-token-that-is-long-enough"));

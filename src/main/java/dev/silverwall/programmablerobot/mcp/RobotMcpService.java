@@ -2,13 +2,12 @@ package dev.silverwall.programmablerobot.mcp;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.flow.compiler.FlowCompilationResult;
-import dev.silverwall.programmablerobot.flow.compiler.FlowCompiler;
-import dev.silverwall.programmablerobot.flow.compiler.FlowCompilerOptions;
-import dev.silverwall.programmablerobot.flow.model.FlowLimits;
-import dev.silverwall.programmablerobot.flow.registry.FlowNodeRegistry;
 import dev.silverwall.programmablerobot.flow.serialization.FlowSerializer;
+import dev.silverwall.programmablerobot.flow.runtime.FlowExecutionService;
+import dev.silverwall.programmablerobot.python.RobotExecutionConfig;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -38,7 +37,8 @@ final class RobotMcpService {
         if (principal == null || tool == null || arguments == null) {
             throw new SecurityException("MCP principal or tool request is missing.");
         }
-        return switch (tool) {
+        try {
+            Object result = switch (tool) {
             case "list_robots" -> {
                 requireScope(principal, "robots.list");
                 yield listRobots(server, principal);
@@ -105,8 +105,15 @@ final class RobotMcpService {
                         "stopped", stopped, "message", stopped ? "Your MCP-launched workflow was stopped." :
                                 "That workflow is no longer running.");
             }
-            default -> throw new IllegalArgumentException("Unknown RobOS MCP tool.");
-        };
+                default -> throw new IllegalArgumentException("Unknown RobOS MCP tool.");
+            };
+            ProgrammableRobot.LOGGER.info("[RobOS MCP] principal={} tool={} outcome=success", principal.id(), tool);
+            return result;
+        } catch (RuntimeException exception) {
+            ProgrammableRobot.LOGGER.warn("[RobOS MCP] principal={} tool={} outcome=denied_or_failed reason={}",
+                    principal.id(), tool, safe(exception.getMessage(), 240));
+            throw exception;
+        }
     }
 
     private static List<Map<String, Object>> listRobots(MinecraftServer server, RobotMcpPrincipal principal) {
@@ -255,10 +262,11 @@ final class RobotMcpService {
         String document = robot.getProgramFile(path);
         if (document == null) throw new IllegalArgumentException("Workflow file was not found.");
         try {
-            var workflow = FlowSerializer.deserialize(document, FlowLimits.DEFAULT);
-            FlowCompiler compiler = new FlowCompiler(FlowNodeRegistry.builtIns(),
-                    FlowCompilerOptions.DEFAULT, FlowLimits.DEFAULT, robot::getProgramFile);
-            return new CompiledWorkflow(workflow, compiler.compile(workflow));
+            FlowExecutionService.PreparedFlow prepared = FlowExecutionService.prepare(
+                    document, RobotExecutionConfig.flowLimits(), RobotExecutionConfig.flowCompilerOptions(),
+                    robot::getProgramFile);
+            var workflow = FlowSerializer.deserialize(prepared.storedDocument(), RobotExecutionConfig.flowLimits());
+            return new CompiledWorkflow(workflow, prepared.compilation());
         } catch (RuntimeException exception) {
             throw new IllegalArgumentException("Workflow validation failed: " + safe(exception.getMessage(), 240));
         }

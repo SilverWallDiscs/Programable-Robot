@@ -1,4 +1,8 @@
-package dev.silverwall.programmablerobot.mcp.companion;
+package dev.silverwall.programmablerobot.mcp;
+
+import com.google.gson.Gson;
+import dev.silverwall.programmablerobot.ProgrammableRobot;
+import net.minecraft.server.MinecraftServer;
 
 import io.modelcontextprotocol.modern.McpSchema;
 import io.modelcontextprotocol.modern.McpSchema.CallToolRequest;
@@ -38,39 +42,53 @@ import java.util.List;
 import java.util.Map;
 
 /** Official SDK repositories. Handlers forward only scoped requests to the Fabric bridge. */
-final class RobOSMcpRepositories {
+final class RobotMcpRepositories {
     private static final McpJsonMapper JSON = McpJsonDefaults.getMapper();
-    static final String AUTH_CONTEXT_KEY = "robos.authorization";
+    static final String AUTH_CONTEXT_KEY = "robos.principal";
     private static final List<ToolSpec> TOOLS = toolSpecs();
 
-    private final BridgeClient bridge;
-    private final String stdioToken;
+    private final MinecraftServer server;
+    private final RobotMcpConfig config;
+    private final RobotMcpServerTaskQueue taskQueue;
+    private final Gson gson = new Gson();
 
-    RobOSMcpRepositories(BridgeClient bridge, String stdioToken) {
-        this.bridge = bridge;
-        this.stdioToken = stdioToken;
+    RobotMcpRepositories(MinecraftServer server, RobotMcpConfig config) {
+        this.server = server;
+        this.config = config;
+        this.taskQueue = new RobotMcpServerTaskQueue(server, 4_000);
+    }
+
+    private RobotMcpPrincipal principal(McpRequestContext context) {
+        Object value = context.transportContext().get(AUTH_CONTEXT_KEY);
+        if (value instanceof RobotMcpPrincipal principal) return principal;
+        throw new SecurityException("MCP request has no authenticated RobOS principal.");
+    }
+
+    private Object dispatch(McpRequestContext context, String tool, Map<String, Object> arguments) {
+        return dispatch(principal(context), tool, arguments);
+    }
+
+    private Object dispatch(RobotMcpPrincipal principal, String tool, Map<String, Object> arguments) {
+        return taskQueue.call(() -> RobotMcpService.dispatch(server, config, principal, tool,
+                gson.toJsonTree(arguments == null ? Map.of() : arguments).getAsJsonObject()));
     }
 
     McpSyncToolRepository tools() {
         return new McpSyncToolRepository() {
             @Override
             public ToolsPage list(McpRequestContext ctx, String cursor) {
-                try {
-                    Object rawScopes = bridge.authenticate(token(ctx)).get("scopes");
-                    if (!(rawScopes instanceof List<?> scopes)) return ToolsPage.of(List.of());
-                    return ToolsPage.of(TOOLS.stream()
-                            .filter(item -> scopes.contains(item.scope()))
-                            .map(ToolSpec::definition).toList());
-                } catch (Exception exception) {
-                    return ToolsPage.of(List.of());
-                }
+                RobotMcpPrincipal principal = principal(ctx);
+                return ToolsPage.of(TOOLS.stream()
+                        .filter(item -> principal.hasScope(item.scope()))
+                        .map(ToolSpec::definition).toList());
             }
 
             @Override
             public McpSyncTool find(McpRequestContext ctx, String name) {
+                RobotMcpPrincipal principal = principal(ctx);
                 ToolSpec spec = TOOLS.stream().filter(item -> item.definition().name().equals(name))
                         .findFirst().orElse(null);
-                if (spec == null) return null;
+                if (spec == null || !principal.hasScope(spec.scope())) return null;
                 return McpSyncTool.of(spec.definition(), (context, request) -> callTool(context, request, spec));
             }
         };
@@ -87,15 +105,16 @@ final class RobOSMcpRepositories {
                 List<Resource> listed = new ArrayList<>();
                 listed.add(catalog);
                 try {
-                    Object scopesValue = bridge.authenticate(token(ctx)).get("scopes");
-                    if (!(scopesValue instanceof List<?> scopes) || !scopes.contains("robots.list")) {
+                    RobotMcpPrincipal principal = principal(ctx);
+                    java.util.Set<String> scopes = principal.scopes();
+                    if (!scopes.contains("robots.list")) {
                         return ResourcesPage.of(listed);
                     }
                     listed.add(Resource.builder("robos://robots", "authorized-robots")
                             .title("Authorized RobOS robots")
                             .description("Status overview for robots in this credential's allowlist.")
                             .mimeType("application/json").build());
-                    Object rawRobots = bridge.call(token(ctx), "list_robots", Map.of()).get("result");
+                    Object rawRobots = dispatch(principal, "list_robots", Map.of());
                     if (rawRobots instanceof List<?> robots) {
                         for (Object raw : robots) {
                             if (!(raw instanceof Map<?, ?> robot) || !(robot.get("robot_id") instanceof String id)) continue;
@@ -176,12 +195,9 @@ final class RobOSMcpRepositories {
 
     private String resourceContent(McpRequestContext context, String tool, Map<String, Object> arguments) {
         try {
-            return jsonString(bridge.call(token(context), tool, arguments).get("result"));
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            return jsonString(Map.of("error", "RobOS bridge request was interrupted."));
-        } catch (IOException | SecurityException exception) {
-            String message = exception.getMessage() == null ? "RobOS bridge request failed." : exception.getMessage();
+            return jsonString(dispatch(context, tool, arguments));
+        } catch (RuntimeException exception) {
+            String message = exception.getMessage() == null ? "RobOS MCP resource request failed." : exception.getMessage();
             String safe = message.replace('\r', ' ').replace('\n', ' ');
             return jsonString(Map.of("error", safe.substring(0, Math.min(240, safe.length()))));
         }
@@ -248,35 +264,22 @@ final class RobOSMcpRepositories {
             McpRequestContext context, CallToolRequest request, ToolSpec spec) {
         try {
             Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
-            Map<String, Object> response = bridge.call(token(context), spec.definition().name(), arguments);
-            Object result = response.get("result");
+            Object result = dispatch(context, spec.definition().name(), arguments);
             String text = jsonString(result);
             return McpSyncResponse.result(CallToolResult.builder()
                     .addContent(TextContent.builder(text).build())
                     .structuredContent(result == null ? Map.of() : result)
                     .build());
-        } catch (SecurityException | IOException exception) {
+        } catch (RuntimeException exception) {
+            String message = exception.getMessage() == null ? "RobOS MCP request failed." : exception.getMessage();
             return McpSyncResponse.result(CallToolResult.builder()
-                    .addContent(TextContent.builder(exception.getMessage()).build())
-                    .isError(true).build());
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            return McpSyncResponse.result(CallToolResult.builder()
-                    .addContent(TextContent.builder("RobOS bridge request was interrupted.").build())
+                    .addContent(TextContent.builder(message).build())
                     .isError(true).build());
         }
-    }
-
-    private String token(McpRequestContext context) {
-        Object authorization = context.transportContext().get(AUTH_CONTEXT_KEY);
-        if (authorization instanceof String value && value.regionMatches(true, 0, "Bearer ", 0, 7)) {
-            return value.substring(7).strip();
-        }
-        return stdioToken;
     }
 
     private static String readBundledCatalog() {
-        try (InputStream input = RobOSMcpRepositories.class.getResourceAsStream("/docs/flow/nodes.md")) {
+        try (InputStream input = RobotMcpRepositories.class.getResourceAsStream("/docs/flow/nodes.md")) {
             if (input == null) return "The bundled Flow node catalog is missing from the companion artifact.";
             byte[] bytes = input.readNBytes(256 * 1024 + 1);
             if (bytes.length > 256 * 1024) return "The bundled Flow node catalog exceeds its size limit.";

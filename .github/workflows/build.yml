@@ -1386,7 +1386,7 @@ jobs:
           exit 1
 
 
-      - name: Verify embedded MCP companion distribution
+      - name: Verify in-process MCP distribution
         shell: bash
         run: |
           set -euo pipefail
@@ -1394,29 +1394,35 @@ jobs:
           import zipfile
           from pathlib import Path
 
-          version = Path("gradle.properties").read_text(encoding="utf-8")
-          version = next(line.split("=", 1)[1] for line in version.splitlines() if line.startswith("mod_version="))
+          properties = Path("gradle.properties").read_text(encoding="utf-8")
+          version = next(line.split("=", 1)[1] for line in properties.splitlines()
+                         if line.startswith("mod_version="))
           mod_jar = Path(f"build/libs/programmable-robot-{version}.jar")
-          extracted = Path("build/smoke-test/robos-mcp-companion.jar")
-          embedded_name = "META-INF/robos/robos-mcp-companion.jar"
-
           assert mod_jar.is_file(), f"Missing installable mod JAR: {mod_jar}"
+
           with zipfile.ZipFile(mod_jar) as mod:
               names = set(mod.namelist())
-              assert embedded_name in names, "Companion JAR is not embedded in the mod"
-              assert not any(name.endswith("robos-mcp-companion.jar") and name != embedded_name
-                             for name in names), "Unexpected second companion payload"
-              extracted.parent.mkdir(parents=True, exist_ok=True)
-              extracted.write_bytes(mod.read(embedded_name))
-
-          with zipfile.ZipFile(extracted) as companion:
-              names = set(companion.namelist())
-              assert "dev/silverwall/programmablerobot/mcp/companion/RobOSMcpCompanion.class" in names
-          print("MCP_COMPANION_EMBEDDED_OK single_installable_mod_jar=true nested_executable=true")
+              sdk_class = (
+                  "dev/silverwall/programmablerobot/internal/mcp/sdk/"
+                  "modern/server/McpServer.class"
+              )
+              assert sdk_class in names, "Official MCP SDK is not shaded into the mod JAR"
+              assert (
+                  "dev/silverwall/programmablerobot/mcp/RobotMcpHttpTransport.class" in names
+              ), "In-process Streamable HTTP transport is missing"
+              assert (
+                  "dev/silverwall/programmablerobot/mcp/RobotMcpRepositories.class" in names
+              ), "In-process tools/resources/prompts repository is missing"
+              assert not any(name.startswith("META-INF/robos/") for name in names), (
+                  "The mod must not contain a nested companion JAR"
+              )
+              assert not any(
+                  "mcp/companion/" in name or name.endswith("RobotMcpBridge.class")
+                  or name.endswith("RobotMcpCompanionInstaller.class")
+                  for name in names
+              ), "Legacy companion/bridge classes must not be packaged"
+          print("ROBOS_MCP_IN_PROCESS_OK sdk_shaded=true streamable_http=true companion=false")
           PY
-          java -jar build/smoke-test/robos-mcp-companion.jar --help > build/smoke-test/mcp-companion-help.txt 2>&1
-          grep -Fq "RobOS MCP Companion:" build/smoke-test/mcp-companion-help.txt
-          echo "MCP_COMPANION_EXECUTABLE_OK standalone_jvm=true"
 
       - name: Smoke-test embedded GraalPy and regex language
         shell: bash

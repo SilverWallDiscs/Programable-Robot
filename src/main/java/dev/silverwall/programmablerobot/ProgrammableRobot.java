@@ -4,7 +4,7 @@ import dev.silverwall.programmablerobot.interaction.RobotInteractions;
 import dev.silverwall.programmablerobot.automation.RobotFleetCoordinator;
 import dev.silverwall.programmablerobot.network.RobotNetworking;
 import dev.silverwall.programmablerobot.network.StasisPodNetworking;
-import dev.silverwall.programmablerobot.mcp.RobotMcpBridge;
+import dev.silverwall.programmablerobot.mcp.RobotMcpServer;
 import dev.silverwall.programmablerobot.registry.ModBlockEntities;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModEntities;
@@ -40,11 +40,10 @@ public final class ProgrammableRobot implements ModInitializer {
             }
         });
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            dev.silverwall.programmablerobot.mcp.RobotMcpCompanionInstaller.installBundled();
-            RobotMcpBridge.start(server);
+            RobotMcpServer.start(server);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
-            RobotMcpBridge.stop();
+            RobotMcpServer.stop();
             RobotPythonRuntime.stopAll();
             RobotFleetCoordinator.clear();
         });

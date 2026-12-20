@@ -23,9 +23,8 @@ loom {
 configurations { shadow }
 
 sourceSets {
-    mcpCompanion {
-        java.srcDir("src/mcpCompanion/java")
-        resources.srcDir("$buildDir/generated/mcpCompanionResources")
+    main {
+        resources.srcDir("$buildDir/generated/mcpResources")
     }
 }
 
@@ -41,11 +40,11 @@ dependencies {
 
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.11.4"
 
-    // The MCP SDK is isolated in a separate companion process. It is never bundled
-    // into the Fabric mod jar or loaded by Minecraft's classloader.
-    mcpCompanionImplementation "io.modelcontextprotocol.sdk:mcp:2.2.1"
-    mcpCompanionImplementation "org.eclipse.jetty:jetty-server:12.1.16"
-    mcpCompanionImplementation "org.eclipse.jetty.ee11:jetty-ee11-servlet:12.1.16"
+    // The official MCP SDK now runs in-process. Its packages are relocated in shadowJar
+    // to avoid classpath collisions with Minecraft and other Fabric mods.
+    shadow("io.modelcontextprotocol.sdk:mcp:2.2.1") {
+        exclude group: "org.slf4j"
+    }
 }
 
 processResources {
@@ -71,7 +70,14 @@ tasks.register("packStasisPodAssets", Exec) {
             file("src/main/resources/assets/programmable_robot/textures/block/stasis_pod_glass.png")
     )
 }
-tasks.named("processResources") { dependsOn tasks.named("packStasisPodAssets") }
+tasks.register("copyFlowNodeCatalogForMcp", Copy) {
+    from("docs/flow/nodes.md")
+    into("$buildDir/generated/mcpResources/docs/flow")
+}
+tasks.named("processResources") {
+    dependsOn tasks.named("packStasisPodAssets")
+    dependsOn tasks.named("copyFlowNodeCatalogForMcp")
+}
 
 tasks.withType(JavaCompile).configureEach {
     options.release = 25
@@ -103,6 +109,15 @@ shadowJar {
     }
     archiveClassifier = ""
     mergeServiceFiles()
+
+    // Keep the MCP protocol implementation private to this mod's shaded runtime.
+    relocate("io.modelcontextprotocol", "dev.silverwall.programmablerobot.internal.mcp.sdk")
+    relocate("tools.jackson", "dev.silverwall.programmablerobot.internal.mcp.jackson3")
+    relocate("com.fasterxml.jackson.annotation", "dev.silverwall.programmablerobot.internal.mcp.jackson2annotations")
+    relocate("com.networknt", "dev.silverwall.programmablerobot.internal.mcp.jsonschema")
+    relocate("reactor", "dev.silverwall.programmablerobot.internal.mcp.reactor")
+    relocate("org.reactivestreams", "dev.silverwall.programmablerobot.internal.mcp.reactivestreams")
+    relocate("org.jspecify", "dev.silverwall.programmablerobot.internal.mcp.jspecify")
     // Preserve duplicate service descriptors until Shadow merges them.
     // Without this, Truffle drops RegexLanguageProvider and Python fails with
     // "No language for id regex found" even though regex classes are bundled.
@@ -147,45 +162,6 @@ tasks.register("verifyFlowNodeDocs", JavaExec) {
 tasks.named("check") { dependsOn tasks.named("verifyFlowNodeDocs") }
 
 
-tasks.register("copyFlowNodeCatalogForMcp", Copy) {
-    from("docs/flow/nodes.md")
-    into("$buildDir/generated/mcpCompanionResources/docs/flow")
-}
-
-tasks.named("processMcpCompanionResources") {
-    dependsOn tasks.named("copyFlowNodeCatalogForMcp")
-}
-
-tasks.register("mcpCompanionJar", ShadowJar) {
-    group = "build"
-    description = "Builds the standalone RobOS MCP companion process."
-    dependsOn tasks.named("mcpCompanionClasses")
-    from sourceSets.mcpCompanion.output
-    configurations = [project.configurations.mcpCompanionRuntimeClasspath]
-    archiveBaseName = "robos-mcp-companion"
-    archiveVersion = project.version
-    archiveClassifier = ""
-    destinationDirectory = layout.buildDirectory.dir("embedded-mcp")
-    mergeServiceFiles()
-    manifest {
-        attributes(
-                "Main-Class": "dev.silverwall.programmablerobot.mcp.companion.RobOSMcpCompanion",
-                "Implementation-Title": "RobOS MCP Companion",
-                "Implementation-Version": project.version
-        )
-    }
-    exclude "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA"
-}
-
-// Keep the MCP SDK and Jetty out of the Fabric classloader. The companion is embedded
-// as a nested executable JAR and extracted to config/programmable_robot/mcp at runtime.
-tasks.named("shadowJar", ShadowJar) {
-    dependsOn tasks.named("mcpCompanionJar")
-    from(tasks.named("mcpCompanionJar", ShadowJar).flatMap { it.archiveFile }) {
-        into "META-INF/robos"
-        rename { "robos-mcp-companion.jar" }
-    }
-}
 
 tasks.named("build") {
     dependsOn tasks.named("shadowJar")

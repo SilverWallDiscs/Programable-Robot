@@ -4,7 +4,7 @@ Programmable Robot follows **Semantic Versioning (SemVer)** with the format:
 
 `MAJOR.MINOR.PATCH`
 
-The current development line is **3.6.0**, on branch `v3.6.0`. The version is defined in one place: `mod_version` in `gradle.properties`.
+The current development line is **3.9.0**, on branch `v3.9.0`. The version is defined in one place: `mod_version` in `gradle.properties`.
 
 ## What each number means
 
@@ -43,7 +43,7 @@ Examples:
 
 - Development branches for a version use `vMAJOR.MINOR.PATCH`, for example `v3.0.0`.
 - The exact project version in `gradle.properties` is `MAJOR.MINOR.PATCH`; Minecraft compatibility remains in the separate `minecraft_version` property.
-- A release is published only when a matching Git tag is pushed: `v3.5.0` must match `mod_version=3.5.0`.
+- A release is published only when a matching Git tag is pushed: `v3.9.0` must match `mod_version=3.9.0`.
 - The GitHub Actions build workflow runs on `main`, version branches (`v*`), pull requests and version tags. It names the JAR artifact with both the mod version and Minecraft target.
 - A version is not considered released merely because its branch exists or its Gradle version has changed. It becomes a release when the matching tag is published and the release workflow succeeds.
 
@@ -51,8 +51,8 @@ Examples:
 
 | Change | New version |
 |---|---:|
-| Fix a bug in version 3.0.0 | `3.0.1` |
-| Add a backward-compatible feature to 3.1.0 | `3.2.0` |
+| Fix a bug in version 3.8.1 | `3.8.2` |
+| Add a backward-compatible feature to 3.8.1 | `3.9.0` |
 | Make an incompatible storage/API change | `4.0.0` |
 
 Every improvement must be classified before it is committed. Update `mod_version`, this changelog and the version branch/tag when the increment changes. Never reuse an already published version number.
@@ -65,4 +65,4 @@ Every improvement must be classified before it is committed. Update `mod_version
 4. Add a dated or `Unreleased` entry to `CHANGELOG.md`.
 5. Update the roadmap and implementation documentation.
 6. Run the full GitHub Actions workflow.
-7. Publish the matching `vX.Y.Z` tag only after review and acceptance testing.
+7. Publish the matching `vX.Y.Z` tag only after review and acceptance testing. Do not create tags or releases automatically.
