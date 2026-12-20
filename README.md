@@ -1,6 +1,6 @@
 # Programmable Robot
 
-> **Version 3.4.0 — in development** · [Roadmap](docs/flow/ROADMAP.md) · [Versioning policy](VERSIONING.md) · [Changelog](CHANGELOG.md)
+> **Version 3.5.0 — in development** · [Roadmap](docs/flow/ROADMAP.md) · [Versioning policy](VERSIONING.md) · [Changelog](CHANGELOG.md)
 
 A Fabric mod for **Minecraft 26.4** and **Fabric Loader 0.20.1**. It adds a computer block, a persistent robot entity, and an embedded Python runtime.
 
@@ -155,3 +155,9 @@ Each robot has an editable `config/automation.json`. It can launch its saved mai
 ## Advanced Flow debugger
 
 RobOS Flow supports per-workflow breakpoints saved in each robot's config/debug.json, Pause, Resume and Step controls, a bounded variable watch panel and a 24-event execution history. Pausing occurs at a node boundary on the Python worker thread, not on the Minecraft server tick. The watch panel omits variables whose names look like passwords, tokens, secrets or credentials. Debug controls are checked server-side against the selected robot and workflow. See [the live debugger guide](docs/flow/live-debugging.md).
+
+## RobOS Task Manager
+
+Open **Task Manager** from the RobOS desktop or Start menu to inspect accessible robot processes, active workflow/Python files, current node, runtime, battery, queue position, recent logs and errors. Stop, restart or open a robot's current program from the same window.
+
+The runtime uses two workers and a queue for up to 32 pending robot runs. Syntax checks run separately so autosave validation does not consume execution slots. All actions are checked again on the server. See [the Task Manager guide](docs/robos/task-manager.md).
