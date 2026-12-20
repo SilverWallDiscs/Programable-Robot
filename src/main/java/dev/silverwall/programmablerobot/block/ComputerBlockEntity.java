@@ -142,10 +142,10 @@ public final class ComputerBlockEntity extends BlockEntity {
         Vec3 center = Vec3.atCenterOf(worldPosition);
         List<RobotEntity> nearby = level.getEntitiesOfClass(
                         RobotEntity.class, new AABB(worldPosition).inflate(35.0D),
-                        robot -> robot.isAlive() && robot.canBeAccessedBy(viewerId)
-                                && robot.position().distanceToSqr(center)
-                                <= (robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)
-                                    ? 35.0D * 35.0D : 3.0D * 3.0D))
+                        robot -> dev.silverwall.programmablerobot.interaction.RobotDiscoveryPolicy.isVisible(
+                                robot.isAlive(), robot.canBeAccessedBy(viewerId),
+                                robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA),
+                                robot.position().distanceToSqr(center)))
                 .stream()
                 .sorted(Comparator.comparing(RobotEntity::getRobotName, String.CASE_INSENSITIVE_ORDER))
                 .limit(24)

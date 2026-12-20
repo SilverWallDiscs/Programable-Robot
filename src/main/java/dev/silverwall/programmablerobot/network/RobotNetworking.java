@@ -653,11 +653,11 @@ public final class RobotNetworking {
         Vec3 center = Vec3.atCenterOf(computerPos);
         return level.getEntitiesOfClass(
                         RobotEntity.class, new AABB(computerPos).inflate(35.0D),
-                        candidate -> candidate.getUUID().equals(robotId) && candidate.isAlive()
-                                && candidate.canBeAccessedBy(player.getUUID())
-                                && candidate.position().distanceToSqr(center)
-                                <= (candidate.hasUpgrade(RobotUpgrade.ANTENNA)
-                                    ? 35.0D * 35.0D : 3.0D * 3.0D))
+                        candidate -> candidate.getUUID().equals(robotId)
+                                && dev.silverwall.programmablerobot.interaction.RobotDiscoveryPolicy.isVisible(
+                                    candidate.isAlive(), candidate.canBeAccessedBy(player.getUUID()),
+                                    candidate.hasUpgrade(RobotUpgrade.ANTENNA),
+                                    candidate.position().distanceToSqr(center)))
                 .stream().findFirst().orElse(null);
     }
 
@@ -706,11 +706,11 @@ public final class RobotNetworking {
         Vec3 center = Vec3.atCenterOf(computerPos);
         RobotEntity robot = level.getEntitiesOfClass(
                         RobotEntity.class, new AABB(computerPos).inflate(35.0D),
-                        candidate -> candidate.getUUID().equals(uuid) &&
-                                candidate.canBeAccessedBy(player.getUUID()) &&
-                                candidate.position().distanceToSqr(center) <=
-                                        (candidate.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)
-                                                ? 35.0D * 35.0D : 3.0D * 3.0D))
+                        candidate -> candidate.getUUID().equals(uuid)
+                                && dev.silverwall.programmablerobot.interaction.RobotDiscoveryPolicy.isVisible(
+                                    candidate.isAlive(), candidate.canBeAccessedBy(player.getUUID()),
+                                    candidate.hasUpgrade(RobotUpgrade.ANTENNA),
+                                    candidate.position().distanceToSqr(center)))
                 .stream().findFirst().orElse(null);
         if (robot == null) return null;
         RobotRoute route = routeForRobot(robot, virtualPath);
@@ -844,10 +844,10 @@ public final class RobotNetworking {
         Vec3 center = Vec3.atCenterOf(computer.getBlockPos());
         List<RobotEntity> nearby = level.getEntitiesOfClass(
                         RobotEntity.class, new AABB(computer.getBlockPos()).inflate(35.0D),
-                        robot -> robot.isAlive() && robot.canBeAccessedBy(player.getUUID())
-                                && robot.position().distanceToSqr(center)
-                                <= (robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)
-                                    ? 35.0D * 35.0D : 3.0D * 3.0D))
+                        robot -> dev.silverwall.programmablerobot.interaction.RobotDiscoveryPolicy.isVisible(
+                                robot.isAlive(), robot.canBeAccessedBy(player.getUUID()),
+                                robot.hasUpgrade(RobotUpgrade.ANTENNA),
+                                robot.position().distanceToSqr(center)))
                 .stream()
                 .sorted(java.util.Comparator.comparing(
                         RobotEntity::getRobotName, String.CASE_INSENSITIVE_ORDER))

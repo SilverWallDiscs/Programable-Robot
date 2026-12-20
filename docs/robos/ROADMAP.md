@@ -34,6 +34,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [ ] Fix any remaining Fleet operations found during in-game verification and add tests for their expected behavior.
 - [x] Add unit regression tests for explicit Python-versus-Flow entry-point selection.
 - [x] Extract and test the Security Lock owner-access rule for unlocked, unclaimed and owner-claimed robots.
+- [x] Centralize the alive, Security Lock access and 3/35-block discovery rule across the explorer, Task Manager and Fleet file routing; test boundaries and invalid distances.
 - [x] Add a payload-budget regression test ensuring one robot's large file list cannot hide later authorized robot entries.
 - [ ] Add server integration tests for the initial explorer payload and end-to-end permission-filtered robot visibility.
 - [x] Add a lease-renewal regression test covering repeated renewal beyond the original 200-tick expiry.
