@@ -2,6 +2,7 @@ package dev.silverwall.programmablerobot.network;
 
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.automation.RobotFleetProfile;
+import dev.silverwall.programmablerobot.automation.RobotFleetAssignmentPolicy;
 import dev.silverwall.programmablerobot.automation.RobotFleetCoordinator;
 import dev.silverwall.programmablerobot.automation.RobotFleetLeaseRegistry;
 import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
@@ -534,24 +535,19 @@ public final class RobotNetworking {
                 try {
                     int batteryPercent = Math.round(100.0F * target.getBatteryLevel()
                             / Math.max(1, target.getBatteryCapacity()));
-                    if (target.isRunning() || target.isRemoteControlled()
-                            || (role.requireIdle() && target.isPerformingAction())
-                            || batteryPercent < role.minimumBatteryPercent()) {
+                    Set<String> installedUpgrades = new LinkedHashSet<>();
+                    for (RobotUpgrade upgrade : RobotUpgrade.values()) {
+                        if (target.hasUpgrade(upgrade)) installedUpgrades.add(upgrade.id());
+                    }
+                    RobotFleetAssignmentPolicy.Evaluation eligibility =
+                            RobotFleetAssignmentPolicy.evaluate(role,
+                                    new RobotFleetAssignmentPolicy.Candidate(true, true,
+                                            target.isRunning(), target.isRemoteControlled(),
+                                            target.isPerformingAction(), batteryPercent, installedUpgrades));
+                    if (!eligibility.eligible()) {
                         skipped++;
                         continue;
                     }
-                    boolean hasRequiredUpgrades = true;
-                    for (String upgradeId : role.requiredUpgrades()) {
-                        RobotUpgrade required = null;
-                        for (RobotUpgrade candidate : RobotUpgrade.values()) {
-                            if (candidate.id().equals(upgradeId)) { required = candidate; break; }
-                        }
-                        if (required == null || !target.hasUpgrade(required)) {
-                            hasRequiredUpgrades = false;
-                            break;
-                        }
-                    }
-                    if (!hasRequiredUpgrades) { skipped++; continue; }
 
                     FlowExecutionService.PreparedFlow prepared;
                     try {
