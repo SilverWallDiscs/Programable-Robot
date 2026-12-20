@@ -37,6 +37,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Add a payload-budget regression test ensuring one robot's large file list cannot hide later authorized robot entries.
 - [ ] Add server integration tests for the initial explorer payload and end-to-end permission-filtered robot visibility.
 - [x] Add a lease-renewal regression test covering repeated renewal beyond the original 200-tick expiry.
+- [x] Roll back a persisted Fleet delivery marker when runtime admission rejects a task; test retries and preservation of the full 64-entry history.
 - [ ] Add integration tests for Fleet assignment, queued execution and failure recovery.
 
 **Acceptance criteria**
