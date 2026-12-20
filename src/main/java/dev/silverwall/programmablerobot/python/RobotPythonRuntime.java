@@ -224,6 +224,7 @@ public final class RobotPythonRuntime {
                         dev.silverwall.programmablerobot.network.RobotNetworking.virtualPath(robot, file),
                         resultLine, resultMessage, sourceRevision);
             });
+            });
         } catch (RejectedExecutionException exception) {
             level.getServer().execute(() -> {
                 if (player.isRemoved() || robot.isRemoved()) return;
@@ -233,7 +234,7 @@ public final class RobotPythonRuntime {
                 dev.silverwall.programmablerobot.network.RobotNetworking.sendDiagnostic(
                         player, computerPos,
                         dev.silverwall.programmablerobot.network.RobotNetworking.virtualPath(robot, file),
-                        0, "Runtime queue is full; syntax validation will retry after capacity is available.",
+                        0, "Runtime queue is full; syntax validation was skipped; save again to retry.",
                         sourceRevision);
             });
         }
