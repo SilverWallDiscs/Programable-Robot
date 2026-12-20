@@ -707,12 +707,13 @@ public final class FlowCompiler {
                 throw new IllegalArgumentException("Subworkflow module '" + path + "' exceeds the per-file limit of "
                         + limits.maxSerializedBytes() + " bytes.");
             }
-            if (totalBytes + bytes > moduleLimits.maxTotalBytes()) {
-                throw new IllegalArgumentException("Subworkflow files exceed the aggregate byte limit of "
+            Workflow moduleWorkflow = FlowSerializer.deserialize(document, limits);
+            int expandedBytes = FlowSerializer.serialize(moduleWorkflow, limits)
+                    .getBytes(StandardCharsets.UTF_8).length;
+            if (totalBytes + expandedBytes > moduleLimits.maxTotalBytes()) {
+                throw new IllegalArgumentException("Decompressed subworkflow documents exceed the aggregate byte limit of "
                         + moduleLimits.maxTotalBytes() + " bytes.");
             }
-
-            Workflow moduleWorkflow = FlowSerializer.deserialize(document, limits);
             if (totalNodes + moduleWorkflow.nodes().size() > moduleLimits.maxTotalNodes()) {
                 throw new IllegalArgumentException("Root workflow and subworkflows exceed the aggregate node limit of "
                         + moduleLimits.maxTotalNodes() + ".");
@@ -728,7 +729,7 @@ public final class FlowCompiler {
             ModuleInterface moduleInterface = ModuleInterface.from(moduleWorkflow);
             String functionName = moduleFunctionName(path);
             totalNodes += moduleWorkflow.nodes().size();
-            totalBytes += bytes;
+            totalBytes += expandedBytes;
             activePaths.add(path);
             FlowCompilationResult result;
             try {

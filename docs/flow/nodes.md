@@ -49,11 +49,11 @@ Built-in action and sensor nodes are bound to methods exposed by RobotApi; requi
 |IF|Flow control|If / else|IN In [FLOW, required]; OUT True [FLOW]; OUT False [FLOW]|Condition [STRING] required default: True|None|control.if|
 |IF_MERGE|Flow control|Merge branches|IN True [FLOW, required]; IN False [FLOW]; OUT Next [FLOW]|None|None|control.if_merge|
 |LOOP_END|Flow control|Loop end|IN In [FLOW, required]; OUT Continue [FLOW]|None|None|control.loop_end|
+|SUBWORKFLOW|Flow control|Subworkflow|IN In [FLOW, required]; OUT Next [FLOW]|Module path [STRING] required default: modules/example.rflow; Input bindings [STRING]; Output bindings [STRING]|None|module.call|
 |TRY|Flow control|Try / catch|IN In [FLOW, required]; OUT Try [FLOW]; OUT Catch [FLOW]; OUT Finally [FLOW]|None|None|control.try|
 |TRY_MERGE|Flow control|Merge try paths|IN Try [FLOW, required]; IN Catch [FLOW]; IN Finally [FLOW]; OUT Next [FLOW]|None|None|control.try_merge|
 |WAIT|Flow control|Wait|IN In [FLOW, required]; OUT Next [FLOW]|Seconds [DURATION_SECONDS] required default: 1.0|None|legacy.wait|
 |WHILE|Flow control|While|IN In [FLOW, required]; IN Continue [FLOW]; OUT Body [FLOW]; OUT Done [FLOW]|Condition [STRING] required default: False|None|control.while|
-|SUBWORKFLOW|Flow control|Subworkflow|IN In [FLOW, required]; OUT Next [FLOW]|Module path [STRING] required default: modules/example.rflow; Input bindings [STRING]; Output bindings [STRING]|None|module.call|
 |SET|Data|Set variable|IN In [FLOW, required]; OUT Next [FLOW]|Variable [STRING] required default: counter; Value [STRING] required default: 0|None|data.set_variable|
 |LOG|System|Write log|IN In [FLOW, required]; OUT Next [FLOW]|Message [STRING] required default: RobOS log entry|None|api.void.log|
 |PASTEBIN|System|Import Pastebin|IN In [FLOW, required]; OUT Next [FLOW]|Paste ID [STRING] required default: abc123; Destination path [STRING] required default: main.py; Result variable [STRING]|network_module|api.string.pastebin|
