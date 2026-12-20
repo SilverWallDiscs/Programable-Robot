@@ -1,10 +1,12 @@
 # Programmable Robot
 
-> **Version 3.5.0 — in development** · [Roadmap](docs/flow/ROADMAP.md) · [Versioning policy](VERSIONING.md) · [Changelog](CHANGELOG.md)
+> **Version 3.6.0 — in development** · [Roadmap](docs/flow/ROADMAP.md) · [Versioning policy](VERSIONING.md) · [Changelog](CHANGELOG.md)
 
 A Fabric mod for **Minecraft 26.4** and **Fabric Loader 0.20.1**. It adds a computer block, a persistent robot entity, and an embedded Python runtime.
 
 ## Current prototype
+
+- **Fleet Manager:** named robot groups, battery/upgrade roles and server-validated batch workflow assignment with leases and duplicate-delivery protection.
 
 - **Computer:** right-click to open a dark terminal-style file explorer/editor with Python line numbers, live syntax checks, and runtime error highlighting.
 - **Computer:** stores only the built-in `config/info.txt` help file. Robots within 3 blocks appear as separate named folders in the explorer.
