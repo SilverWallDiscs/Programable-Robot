@@ -6,6 +6,9 @@ import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.flow.runtime.FlowDiagnosticAdvisor;
 import dev.silverwall.programmablerobot.flow.runtime.FlowTraceTracker;
 import dev.silverwall.programmablerobot.flow.runtime.FlowDebugSession;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.minecraft.server.level.ServerLevel;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
@@ -141,12 +144,35 @@ public final class RobotPythonRuntime {
                 if _FLOW_ITERATIONS > _FLOW_MAX_ITERATIONS:
                     raise RuntimeError("RobOS Flow stopped: loop iteration budget exceeded")
 
+            def _robot_flow_watch_snapshot(frame):
+                snapshot = {}
+                try:
+                    for variable_name, variable_value in frame.f_locals.items():
+                        if not isinstance(variable_name, str) or not variable_name:
+                            continue
+                        if isinstance(variable_value, bool):
+                            kind = "bool"
+                        elif isinstance(variable_value, (int, float)):
+                            kind = "num"
+                        elif isinstance(variable_value, str):
+                            kind = "str"
+                        elif variable_value is None:
+                            kind = "null"
+                        else:
+                            continue
+                        snapshot[variable_name] = kind + ":" + repr(variable_value)[:90]
+                        if len(snapshot) >= 12:
+                            break
+                except Exception:
+                    return "{}"
+                return _json.dumps(snapshot)
+
             def _robot_execution_trace(frame, event, arg):
                 filename = frame.f_code.co_filename
                 if filename == "main.py" or filename.startswith("robot://"):
                     if event == "line":
                         if filename == "main.py" and _FLOW_TRACE_ENABLED:
-                            _FLOW_TRACE.onLine(frame.f_lineno, frame.f_locals)
+                            _FLOW_TRACE.onLine(frame.f_lineno, _robot_flow_watch_snapshot(frame))
                         if _ROBOT_LINE_DELAY_ENABLED:
                             robot.throttleExecutionStep()
                     return _robot_execution_trace
@@ -523,9 +549,9 @@ public final class RobotPythonRuntime {
         }
 
         @HostAccess.Export
-        public void onLine(int oneBasedLine, Value locals) {
+        public void onLine(int oneBasedLine, String localsJson) {
             tracker.onLine(oneBasedLine).ifPresent(transition -> {
-                Map<String, String> watches = snapshotLocals(locals);
+                Map<String, String> watches = snapshotLocals(localsJson);
                 boolean pause = debug.enterNode(transition.activeNodeId(), transition.line(), watches);
                 if (pause) {
                     publish("PAUSED", transition.activeNodeId(), transition.previousNodeId(),
@@ -547,22 +573,21 @@ public final class RobotPythonRuntime {
             });
         }
 
-        private static Map<String, String> snapshotLocals(Value locals) {
-            if (locals == null || !locals.hasHashEntries()) return Map.of();
+        private static Map<String, String> snapshotLocals(String localsJson) {
+            if (localsJson == null || localsJson.isBlank() || localsJson.length() > 4_096) return Map.of();
             Map<String, String> snapshot = new LinkedHashMap<>();
             try {
-                for (Object rawKey : locals.getHashKeys()) {
-                    if (!(rawKey instanceof String name) || name.isBlank() || name.length() > 32) continue;
-                    Value value = locals.getHashValue(rawKey);
-                    if (value == null) continue;
-                    String type;
-                    if (value.isString()) type = "str";
-                    else if (value.isBoolean()) type = "bool";
-                    else if (value.isNumber()) type = "num";
-                    else if (value.isNull()) type = "null";
-                    else continue;
-                    String rendered = value.isNull() ? "None" : value.toString();
-                    snapshot.put(name, type + ":" + rendered.substring(0, Math.min(90, rendered.length())));
+                JsonElement parsed = JsonParser.parseString(localsJson);
+                if (!parsed.isJsonObject()) return Map.of();
+                JsonObject values = parsed.getAsJsonObject();
+                for (Map.Entry<String, JsonElement> entry : values.entrySet()) {
+                    String name = entry.getKey();
+                    JsonElement value = entry.getValue();
+                    if (name == null || name.isBlank() || name.length() > 32
+                            || value == null || !value.isJsonPrimitive()
+                            || !value.getAsJsonPrimitive().isString()) continue;
+                    String rendered = value.getAsString();
+                    snapshot.put(name, rendered.substring(0, Math.min(96, rendered.length())));
                     if (snapshot.size() >= FlowDebugSession.MAX_WATCHES) break;
                 }
             } catch (RuntimeException ignored) {

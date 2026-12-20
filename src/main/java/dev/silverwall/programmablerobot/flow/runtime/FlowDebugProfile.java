@@ -35,7 +35,8 @@ public final class FlowDebugProfile {
             JsonObject root = rootElement.getAsJsonObject();
             JsonElement workflowsElement = root.get("breakpoints");
             if (workflowsElement == null || !workflowsElement.isJsonObject()) return Set.of();
-            JsonElement values = workflowsElement.get(path);
+            JsonObject workflows = workflowsElement.getAsJsonObject();
+            JsonElement values = workflows.get(path);
             if (values == null || !values.isJsonArray()) return Set.of();
 
             TreeSet<String> result = new TreeSet<>();
