@@ -26,15 +26,13 @@ import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 public final class RobotPythonRuntime {
-    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2, runnable -> {
-        Thread thread = new Thread(runnable, "ProgrammableRobot-Python");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final ThreadPoolExecutor EXECUTOR = RobotRuntimeScheduler.create();
     private static final ConcurrentHashMap<UUID, RunState> RUNS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, AtomicInteger> VALIDATION_TOKENS = new ConcurrentHashMap<>();
 
@@ -264,7 +262,7 @@ public final class RobotPythonRuntime {
                 programSource == null || programSource.length() > 32_768) return false;
 
         UUID id = robot.getUUID();
-        RunState state = new RunState(robot, ownerPlayerId);
+        RunState state = new RunState(robot, ownerPlayerId, flowFile);
         if (RUNS.putIfAbsent(id, state) != null) return false;
         if (!robot.tryBeginProgram()) {
             RUNS.remove(id, state);
@@ -274,9 +272,16 @@ public final class RobotPythonRuntime {
         FlowTraceBridge flowTrace = flowSourceMap == null || flowSourceMap.isEmpty()
                 ? null : new FlowTraceBridge(robot, serverLevel, flowFile, flowSourceMap, breakpoints);
         state.flowTrace = flowTrace;
-        if (flowTrace != null) flowTrace.started();
 
-        EXECUTOR.submit(() -> {
+        Future<?> submitted;
+        try {
+            submitted = EXECUTOR.submit(() -> {
+            state.startedAtNanos = System.nanoTime();
+            serverLevel.getServer().execute(() -> {
+                if (!robot.isRemoved() && RUNS.get(id) == state) {
+                    robot.setRuntimeMessage("RUNNING");
+                }
+            });
             Context context = null;
             RobotConsoleOutput stdout = new RobotConsoleOutput(robot, serverLevel, false);
             RobotConsoleOutput stderr = new RobotConsoleOutput(robot, serverLevel, true);
@@ -368,8 +373,68 @@ public final class RobotPythonRuntime {
                     }
                 });
             }
-        });
+            });
+            state.future = submitted;
+        } catch (RejectedExecutionException exception) {
+            RUNS.remove(id, state);
+            robot.setRunning(false);
+            robot.setRuntimeMessage("RUNTIME QUEUE FULL");
+            robot.appendLog("[SCHEDULER] Runtime queue is full; program was not admitted.");
+            return false;
+        }
+
+        if (flowTrace != null) flowTrace.started();
+        if (EXECUTOR.getQueue().contains(submitted)) {
+            robot.setRuntimeMessage("QUEUED FOR RUNTIME");
+            robot.appendLog("[SCHEDULER] Program queued while runtime workers are busy.");
+        }
         return true;
+    }
+
+    /** Runtime worker and bounded-queue statistics for the RobOS Task Manager. */
+    public record SchedulerSnapshot(int activeWorkers, int workerCapacity,
+                                    int queuedRuns, int queueCapacity) {}
+
+    /** Per-robot process information. Queue position is one-based, or zero when not queued. */
+    public record ProcessSnapshot(String state, String programFile, long elapsedMillis,
+                                  int queuePosition, String activeNodeId) {}
+
+    public static SchedulerSnapshot schedulerSnapshot() {
+        return new SchedulerSnapshot(
+                EXECUTOR.getActiveCount(),
+                RobotRuntimeScheduler.WORKER_COUNT,
+                EXECUTOR.getQueue().size(),
+                RobotRuntimeScheduler.QUEUE_CAPACITY
+        );
+    }
+
+    public static ProcessSnapshot processSnapshot(RobotEntity robot) {
+        if (robot == null) return new ProcessSnapshot("UNKNOWN", "", 0L, 0, "");
+        RunState state = RUNS.get(robot.getUUID());
+        if (state == null) return new ProcessSnapshot("", "", 0L, 0, "");
+
+        int queueIndex = -1;
+        Future<?> submitted = state.future;
+        if (submitted instanceof Runnable runnable) {
+            queueIndex = EXECUTOR.getQueue().indexOf(runnable);
+        }
+        boolean queued = queueIndex >= 0;
+        long startedAt = state.startedAtNanos;
+        long elapsed = startedAt <= 0L ? 0L
+                : TimeUnit.NANOSECONDS.toMillis(Math.max(0L, System.nanoTime() - startedAt));
+        String processState;
+        if (queued) {
+            processState = "QUEUED";
+        } else if (startedAt <= 0L) {
+            processState = "STARTING";
+        } else if (state.flowTrace != null) {
+            processState = state.flowTrace.currentState();
+        } else {
+            processState = "RUNNING";
+        }
+        String node = state.flowTrace == null ? "" : state.flowTrace.currentNodeId();
+        return new ProcessSnapshot(processState, state.programFile, elapsed,
+                queued ? queueIndex + 1 : 0, node);
     }
 
     public static boolean pauseFlow(RobotEntity robot, String flowFile) {
@@ -415,6 +480,10 @@ public final class RobotPythonRuntime {
         robot.cancelRobotAction();
         if (state != null) {
             state.cancelled = true;
+            Future<?> submitted = state.future;
+            if (submitted instanceof Runnable runnable && EXECUTOR.getQueue().remove(runnable)) {
+                submitted.cancel(false);
+            }
             if (state.flowTrace != null) state.flowTrace.stopped();
             Context context = state.context;
             if (context != null) {
@@ -538,6 +607,7 @@ public final class RobotPythonRuntime {
         private final FlowTraceTracker tracker;
         private final FlowDebugSession debug;
         private long lastTransitionAtNanos;
+        private volatile String currentState = "STARTING";
 
         private FlowTraceBridge(RobotEntity robot, ServerLevel level,
                                 String flowFile, Map<Integer, String> sourceMap, Set<String> breakpoints) {
@@ -639,8 +709,18 @@ public final class RobotPythonRuntime {
             return requestedFile != null && flowFile.equals(requestedFile);
         }
 
+        private String currentState() {
+            return currentState;
+        }
+
+        private String currentNodeId() {
+            String active = tracker.activeNodeId();
+            return active == null ? "" : active;
+        }
+
         private void publish(String state, String activeNode, String previousNode,
                              int line, String message, String suggestion) {
+            currentState = state == null ? "RUNNING" : state;
             if (level.getServer() == null) return;
             String breakpointData = debug.breakpointsText();
             String watchData = debug.watchText();
@@ -657,12 +737,16 @@ public final class RobotPythonRuntime {
     private static final class RunState {
         private final RobotEntity robot;
         private final UUID ownerPlayerId;
+        private final String programFile;
         private volatile Context context;
+        private volatile Future<?> future;
+        private volatile long startedAtNanos;
         private volatile boolean cancelled;
         private volatile FlowTraceBridge flowTrace;
 
-        private RunState(RobotEntity robot, UUID ownerPlayerId) {
+        private RunState(RobotEntity robot, UUID ownerPlayerId, String programFile) {
             this.robot = robot;
             this.ownerPlayerId = ownerPlayerId;
+            this.programFile = programFile == null || programFile.isBlank() ? "main.py" : programFile;
         }
     }}
