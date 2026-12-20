@@ -33,6 +33,7 @@ public final class RobotAutomationManager {
     public static void tick(RobotEntity robot) {
         if (robot == null || !(robot.level() instanceof ServerLevel level) || !robot.isAlive()) return;
 
+        RobotFleetCoordinator.tick(robot);
         RobotAutomationState state = robot.getAutomationState();
         long now = level.getGameTime();
         observePreviousRun(robot, state);
