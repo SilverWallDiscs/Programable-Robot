@@ -587,12 +587,16 @@ public final class RobotNetworking {
                             + " for fleet group '" + safeTaskText(groupName, 32) + "'.");
                     Set<String> breakpoints = FlowDebugProfile.breakpointsFor(
                             target.getProgramFile(FlowDebugProfile.FILE_PATH), sourceRoute.path());
+                    String previousWorkflow = target.getProgramFile(sourceRoute.path());
                     UUID fleetTaskId = RobotFleetCoordinator.taskId(requestId, targetId);
                     RobotFleetDeliveryTransaction.Result delivery =
                             RobotFleetDeliveryTransaction.execute(
                                     computer.getFleetProfileJson(), requestId, targetId,
                                     computer::setFleetProfileJson,
                                     () -> target.saveProgramFile(sourceRoute.path(), prepared.storedDocument()),
+                                    () -> previousWorkflow == null
+                                            ? target.deleteProgramPath(sourceRoute.path())
+                                            : target.saveProgramFile(sourceRoute.path(), previousWorkflow),
                                     () -> RobotPythonRuntime.tryStart(target,
                                             prepared.compilation().source(), prepared.compilation().lineToNodeId(),
                                             sourceRoute.path(), breakpoints, player.getUUID(), fleetTaskId));
@@ -605,7 +609,7 @@ public final class RobotNetworking {
                         failed++;
                         target.appendLog("[FLEET] " + safeTaskText(delivery.message(), 180));
                         if (delivery.status() == RobotFleetDeliveryTransaction.Status.ROLLBACK_FAILED) {
-                            target.appendLog("[FLEET] Critical: delivery marker rollback failed; do not replay this request until the computer profile is checked.");
+                            target.appendLog("[FLEET] Critical: workflow or delivery rollback failed; inspect this robot and the computer profile before retrying.");
                         }
                         continue;
                     }
