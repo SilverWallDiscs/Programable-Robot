@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "programmable_robot_gametest",
+  "version": "1.0.0",
+  "name": "Programmable Robot Game Tests",
+  "environment": "server",
+  "entrypoints": {
+    "fabric-gametest": [
+      "dev.silverwall.programmablerobot.gametest.RobOSExplorerGameTests"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "fabric-api": "*",
+    "programmable_robot": "*"
+  }
+}
