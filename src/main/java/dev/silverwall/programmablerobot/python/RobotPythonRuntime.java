@@ -432,7 +432,14 @@ public final class RobotPythonRuntime {
         int queueIndex = -1;
         Future<?> submitted = state.future;
         if (submitted instanceof Runnable runnable) {
-            queueIndex = EXECUTOR.getQueue().indexOf(runnable);
+            int currentIndex = 0;
+            for (Runnable queued : EXECUTOR.getQueue()) {
+                if (queued == runnable) {
+                    queueIndex = currentIndex;
+                    break;
+                }
+                currentIndex++;
+            }
         }
         boolean queued = queueIndex >= 0;
         long startedAt = state.startedAtNanos;
