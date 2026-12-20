@@ -32,7 +32,15 @@ dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-    shadow "org.graalvm.python:python-embedding:${project.graalpy_version}"
+    // GraalPy convenience metadata pulls org.graalvm.python:python as a runtime POM.
+    // Fabric Loader scans runtime classpath entries as library JARs, so keep that
+    // POM out and declare its actual runtime JARs explicitly.
+    shadow("org.graalvm.python:python-embedding:${project.graalpy_version}") {
+        exclude group: "org.graalvm.python", module: "python"
+    }
+    shadow "org.graalvm.python:python-language:${project.graalpy_version}"
+    shadow "org.graalvm.python:python-resources:${project.graalpy_version}"
+    shadow "org.graalvm.truffle:truffle-runtime:${project.graalpy_version}"
     // GraalPy delegates Python regular-expression execution to the Truffle regex language.
     // Include it explicitly in the shaded runtime so Context can resolve language id "regex".
     shadow "org.graalvm.regex:regex:${project.graalpy_version}"
@@ -62,9 +70,26 @@ configurations.named("gametestRuntimeOnly") {
     extendsFrom(configurations.shadow)
 }
 
-// Loom's server GameTest run must wait for the dedicated test source set to compile.
+// Fabric Loader scans every GameTest runtime classpath entry as a library.
+// A Maven POM is metadata, not a JAR, and must never reach that classpath.
+tasks.register("verifyGametestRuntimeClasspath") {
+    doLast {
+        def pomEntries = configurations.gametestRuntimeClasspath.files.findAll { entry ->
+            !entry.isDirectory() && entry.name.endsWith(".pom")
+        }
+        if (!pomEntries.isEmpty()) {
+            throw new GradleException(
+                    "GameTest runtime classpath contains Maven POM files: ${pomEntries}"
+            )
+        }
+        println("GAMETEST_RUNTIME_CLASSPATH_OK no_pom_artifacts=true")
+    }
+}
+
+// Loom's server GameTest run waits for compiled tests and a valid runtime classpath.
 tasks.named("runGameTest") {
     dependsOn tasks.named("compileGametestJava")
+    dependsOn tasks.named("verifyGametestRuntimeClasspath")
 }
 
 processResources {
