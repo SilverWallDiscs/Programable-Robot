@@ -67,8 +67,8 @@ public final class RobOSExplorerGameTests {
 
         UUID existingRequest = UUID.randomUUID();
         String existingFile = "main.rflow";
-        String originalWorkflow = "print('previous workflow')\\n";
-        String assignedWorkflow = "print('fleet workflow')\\n";
+        String originalWorkflow = "print('previous workflow')\n";
+        String assignedWorkflow = "print('fleet workflow')\n";
         if (!robot.saveProgramFile(existingFile, originalWorkflow)) {
             throw new AssertionError("Could not prepare the existing test workflow.");
         }
