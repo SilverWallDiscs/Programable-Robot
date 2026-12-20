@@ -9,7 +9,7 @@ import java.util.Deque;
 
 /** Mutable state for a window managed by the RobOS desktop. */
 final class RobOSWindow {
-    enum Type { WORKSPACE, EDITOR, FLOW, LOGS, FILE_VIEWER, TERMINAL, SYSTEM, HUB }
+    enum Type { WORKSPACE, EDITOR, FLOW, LOGS, FILE_VIEWER, TERMINAL, SYSTEM, HUB, TASK_MANAGER }
 
     final String id;
     final Type type;
