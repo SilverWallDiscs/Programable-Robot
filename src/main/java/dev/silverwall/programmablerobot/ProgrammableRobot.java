@@ -1,6 +1,7 @@
 package dev.silverwall.programmablerobot;
 
 import dev.silverwall.programmablerobot.interaction.RobotInteractions;
+import dev.silverwall.programmablerobot.automation.RobotFleetCoordinator;
 import dev.silverwall.programmablerobot.network.RobotNetworking;
 import dev.silverwall.programmablerobot.network.StasisPodNetworking;
 import dev.silverwall.programmablerobot.registry.ModBlockEntities;
@@ -36,9 +37,13 @@ public final class ProgrammableRobot implements ModInitializer {
                 RobotPythonRuntime.stop(robot);
             }
         });
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> RobotPythonRuntime.stopAll());
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            RobotPythonRuntime.stopAll();
+            RobotFleetCoordinator.clear();
+        });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             RobotPythonRuntime.stopRunsOwnedBy(handler.player.getUUID());
+            RobotFleetCoordinator.releaseOwnedBy(handler.player.getUUID());
             RobotNetworking.clearTaskManagerCache(handler.player.getUUID());
         });
         ModBlocks.register();
