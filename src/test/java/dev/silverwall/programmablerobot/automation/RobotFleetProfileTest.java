@@ -45,6 +45,23 @@ class RobotFleetProfileTest {
     }
 
     @Test
+    void rolesCanRequireAllSixInstalledUpgradeSlots() {
+        List<String> upgrades = List.of(
+                "extended_battery", "network_module", "thermal_visor",
+                "farming_module", "turbo_servos", "security_lock");
+        String saved = RobotFleetProfile.saveRole(RobotFleetProfile.EMPTY_JSON,
+                "Long Fleet Role Name For Testing", 75, upgrades, true);
+
+        RobotFleetProfile.Role role = RobotFleetProfile.parse(saved).roles().getFirst();
+        assertEquals(6, role.requiredUpgrades().size());
+        assertEquals(upgrades, role.requiredUpgrades());
+        assertThrows(IllegalArgumentException.class, () -> RobotFleetProfile.saveRole(
+                RobotFleetProfile.EMPTY_JSON, "Too Many", 0,
+                List.of("extended_battery", "network_module", "thermal_visor",
+                        "farming_module", "turbo_servos", "security_lock", "scanner"), true));
+    }
+
+    @Test
     void taskDeliveryIsPersistedAndRemainsIdempotentAcrossProfileEdits() {
         UUID request = UUID.randomUUID();
         UUID robot = UUID.randomUUID();
