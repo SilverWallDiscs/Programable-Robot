@@ -546,8 +546,6 @@ public final class RobotNetworking {
                 }
 
                 boolean keepLease = false;
-                boolean deliveryRecorded = false;
-                String previousFleetProfile = null;
                 try {
                     int batteryPercent = RobotFleetAssignmentPolicy.batteryPercentFloor(
                             target.getBatteryLevel(), target.getBatteryCapacity());
@@ -581,21 +579,6 @@ public final class RobotNetworking {
                         failed++;
                         continue;
                     }
-                    if (!target.saveProgramFile(sourceRoute.path(), prepared.storedDocument())) {
-                        failed++;
-                        target.appendLog("[FLEET] Failed: workflow could not be saved to robot storage.");
-                        continue;
-                    }
-                    previousFleetProfile = computer.getFleetProfileJson();
-                    String deliveryProfile = RobotFleetProfile.recordTaskDelivery(
-                            previousFleetProfile, requestId, targetId);
-                    if (!computer.setFleetProfileJson(deliveryProfile)) {
-                        failed++;
-                        target.appendLog("[FLEET] Failed: the computer could not persist the delivery marker.");
-                        continue;
-                    }
-                    deliveryRecorded = true;
-
                     computer.migrateLegacyProgramTo(target);
                     target.setLinkedComputerPos(computerPos);
                     target.setLogs("");
@@ -604,12 +587,20 @@ public final class RobotNetworking {
                     Set<String> breakpoints = FlowDebugProfile.breakpointsFor(
                             target.getProgramFile(FlowDebugProfile.FILE_PATH), sourceRoute.path());
                     UUID fleetTaskId = RobotFleetCoordinator.taskId(requestId, targetId);
-                    boolean launched = RobotPythonRuntime.tryStart(target,
-                            prepared.compilation().source(), prepared.compilation().lineToNodeId(),
-                            sourceRoute.path(), breakpoints, player.getUUID(), fleetTaskId);
-                    if (!launched) {
-                        target.appendLog("[FLEET] Runtime admission failed; delivery marker rolled back so this request can be retried.");
+                    RobotFleetDeliveryTransaction.Result delivery =
+                            RobotFleetDeliveryTransaction.execute(
+                                    computer.getFleetProfileJson(), requestId, targetId,
+                                    computer::setFleetProfileJson,
+                                    () -> target.saveProgramFile(sourceRoute.path(), prepared.storedDocument()),
+                                    () -> RobotPythonRuntime.tryStart(target,
+                                            prepared.compilation().source(), prepared.compilation().lineToNodeId(),
+                                            sourceRoute.path(), breakpoints, player.getUUID(), fleetTaskId));
+                    if (!delivery.started()) {
                         failed++;
+                        target.appendLog("[FLEET] " + safeTaskText(delivery.message(), 180));
+                        if (delivery.status() == RobotFleetDeliveryTransaction.Status.ROLLBACK_FAILED) {
+                            target.appendLog("[FLEET] Critical: delivery marker rollback failed; do not replay this request until the computer profile is checked.");
+                        }
                         continue;
                     }
                     keepLease = true;
@@ -621,18 +612,6 @@ public final class RobotNetworking {
                 } finally {
                     if (!keepLease) {
                         RobotFleetCoordinator.release(level, target, player.getUUID(), requestId);
-                        if (deliveryRecorded) {
-                            try {
-                                String rollback = RobotFleetProfile.rollbackTaskDelivery(
-                                        computer.getFleetProfileJson(), previousFleetProfile, requestId, targetId);
-                                if (!computer.setFleetProfileJson(rollback)) {
-                                    target.appendLog("[FLEET] Warning: delivery marker rollback could not be persisted.");
-                                }
-                            } catch (RuntimeException rollbackFailure) {
-                                target.appendLog("[FLEET] Warning: delivery marker rollback failed: "
-                                        + safeTaskText(rollbackFailure.getMessage(), 120));
-                            }
-                        }
                     }
                 }
             }
