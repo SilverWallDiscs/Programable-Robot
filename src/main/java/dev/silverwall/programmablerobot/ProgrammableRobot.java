@@ -37,8 +37,10 @@ public final class ProgrammableRobot implements ModInitializer {
             }
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> RobotPythonRuntime.stopAll());
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                RobotPythonRuntime.stopRunsOwnedBy(handler.player.getUUID()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            RobotPythonRuntime.stopRunsOwnedBy(handler.player.getUUID());
+            RobotNetworking.clearTaskManagerCache(handler.player.getUUID());
+        });
         ModBlocks.register();
         ModSounds.register();
         ModBlockEntities.register();
