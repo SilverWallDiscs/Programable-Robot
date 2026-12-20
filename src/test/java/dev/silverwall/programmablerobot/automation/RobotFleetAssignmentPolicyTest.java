@@ -24,7 +24,7 @@ class RobotFleetAssignmentPolicyTest {
 
     @Test
     void availabilityBatteryAndUpgradeRequirementsAreEnforced() {
-        var running = candidate(true, true, false, 100, Set.of("scanner", "long_arm"));
+        var running = candidate(true, false, false, 100, Set.of("scanner", "long_arm"));
         var remote = candidate(false, true, true, 100, Set.of("scanner", "long_arm"));
         var lowBattery = candidate(false, false, false, 20, Set.of("scanner", "long_arm"));
         var missingUpgrade = candidate(false, false, false, 90, Set.of("scanner"));
