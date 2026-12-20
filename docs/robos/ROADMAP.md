@@ -26,10 +26,15 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Pass the opening player's UUID into the initial computer-open explorer snapshot; do not require a manual refresh to populate authorized robot icons.
 - [ ] Audit Robot Fleet end to end: saved groups and roles, candidate selection, task assignment, execution requests, coordination leases, status updates, partial failure and recovery.
 - [x] Connect the existing Fleet lease-renewal method to every robot's authoritative server tick so active assignments keep their lease alive.
+- [x] Fix Fleet robot-list scrolling to use its compact row height and scroll viewport instead of the Task Manager process-card layout.
+- [x] Prevent Fleet assignment from racing an unsaved workflow: require a successful save acknowledgement before the user can submit the assignment.
+- [x] Return explicit save-failure responses so RobOS can keep unsaved Flow changes dirty and show why saving failed.
 - [ ] Fix any remaining Fleet operations found during in-game verification and add tests for their expected behavior.
 - [x] Add unit regression tests for explicit Python-versus-Flow entry-point selection.
-- [ ] Add regression tests for owner/unauthorized Security Lock visibility and the initial explorer payload.
-- [ ] Add integration tests for Fleet assignment, queued execution, lease renewal and failure recovery.
+- [x] Extract and test the Security Lock owner-access rule for unlocked, unclaimed and owner-claimed robots.
+- [ ] Add regression tests for the initial explorer payload and end-to-end permission-filtered robot visibility.
+- [x] Add a lease-renewal regression test covering repeated renewal beyond the original 200-tick expiry.
+- [ ] Add integration tests for Fleet assignment, queued execution and failure recovery.
 
 **Acceptance criteria**
 - Running root `main.py` never dispatches its paired `.rflow` file when the user explicitly selects Python.
