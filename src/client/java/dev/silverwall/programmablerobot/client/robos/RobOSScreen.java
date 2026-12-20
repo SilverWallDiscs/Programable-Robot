@@ -2571,14 +2571,12 @@ public final class RobOSScreen extends Screen {
             graphics.text(font, "No accessible robots are currently in range of this computer.",
                     x, rowTop + 5, RobOSTheme.MUTED, false);
         }
-        if (taskManagerRobots.size() > visibleRows) {
-            graphics.text(font, "SCROLL TO VIEW MORE ROBOTS",
-                    x, window.y + window.height - 17, RobOSTheme.MUTED, false);
-        }
         String selection = "GROUP: " + (fleetSelectedGroup.isBlank() ? "NONE" : fleetSelectedGroup)
                 + "   ROLE: " + (fleetSelectedRole.isBlank() ? "NONE" : fleetSelectedRole)
                 + "   SELECTED: " + fleetSelectedRobotRoots.size();
-        graphics.text(font, shorten(selection, contentWidth), x + 190, listY, RobOSTheme.MUTED, false);
+        if (taskManagerRobots.size() > visibleRows) selection += "   ·   SCROLL TO VIEW MORE";
+        graphics.text(font, shorten(selection, contentWidth),
+                x, window.y + window.height - 17, RobOSTheme.MUTED, false);
     }
 
     private boolean handleFleetManagerClick(RobOSWindow window, double mouseX, double mouseY) {
@@ -2737,6 +2735,13 @@ public final class RobOSScreen extends Screen {
     private boolean handleTaskManagerClick(RobOSWindow window, double mouseX, double mouseY) {
         if (fleetManagerMode) return handleFleetManagerClick(window, mouseX, mouseY);
         int y = window.y + 38;
+        int fleetX = window.x + window.width - 146;
+        if (inside(mouseX, mouseY, fleetX, y - 2, 56, 18)) {
+            fleetManagerMode = true;
+            window.status = "FLEET MANAGEMENT";
+            requestTaskManagerSnapshot(true);
+            return true;
+        }
         int refreshX = window.x + window.width - 84;
         if (inside(mouseX, mouseY, refreshX, y - 2, 72, 18)) {
             requestTaskManagerSnapshot(true);
