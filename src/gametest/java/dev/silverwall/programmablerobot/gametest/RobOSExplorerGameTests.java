@@ -40,6 +40,9 @@ public final class RobOSExplorerGameTests {
                 owner, false, "Unlocked");
         RobotEntity outsideNormalRange = spawnRobot(level, computerPos, 4.5D, 0.0D, 0.5D,
                 owner, false, "OutsideNormalRange");
+        RobotEntity antennaRobot = spawnRobot(level, computerPos, 5.5D, 0.0D, 0.5D,
+                owner, false, "AntennaRobot");
+        antennaRobot.setRobotUpgrade(0, new ItemStack(ModItems.UPGRADE_ANTENNA));
 
         String ownerSnapshot = computer.getExplorerEntries(level, owner);
         String strangerSnapshot = computer.getExplorerEntries(level, stranger);
@@ -52,6 +55,8 @@ public final class RobOSExplorerGameTests {
         assertVisible(strangerSnapshot, unlocked, "stranger should see an unlocked robot");
         assertVisible(ownerSnapshot, outsideNormalRange, "normal robots outside three blocks must be hidden", false);
         assertVisible(strangerSnapshot, outsideNormalRange, "normal robots outside three blocks must be hidden", false);
+        assertVisible(ownerSnapshot, antennaRobot, "antenna robots should be visible beyond normal range");
+        assertVisible(strangerSnapshot, antennaRobot, "unlocked antenna robots remain visible to other players");
 
         helper.succeed();
     }
