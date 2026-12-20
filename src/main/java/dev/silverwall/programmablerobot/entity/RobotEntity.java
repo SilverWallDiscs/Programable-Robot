@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import dev.silverwall.programmablerobot.automation.RobotAutomationConfig;
 import dev.silverwall.programmablerobot.automation.RobotAutomationManager;
+import dev.silverwall.programmablerobot.interaction.RobotAccessPolicy;
 import dev.silverwall.programmablerobot.automation.RobotFleetCoordinator;
 import dev.silverwall.programmablerobot.automation.RobotAutomationState;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
@@ -685,8 +686,8 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public boolean canBeAccessedBy(UUID playerId) {
-        return !hasUpgrade(RobotUpgrade.SECURITY_LOCK) || robotOwner == null
-                || (playerId != null && playerId.equals(robotOwner));
+        return RobotAccessPolicy.canAccess(
+                hasUpgrade(RobotUpgrade.SECURITY_LOCK), robotOwner, playerId);
     }
 
     public float getMiningSpeedMultiplier() {
