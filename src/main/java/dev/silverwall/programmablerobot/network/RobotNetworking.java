@@ -536,10 +536,12 @@ public final class RobotNetworking {
                         RobotFleetCoordinator.claim(level, target, player.getUUID(), requestId);
                 if (claim == RobotFleetLeaseRegistry.Claim.DUPLICATE) {
                     duplicates++;
+                    target.appendLog("[FLEET] Duplicate assignment request ignored.");
                     continue;
                 }
                 if (claim == RobotFleetLeaseRegistry.Claim.BUSY) {
                     skipped++;
+                    target.appendLog("[FLEET] Skipped: another Fleet task currently holds this robot.");
                     continue;
                 }
 
@@ -558,6 +560,10 @@ public final class RobotNetworking {
                                             target.isPerformingAction(), batteryPercent, installedUpgrades));
                     if (!eligibility.eligible()) {
                         skipped++;
+                        String reason = eligibility.rejection().name().toLowerCase(java.util.Locale.ROOT)
+                                .replace('_', ' ');
+                        target.appendLog("[FLEET] Skipped by role '" + safeTaskText(roleName, 32)
+                                + "': " + reason + ".");
                         continue;
                     }
 
@@ -575,12 +581,14 @@ public final class RobotNetworking {
                     }
                     if (!target.saveProgramFile(sourceRoute.path(), prepared.storedDocument())) {
                         failed++;
+                        target.appendLog("[FLEET] Failed: workflow could not be saved to robot storage.");
                         continue;
                     }
                     String deliveryProfile = RobotFleetProfile.recordTaskDelivery(
                             computer.getFleetProfileJson(), requestId, targetId);
                     if (!computer.setFleetProfileJson(deliveryProfile)) {
                         failed++;
+                        target.appendLog("[FLEET] Failed: the computer could not persist the delivery marker.");
                         continue;
                     }
 
