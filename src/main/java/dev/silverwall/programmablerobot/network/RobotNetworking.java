@@ -549,8 +549,8 @@ public final class RobotNetworking {
                 boolean deliveryRecorded = false;
                 String previousFleetProfile = null;
                 try {
-                    int batteryPercent = Math.round(100.0F * target.getBatteryLevel()
-                            / Math.max(1, target.getBatteryCapacity()));
+                    int batteryPercent = RobotFleetAssignmentPolicy.batteryPercentFloor(
+                            target.getBatteryLevel(), target.getBatteryCapacity());
                     Set<String> installedUpgrades = new LinkedHashSet<>();
                     for (RobotUpgrade upgrade : RobotUpgrade.values()) {
                         if (target.hasUpgrade(upgrade)) installedUpgrades.add(upgrade.id());

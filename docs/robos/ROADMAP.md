@@ -31,6 +31,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Return explicit save-failure responses so RobOS can keep unsaved Flow changes dirty and show why saving failed.
 - [x] Show per-robot Fleet skip/failure reasons in the robot logs so Task Manager can explain why an assignment was not started.
 - [x] Allow the Fleet role editor to accept a complete six-upgrade requirement list and test the six-slot limit.
+- [x] Floor actual battery percentage during Fleet role checks so a below-threshold robot cannot qualify through rounding; test values below and at the threshold.
 - [ ] Fix any remaining Fleet operations found during in-game verification and add tests for their expected behavior.
 - [x] Add unit regression tests for explicit Python-versus-Flow entry-point selection.
 - [x] Extract and test the Security Lock owner-access rule for unlocked, unclaimed and owner-claimed robots.

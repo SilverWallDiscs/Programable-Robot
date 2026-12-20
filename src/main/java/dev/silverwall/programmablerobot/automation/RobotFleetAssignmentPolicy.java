@@ -28,6 +28,12 @@ public final class RobotFleetAssignmentPolicy {
 
     private RobotFleetAssignmentPolicy() {}
 
+    /** Floors the charge percentage so a value below a role threshold cannot round up into eligibility. */
+    public static int batteryPercentFloor(int batteryLevel, int batteryCapacity) {
+        if (batteryCapacity <= 0 || batteryLevel <= 0) return 0;
+        return (int) Math.min(100L, (100L * batteryLevel) / batteryCapacity);
+    }
+
     public static Evaluation evaluate(RobotFleetProfile.Role role, Candidate candidate) {
         if (role == null || candidate == null) {
             throw new IllegalArgumentException("A fleet role and candidate are required.");

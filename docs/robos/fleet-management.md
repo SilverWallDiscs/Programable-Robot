@@ -31,7 +31,7 @@ Examples:
 - `Miner|60|scanner,long_arm`
 - `General|0|`
 
-Battery is a percentage from 0 to 100. Upgrade identifiers must match registered RobotUpgrade IDs, such as `scanner`, `long_arm`, `jetpack` or `extended_battery`. Current Fleet UI roles require the robot to be idle before assignment. A role can require up to six upgrades.
+Battery is a percentage from 0 to 100. Eligibility floors the actual battery percentage rather than rounding it up; a robot displayed as 50% can still be below a strict 50% role threshold. Upgrade identifiers must match registered RobotUpgrade IDs, such as `scanner`, `long_arm`, `jetpack` or `extended_battery`. Current Fleet UI roles require the robot to be idle before assignment. A role can require up to six upgrades.
 
 Select a role before assigning a workflow. **DEL ROLE** removes the selected role.
 

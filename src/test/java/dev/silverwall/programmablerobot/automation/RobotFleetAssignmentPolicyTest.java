@@ -51,6 +51,27 @@ class RobotFleetAssignmentPolicyTest {
     }
 
     @Test
+    void batteryRequirementUsesFloorRatherThanRoundingUp() {
+        assertEquals(49, RobotFleetAssignmentPolicy.batteryPercentFloor(496, 1_000));
+        assertEquals(49, RobotFleetAssignmentPolicy.batteryPercentFloor(499, 1_000));
+        assertEquals(50, RobotFleetAssignmentPolicy.batteryPercentFloor(500, 1_000));
+        assertEquals(100, RobotFleetAssignmentPolicy.batteryPercentFloor(1_200, 1_000));
+        assertEquals(0, RobotFleetAssignmentPolicy.batteryPercentFloor(-1, 1_000));
+        assertEquals(0, RobotFleetAssignmentPolicy.batteryPercentFloor(10, 0));
+
+        RobotFleetProfile.Role fiftyPercent =
+                new RobotFleetProfile.Role("Miner", 50, List.of(), true);
+        var belowThreshold = candidate(false, false, false,
+                RobotFleetAssignmentPolicy.batteryPercentFloor(496, 1_000), Set.of());
+        var atThreshold = candidate(false, false, false,
+                RobotFleetAssignmentPolicy.batteryPercentFloor(500, 1_000), Set.of());
+
+        assertEquals(RobotFleetAssignmentPolicy.Rejection.LOW_BATTERY,
+                RobotFleetAssignmentPolicy.evaluate(fiftyPercent, belowThreshold).rejection());
+        assertTrue(RobotFleetAssignmentPolicy.evaluate(fiftyPercent, atThreshold).eligible());
+    }
+
+    @Test
     void eligibleCandidatePassesAndBatteryIsClamped() {
         var candidate = new RobotFleetAssignmentPolicy.Candidate(true, true, false,
                 false, false, 140, Set.of("scanner", "long_arm"));
