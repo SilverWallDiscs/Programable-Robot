@@ -77,7 +77,7 @@ class RobotFleetLeaseRegistryTest {
 
         // A server tick renews the 200-tick lease every 20 ticks in this simulation.
         for (long tick = 20; tick <= 1_000; tick += 20) {
-            assertTrue(registry.renew(robot, owner, task, tick, 200));
+            assertTrue(registry.renewForActiveTask(robot, owner, task, tick, 200, true, true));
         }
 
         RobotFleetLeaseRegistry.Lease lease = registry.get(robot, 1_100);
