@@ -1136,6 +1136,7 @@ jobs:
           entity = (root / "entity/RobotEntity.java").read_text(encoding="utf-8")
           networking = (root / "network/RobotNetworking.java").read_text(encoding="utf-8")
           sessions = (root / "remote/StasisPodSessions.java").read_text(encoding="utf-8")
+          discovery = (root / "interaction/RobotDiscoveryPolicy.java").read_text(encoding="utf-8")
           item = (root / "item/RobotItem.java").read_text(encoding="utf-8")
           interactions = (root / "interaction/RobotInteractions.java").read_text(encoding="utf-8")
           menu = (root / "menu/RobotMenu.java").read_text(encoding="utf-8")
@@ -1147,7 +1148,10 @@ jobs:
           assert "robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)" in computer
           assert "getLoadedComputerPositions(serverLevel)" in entity
           assert "hasUpgrade(RobotUpgrade.ANTENNA) ? 35.0D : 3.0D" in entity
-          assert "candidate.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)" in networking
+          assert "RobotDiscoveryPolicy.isVisible(" in computer
+          assert networking.count("RobotDiscoveryPolicy.isVisible(") == 3
+          assert "NORMAL_RANGE = 3.0D" in discovery and "ANTENNA_RANGE = 35.0D" in discovery
+          assert "Double.isFinite(distanceSquared)" in discovery and "distanceSquared <= range * range" in discovery
           assert "rangeFor(RobotEntity robot)" in sessions and "? 120 : RANGE" in sessions
           assert "|| !inRange(robot, session.podPos)" in sessions
           assert "robot_owner" in entity and "output.putString(\"robot_owner\"" in entity
