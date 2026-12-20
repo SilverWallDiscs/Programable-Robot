@@ -1,6 +1,8 @@
 package dev.silverwall.programmablerobot.gametest;
 
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
+import dev.silverwall.programmablerobot.automation.RobotFleetDeliveryTransaction;
+import dev.silverwall.programmablerobot.automation.RobotFleetProfile;
 import dev.silverwall.programmablerobot.block.ComputerBlock;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
@@ -22,16 +24,7 @@ public final class RobOSExplorerGameTests {
     public void explorerSnapshotFiltersOwnedSecurityLockedRobots(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos computerPos = helper.absolutePos(new BlockPos(1, 1, 1));
-        level.setBlock(computerPos,
-                ModBlocks.COMPUTER.defaultBlockState().setValue(ComputerBlock.HALF, DoubleBlockHalf.LOWER),
-                3);
-        level.setBlock(computerPos.above(),
-                ModBlocks.COMPUTER.defaultBlockState().setValue(ComputerBlock.HALF, DoubleBlockHalf.UPPER),
-                3);
-
-        if (!(level.getBlockEntity(computerPos) instanceof ComputerBlockEntity computer)) {
-            throw new AssertionError("Computer block did not create its ComputerBlockEntity.");
-        }
+        ComputerBlockEntity computer = placeComputer(level, computerPos);
 
         UUID owner = UUID.randomUUID();
         UUID stranger = UUID.randomUUID();
@@ -62,6 +55,78 @@ public final class RobOSExplorerGameTests {
         assertVisible(strangerSnapshot, antennaRobot, "unlocked antenna robots remain visible to other players");
 
         helper.succeed();
+    }
+
+    @GameTest(maxTicks = 40)
+    public void fleetDeliveryRollbackRestoresTheRealRobotWorkspace(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos computerPos = helper.absolutePos(new BlockPos(1, 1, 1));
+        ComputerBlockEntity computer = placeComputer(level, computerPos);
+        RobotEntity robot = spawnRobot(level, computerPos, 2.5D, 0.0D, 2.5D,
+                UUID.randomUUID(), false, "FleetRollbackTarget");
+
+        UUID existingRequest = UUID.randomUUID();
+        String existingFile = "main.rflow";
+        String originalWorkflow = "print('previous workflow')\\n";
+        String assignedWorkflow = "print('fleet workflow')\\n";
+        if (!robot.saveProgramFile(existingFile, originalWorkflow)) {
+            throw new AssertionError("Could not prepare the existing test workflow.");
+        }
+
+        RobotFleetDeliveryTransaction.Result existingFileResult =
+                RobotFleetDeliveryTransaction.execute(
+                        computer.getFleetProfileJson(), existingRequest, robot.getUUID(),
+                        computer::setFleetProfileJson,
+                        () -> robot.saveProgramFile(existingFile, assignedWorkflow),
+                        () -> robot.saveProgramFile(existingFile, originalWorkflow),
+                        () -> false);
+
+        if (existingFileResult.status() != RobotFleetDeliveryTransaction.Status.RUNTIME_REJECTED) {
+            throw new AssertionError("Expected runtime rejection for existing workflow, got "
+                    + existingFileResult.status() + ".");
+        }
+        if (!originalWorkflow.equals(robot.getProgramFile(existingFile))) {
+            throw new AssertionError("Runtime rejection did not restore the previous robot workflow.");
+        }
+        if (RobotFleetProfile.wasTaskDelivered(computer.getFleetProfileJson(),
+                existingRequest, robot.getUUID())) {
+            throw new AssertionError("Rejected runtime left a persisted Fleet delivery marker.");
+        }
+
+        UUID newFileRequest = UUID.randomUUID();
+        String newFile = "modules/fleet-created.rflow";
+        RobotFleetDeliveryTransaction.Result newFileResult =
+                RobotFleetDeliveryTransaction.execute(
+                        computer.getFleetProfileJson(), newFileRequest, robot.getUUID(),
+                        computer::setFleetProfileJson,
+                        () -> robot.saveProgramFile(newFile, assignedWorkflow),
+                        () -> robot.deleteProgramPath(newFile),
+                        () -> false);
+
+        if (newFileResult.status() != RobotFleetDeliveryTransaction.Status.RUNTIME_REJECTED) {
+            throw new AssertionError("Expected runtime rejection for new workflow, got "
+                    + newFileResult.status() + ".");
+        }
+        if (robot.getProgramFile(newFile) != null) {
+            throw new AssertionError("Rejected runtime left a new workflow file in robot storage.");
+        }
+        if (RobotFleetProfile.wasTaskDelivered(computer.getFleetProfileJson(),
+                newFileRequest, robot.getUUID())) {
+            throw new AssertionError("Rejected new workflow left a persisted Fleet delivery marker.");
+        }
+
+        helper.succeed();
+    }
+
+    private static ComputerBlockEntity placeComputer(ServerLevel level, BlockPos computerPos) {
+        level.setBlock(computerPos,
+                ModBlocks.COMPUTER.defaultBlockState().setValue(ComputerBlock.HALF, DoubleBlockHalf.LOWER),
+                3);
+        level.setBlock(computerPos.above(),
+                ModBlocks.COMPUTER.defaultBlockState().setValue(ComputerBlock.HALF, DoubleBlockHalf.UPPER),
+                3);
+        if (level.getBlockEntity(computerPos) instanceof ComputerBlockEntity computer) return computer;
+        throw new AssertionError("Computer block did not create its ComputerBlockEntity.");
     }
 
     private static RobotEntity spawnRobot(ServerLevel level, BlockPos computerPos,
