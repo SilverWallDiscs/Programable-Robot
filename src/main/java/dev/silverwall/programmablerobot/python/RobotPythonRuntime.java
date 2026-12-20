@@ -33,6 +33,8 @@ import java.util.concurrent.TimeUnit;
 
 public final class RobotPythonRuntime {
     private static final ThreadPoolExecutor EXECUTOR = RobotRuntimeScheduler.create();
+    private static final ThreadPoolExecutor VALIDATION_EXECUTOR =
+            RobotRuntimeScheduler.createValidationExecutor();
     private static final ConcurrentHashMap<UUID, RunState> RUNS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, AtomicInteger> VALIDATION_TOKENS = new ConcurrentHashMap<>();
 
@@ -194,7 +196,7 @@ public final class RobotPythonRuntime {
         int sourceRevision = code.hashCode();
 
         try {
-            EXECUTOR.submit(() -> {
+            VALIDATION_EXECUTOR.submit(() -> {
             int line = 0;
             String message = "";
             try (Context context = Context.newBuilder("python")
