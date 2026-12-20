@@ -1,6 +1,7 @@
 package dev.silverwall.programmablerobot.client.robos;
 
 import dev.silverwall.programmablerobot.client.ProgrammableRobotClient;
+import dev.silverwall.programmablerobot.flow.templates.FlowTemplateCatalog;
 import dev.silverwall.programmablerobot.network.ComputerActionPayload;
 import dev.silverwall.programmablerobot.flow.model.Comment;
 import dev.silverwall.programmablerobot.flow.model.Connection;
@@ -72,6 +73,10 @@ public final class RobOSScreen extends Screen {
     private String pendingFlowImportTargetPath;
     private String pendingFlowImportContent;
     private String pendingFlowImportRoot;
+    private String pendingTemplatePath;
+    private String pendingTemplateContent;
+    private String pendingTemplateRoot;
+    private String selectedFlowTemplateId;
     private String selectedIconId;
     private String focusedWindowId;
     private int nextWindowId = 1;
@@ -302,6 +307,19 @@ public final class RobOSScreen extends Screen {
             pendingRobotRoot = null;
             ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "save", file, imported));
             openLoadedFile(root, file, imported, "IMPORTED FROM PYTHON · GRAPH RESTORED");
+            return;
+        }
+
+        if (pendingTemplatePath != null && pendingTemplatePath.equals(file)) {
+            String root = pendingTemplateRoot;
+            String template = pendingTemplateContent;
+            pendingTemplatePath = null;
+            pendingTemplateContent = null;
+            pendingTemplateRoot = null;
+            pendingOpenFile = null;
+            pendingRobotRoot = null;
+            ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "save", file, template));
+            openLoadedFile(root, file, template, "CREATED FROM ROBOS FLOW TEMPLATE");
             return;
         }
 
@@ -805,8 +823,8 @@ public final class RobOSScreen extends Screen {
         if (target == null) {
             contextMenuDirectory = window.currentDirectory;
             showContextMenu(window.currentDirectory.isEmpty() ? "ROBOT FILES" : window.currentDirectory,
-                    List.of("New file…", "New folder…", "Refresh"),
-                    List.of("new-file", "new-folder", "refresh"), mouseX, mouseY);
+                    List.of("New file…", "New folder…", "New workflow from template…", "Refresh"),
+                    List.of("new-file", "new-folder", "new-flow-template", "refresh"), mouseX, mouseY);
             return;
         }
 
@@ -814,8 +832,9 @@ public final class RobOSScreen extends Screen {
         contextMenuDirectory = target.directory() ? relative : parentDirectory(relative);
         if (target.directory()) {
             showContextMenu(target.name(), List.of(
-                    "Open folder", "New file here…", "New folder here…", "Delete folder"
-            ), List.of("open-folder", "new-file", "new-folder", "delete-path"),
+                    "Open folder", "New file here…", "New folder here…",
+                    "New workflow from template…", "Delete folder"
+            ), List.of("open-folder", "new-file", "new-folder", "new-flow-template", "delete-path"),
                     mouseX, mouseY);
             return;
         }
@@ -896,8 +915,13 @@ public final class RobOSScreen extends Screen {
 
     private void handleContextMenuAction(String action) {
         if (action == null) return;
+        if (action.startsWith("template:")) {
+            openFlowTemplateNameDialog(action.substring("template:".length()));
+            return;
+        }
         switch (action) {
             case "new-file" -> openNameDialog("file", contextMenuRobotRoot, contextMenuDirectory);
+            case "new-flow-template" -> showFlowTemplateMenu(contextMenuAnchorX, contextMenuAnchorY);
             case "new-folder" -> openNameDialog("folder", contextMenuRobotRoot, contextMenuDirectory);
             case "delete-path" -> {
                 RobOSWindow workspace = findWindow(contextMenuWindowId);
@@ -1089,12 +1113,36 @@ public final class RobOSScreen extends Screen {
         }
     }
 
+
+    private void showFlowTemplateMenu(double mouseX, double mouseY) {
+        List<String> labels = new ArrayList<>();
+        List<String> actions = new ArrayList<>();
+        for (FlowTemplateCatalog.Template template : FlowTemplateCatalog.all()) {
+            labels.add(template.title() + " — " + template.summary());
+            actions.add("template:" + template.id());
+        }
+        showContextMenu("NEW ROBOS FLOW", labels, actions, mouseX, mouseY);
+    }
+
+    private void openFlowTemplateNameDialog(String templateId) {
+        FlowTemplateCatalog.Template template = FlowTemplateCatalog.find(templateId).orElse(null);
+        if (template == null) {
+            status = "UNKNOWN FLOW TEMPLATE";
+            return;
+        }
+        openNameDialog("flow-template", contextMenuRobotRoot, contextMenuDirectory);
+        selectedFlowTemplateId = template.id();
+        nameDialogInitialValue = template.id() + ".rflow";
+        refreshNameDialogWidget();
+    }
+
     private void openNameDialog(String type, String robotRoot, String directory) {
         if (robotRoot == null) {
             status = "OPEN A ROBOT FILES WINDOW FIRST";
             return;
         }
         nameDialogType = type;
+        selectedFlowTemplateId = null;
         nameDialogRobotRoot = robotRoot;
         nameDialogDirectory = directory == null ? "" : directory;
         nameDialogInitialValue = "";
@@ -1109,6 +1157,7 @@ public final class RobOSScreen extends Screen {
         nameDialogOpen = false;
         nameDialogWidget = null;
         nameDialogInitialValue = "";
+        selectedFlowTemplateId = null;
         nameDialogFlowWindowId = null;
         nameDialogFlowNodeId = null;
         nameDialogFlowParameterId = null;
@@ -1141,6 +1190,53 @@ public final class RobOSScreen extends Screen {
     private void submitNameDialog() {
         if (!nameDialogOpen || nameDialogWidget == null) return;
         String name = nameDialogWidget.getValue() == null ? "" : nameDialogWidget.getValue().strip();
+
+
+        if ("flow-template".equals(nameDialogType)) {
+            if (nameDialogRobotRoot == null || selectedFlowTemplateId == null) {
+                status = "FLOW TEMPLATE SELECTION EXPIRED";
+                closeNameDialog();
+                return;
+            }
+            if (name.isBlank() || name.equals(".") || name.equals("..")
+                    || !name.matches("[A-Za-z0-9 _.-]{1,64}")) {
+                status = "INVALID WORKFLOW FILENAME";
+                return;
+            }
+            String filename = name.toLowerCase(java.util.Locale.ROOT).endsWith(".rflow")
+                    ? name : name + ".rflow";
+            if (!filename.matches("[A-Za-z0-9 _.-]{1,64}\\.rflow") || filename.contains("..")) {
+                status = "USE A SIMPLE .RFLOW FILENAME";
+                return;
+            }
+            String relative = nameDialogDirectory.isEmpty() ? filename : nameDialogDirectory + "/" + filename;
+            if (relative.length() + nameDialogRobotRoot.length() + 1 > 128) {
+                status = "PATH IS TOO LONG";
+                return;
+            }
+            if (robotFileExists(nameDialogRobotRoot, relative)) {
+                status = "FILE ALREADY EXISTS";
+                return;
+            }
+            String document;
+            try {
+                document = FlowTemplateCatalog.readDocument(selectedFlowTemplateId);
+                RobOSFlowGraph.parse(document).generatePython();
+            } catch (Exception exception) {
+                status = "TEMPLATE INVALID: " + shorten(exception.getMessage(), 100);
+                return;
+            }
+            String targetPath = nameDialogRobotRoot + "/" + relative;
+            pendingTemplatePath = targetPath;
+            pendingTemplateContent = document;
+            pendingTemplateRoot = nameDialogRobotRoot;
+            pendingOpenFile = targetPath;
+            pendingRobotRoot = nameDialogRobotRoot;
+            status = "CREATING " + filename + " FROM TEMPLATE";
+            ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "create_file", targetPath, ""));
+            closeNameDialog();
+            return;
+        }
 
         if ("flow-export".equals(nameDialogType)) {
             RobOSWindow window = findWindow(nameDialogFlowWindowId);

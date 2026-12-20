@@ -99,3 +99,13 @@ These are design constraints for a future phase, not implemented features.
 12. Audit every mutating request with the authenticated principal, robot UUID, tool name, timestamp and outcome; never log raw access tokens or private program contents.
 13. MCP resources and prompts provide controlled context and task templates. The model receives only the data allowed by the credential's scopes and robot allowlist.
 14. Add MCP protocol conformance tests plus negative tests for unauthenticated access, invalid Origin/Host, permission escalation, forbidden paths, request flooding and cross-robot access.
+
+
+## Phase 8 — Templates and subworkflows
+
+1. Bundled templates are versioned .rflow documents under src/main/resources/flows/templates; they are not generated client-side snippets.
+2. The client may select only stable IDs from FlowTemplateCatalog. It cannot provide an arbitrary classpath/resource name.
+3. Every bundled template is deserialized, validated and compiled by the same Flow pipeline before the document is copied to a robot workspace.
+4. Template creation uses the existing server-authoritative create-file/save path and never overwrites an existing robot file.
+5. Templates are normal editable workflows after creation. They do not retain a hidden template link or special runtime behavior.
+6. Reusable subworkflows are a separate follow-up within Phase 8. They require typed module interfaces, recursive dependency validation, path confinement and aggregate resource limits before being exposed in the node palette.

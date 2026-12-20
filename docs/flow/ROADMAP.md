@@ -70,11 +70,14 @@
 - [x] Add Delete file/folder to the RobOS workspace context menu and keep the in-world simulation running while RobOS is open.
 
 ## Phase 8 — Templates and subworkflows
-- [ ] Add a New from Template flow for patrol, mining, farming, inventory-return, route and recharge examples.
-- [ ] Store templates as real versioned .rflow documents that open and remain editable in the visual editor.
+- [x] Add a New from Template flow for patrol, mining, farming, inventory-return, route and recharge examples.
+- [x] Store templates as real versioned .rflow documents that open and remain editable in the visual editor.
+- [x] Add a template catalog, strict template IDs and compile/validation checks before a template is written to a robot workspace.
+- [x] Add tests that load, validate and compile every bundled template.
 - [ ] Add reusable modules and subworkflow references with typed inputs and outputs.
-- [ ] Validate module paths, dependency depth, recursion and aggregate node/resource limits on the server.
-- [ ] Add tests for missing modules, circular references, nested calls and template migrations.
+- [ ] Resolve module paths relative to the robot workspace with traversal protection and explicit file-size limits.
+- [ ] Validate dependency depth, recursion and aggregate node/source limits on the server.
+- [ ] Add tests for missing modules, circular references, nested calls and module interface type mismatches.
 
 ## Phase 9 — Main workflow integration
 - [ ] Define the relationship between main.rflow and main.py, including a clear source-of-truth and migration policy.

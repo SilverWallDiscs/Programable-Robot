@@ -8,6 +8,8 @@ This is the new RobOS development line for Minecraft 26.4. The version is set in
 
 ### Added
 
+- RobOS Flow template library with six editable .rflow templates and workspace context-menu creation.
+
 - RobOS desktop foundation with managed windows, desktop icons, taskbar and Robot Hub.
 - Per-robot workspaces and file management, including Python editor, logs and terminal-style tools.
 - RobOS Flow v2 graph model with typed ports, variables, comments, frames and versioned serialization.
