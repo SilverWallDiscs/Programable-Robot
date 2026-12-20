@@ -221,6 +221,20 @@ public final class RobotFleetProfile {
         return serialize(new Profile(profile.groups(), profile.roles(), deliveries));
     }
 
+    /**
+     * Restores the profile snapshot from immediately before a task-delivery marker was written.
+     * Callers use this only in the same server-thread operation when runtime admission fails.
+     */
+    public static String rollbackTaskDelivery(String committedRaw, String previousRaw,
+                                              UUID requestId, UUID robotId) {
+        if (requestId == null || robotId == null) return serialize(parse(committedRaw));
+        Profile committed = parse(committedRaw);
+        if (!committed.deliveredTasks().contains(deliveryKey(requestId, robotId))) {
+            return serialize(committed);
+        }
+        return serialize(parse(previousRaw));
+    }
+
     private static String deliveryKey(UUID requestId, UUID robotId) {
         return requestId + "/" + robotId;
     }
