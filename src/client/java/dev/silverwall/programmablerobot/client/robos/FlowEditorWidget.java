@@ -21,6 +21,13 @@ final class FlowEditorWidget {
         drawButton(graphics, font, x + 320, y + 31, 62, "PREVIEW", 0xFF46657D);
         graphics.text(font, FlowCanvas.shorten(font, window.filePath, window.width - 405),
                 x + 390, y + 36, RobOSTheme.CYAN, false);
+
+        drawButton(graphics, font, x + 10, y + 53, 48, "PAUSE", 0xFFB7791F);
+        drawButton(graphics, font, x + 64, y + 53, 58, "RESUME", RobOSTheme.GREEN);
+        drawButton(graphics, font, x + 128, y + 53, 44, "STEP", 0xFF46657D);
+        String debugState = window.flowTraceState == null ? "IDLE" : window.flowTraceState;
+        graphics.text(font, "DEBUG " + debugState, x + 182, y + 58,
+                debugState.equals("PAUSED") ? RobOSTheme.AMBER : RobOSTheme.MUTED, false);
     }
 
     static String generatePython(RobOSFlowGraph graph) {
@@ -36,6 +43,41 @@ final class FlowEditorWidget {
     static FlowValidationResult validate(RobOSFlowGraph graph) {
         if (graph == null) throw new IllegalArgumentException("No workflow is open");
         return new FlowValidator().validate(graph.toWorkflow());
+    }
+
+
+    static void drawDebugPanel(GuiGraphicsExtractor graphics, Font font, RobOSWindow window) {
+        int x = window.x + 12;
+        int y = window.y + window.height - 78;
+        int width = Math.max(80, window.width - 24);
+        graphics.fill(x, y, x + width, y + 66, 0xFF0A1825);
+        graphics.fill(x, y, x + width, y + 1, RobOSTheme.BORDER);
+        String state = window.flowTraceState == null ? "IDLE" : window.flowTraceState;
+        String node = window.activeFlowNodeId == null || window.activeFlowNodeId.isBlank()
+                ? "—" : window.activeFlowNodeId;
+        graphics.text(font, "DEBUG  " + state + "   NODE " + FlowCanvas.shorten(font, node, 150)
+                        + "   LINE " + window.flowTraceLine,
+                x + 8, y + 7, state.equals("PAUSED") ? RobOSTheme.AMBER : RobOSTheme.CYAN, false);
+
+        String[] watchLines = window.flowWatchData == null ? new String[0] : window.flowWatchData.split("\\R");
+        StringBuilder watch = new StringBuilder("WATCH  ");
+        for (int i = 0; i < Math.min(3, watchLines.length); i++) {
+            if (i > 0) watch.append("   ");
+            String[] pair = watchLines[i].split("\\|", 2);
+            watch.append(pair[0]).append("=").append(pair.length > 1 ? pair[1] : "");
+        }
+        graphics.text(font, FlowCanvas.shorten(font, watch.toString(), width - 16),
+                x + 8, y + 25, RobOSTheme.TEXT, false);
+
+        String[] historyLines = window.flowHistoryData == null ? new String[0] : window.flowHistoryData.split("\\R");
+        StringBuilder history = new StringBuilder("HISTORY  ");
+        for (int i = Math.max(0, historyLines.length - 3); i < historyLines.length; i++) {
+            String[] parts = historyLines[i].split("\\|", 3);
+            if (history.length() > 9) history.append("   ");
+            if (parts.length == 3) history.append(parts[1]).append(":").append(parts[2]);
+        }
+        graphics.text(font, FlowCanvas.shorten(font, history.toString(), width - 16),
+                x + 8, y + 43, RobOSTheme.MUTED, false);
     }
 
     private static void drawButton(GuiGraphicsExtractor graphics, Font font, int x, int y,

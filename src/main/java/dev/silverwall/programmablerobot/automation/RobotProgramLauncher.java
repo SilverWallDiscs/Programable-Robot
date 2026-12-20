@@ -2,6 +2,7 @@ package dev.silverwall.programmablerobot.automation;
 
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.flow.runtime.FlowExecutionService;
+import dev.silverwall.programmablerobot.flow.runtime.FlowDebugProfile;
 import dev.silverwall.programmablerobot.python.RobotExecutionConfig;
 import dev.silverwall.programmablerobot.python.RobotMainProgramPolicy;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
@@ -33,8 +34,11 @@ public final class RobotProgramLauncher {
                     robot.setRuntimeMessage("AUTOMATION ERROR: main.rflow could not be saved");
                     return false;
                 }
+                java.util.Set<String> breakpoints = FlowDebugProfile.breakpointsFor(
+                        robot.getProgramFile(FlowDebugProfile.FILE_PATH), RobotMainProgramPolicy.MAIN_FLOW);
                 started = RobotPythonRuntime.tryStart(robot, prepared.compilation().source(),
-                        prepared.compilation().lineToNodeId(), RobotMainProgramPolicy.MAIN_FLOW);
+                        prepared.compilation().lineToNodeId(), RobotMainProgramPolicy.MAIN_FLOW,
+                        breakpoints, null);
             } catch (RuntimeException exception) {
                 String message = safe(exception.getMessage());
                 if (message.isBlank()) message = "Workflow rejected by the server.";

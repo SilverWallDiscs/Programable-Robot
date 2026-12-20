@@ -6,7 +6,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** Live RobOS Flow execution state mapped back to one visual workflow file. */
+/** Server-authoritative execution, debugger state, bounded watches and execution history. */
 public record ComputerFlowTracePayload(
         BlockPos pos,
         String file,
@@ -15,7 +15,10 @@ public record ComputerFlowTracePayload(
         String state,
         int line,
         String message,
-        String suggestion
+        String suggestion,
+        String breakpoints,
+        String watches,
+        String history
 ) implements CustomPacketPayload {
     public static final Type<ComputerFlowTracePayload> TYPE =
             new Type<>(ProgrammableRobot.id("computer_flow_trace"));
@@ -31,6 +34,9 @@ public record ComputerFlowTracePayload(
                         buffer.writeVarInt(Math.max(0, payload.line()));
                         buffer.writeUtf(payload.message(), 320);
                         buffer.writeUtf(payload.suggestion(), 320);
+                        buffer.writeUtf(payload.breakpoints(), 4096);
+                        buffer.writeUtf(payload.watches(), 2048);
+                        buffer.writeUtf(payload.history(), 4096);
                     },
                     buffer -> new ComputerFlowTracePayload(
                             buffer.readBlockPos(),
@@ -40,7 +46,10 @@ public record ComputerFlowTracePayload(
                             buffer.readUtf(16),
                             buffer.readVarInt(),
                             buffer.readUtf(320),
-                            buffer.readUtf(320)
+                            buffer.readUtf(320),
+                            buffer.readUtf(4096),
+                            buffer.readUtf(2048),
+                            buffer.readUtf(4096)
                     )
             );
 
@@ -52,11 +61,14 @@ public record ComputerFlowTracePayload(
         line = Math.max(0, line);
         message = safe(message, 320);
         suggestion = safe(suggestion, 320);
+        breakpoints = safe(breakpoints, 4096);
+        watches = safe(watches, 2048);
+        history = safe(history, 4096);
     }
 
     private static String safe(String value, int maxLength) {
         if (value == null) return "";
-        String normalized = value.replace('\r', ' ').replace('\n', ' ');
+        String normalized = value.replace('\r', ' ');
         return normalized.substring(0, Math.min(maxLength, normalized.length()));
     }
 

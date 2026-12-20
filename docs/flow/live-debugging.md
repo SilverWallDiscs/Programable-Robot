@@ -1,18 +1,32 @@
-# RobOS Flow live debugging
+# RobOS Flow advanced live debugger
 
-RobOS Flow uses the generated Python line-to-node source map from the server-side compiler. The runtime's GraalPy line trace reports a node transition only when execution enters a different mapped node.
+RobOS Flow maps generated Python lines back to visual node IDs. The debugger runs inside the isolated Python worker. It never waits on Minecraft's server tick.
 
-## Visual states
+## Breakpoints
 
-- **RUNNING:** the active node has a blue border and a RUNNING label.
-- **Traversed wire:** the connection from the previously active node into the current node is drawn blue.
-- **FAILED:** a node that caused a runtime exception or a node-specific server validation error has a red border and FAILED label. The editor selects it and centers it in the canvas.
-- **Cause and suggestion:** the inspector shows the error text and a small deterministic repair hint for common errors such as missing upgrades, incompatible ports, undefined variables, type errors and loop-budget exhaustion.
+Right-click a Flow node and select **Set breakpoint**. The node receives a red marker. Right-click it again and select **Remove breakpoint** to clear it.
 
-The trace payload includes the workflow file, current/previous node IDs, state, generated source line, error and suggestion. It is sent only to nearby players who can access the robot's Security Lock.
+Breakpoints are saved per robot and per workflow in config/debug.json. The profile does not modify the .rflow document, so it stays local to that robot and can be changed without marking the workflow dirty. Up to 32 breakpoints are stored for each workflow.
 
-Trace transitions are rate-limited to about 30 updates per second. The Python line-delay setting is independent: the debugger still works when `execution_delay_seconds=0`.
+## Execution controls
 
-## Error coverage
+- **Pause** requests a pause at the next node boundary. A node already in progress is allowed to finish.
+- **Resume** releases a paused worker and continues the same execution.
+- **Step** runs the current node and pauses again when the next different node is entered. A breakpoint on that next node also pauses normally.
+- **Stop** terminates the execution and releases a worker even when it is waiting at a breakpoint.
 
-Runtime exceptions are mapped through the compiler source map. Server validation/compilation errors are also linked when the validator supplies a node ID. Errors that occur before a graph can be deserialized cannot be tied to a node; those remain general workflow errors.
+A pause is not an immediate interruption in the middle of a movement or world action. This avoids leaving a robot action half-issued. Controls are checked on the server against the exact robot and .rflow file that is running; a different workflow or robot cannot be controlled by changing the packet path.
+
+## Watch panel and execution history
+
+The bottom debugger panel displays the latest primitive workflow locals with their simple type (str, num, bool or null) and value. Complex objects are omitted. Variables whose names contain password, secret, token, api_key, authorization or credential are redacted by omission.
+
+The execution history keeps at most 24 recent entries. Each entry contains a timestamp, node ID and outcome such as ENTER, BREAKPOINT, PAUSED, STEP, RESUMED, FINISHED, FAILED or STOPPED. Watch values are limited to 12 names and shortened; history and watch snapshots are bounded before being sent to the client.
+
+## Cleanup and permissions
+
+The server is authoritative for every debug command. The robot must be accessible from the linked computer under its normal access/Security Lock rules, and the command must name the same workflow that the active execution is running.
+
+Stop, player disconnect, robot entity unload (including chunk unload) and server shutdown release the GraalPy context and wake any worker waiting at a breakpoint. A program explicitly launched by a player is stopped when that player disconnects; server-automation runs are not owned by a player session.
+
+The existing live trace remains available when there are no breakpoints and when automatic Python line pacing is disabled. See [the Flow node catalog](nodes.md) and [the automation guide](automation.md) for related execution behavior.

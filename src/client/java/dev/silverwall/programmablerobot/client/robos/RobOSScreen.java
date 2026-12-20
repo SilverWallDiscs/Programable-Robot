@@ -2,6 +2,7 @@ package dev.silverwall.programmablerobot.client.robos;
 
 import dev.silverwall.programmablerobot.client.ProgrammableRobotClient;
 import dev.silverwall.programmablerobot.flow.templates.FlowTemplateCatalog;
+import dev.silverwall.programmablerobot.flow.runtime.FlowDebugProfile;
 import dev.silverwall.programmablerobot.network.ComputerActionPayload;
 import dev.silverwall.programmablerobot.flow.model.Comment;
 import dev.silverwall.programmablerobot.flow.model.Connection;
@@ -180,7 +181,8 @@ public final class RobOSScreen extends Screen {
 
     /** Applies a server trace event to the exact visual workflow that produced it. */
     public void acceptFlowTrace(String file, String activeNodeId, String previousNodeId,
-                                String state, int line, String message, String suggestion) {
+                                String state, int line, String message, String suggestion,
+                                String breakpoints, String watches, String history) {
         if (file == null || state == null) return;
         for (RobOSWindow window : windows) {
             if (window.type != RobOSWindow.Type.FLOW || !file.equals(window.filePath)) continue;
@@ -191,6 +193,19 @@ public final class RobOSScreen extends Screen {
             window.flowTraceMessage = message == null ? "" : message;
             window.flowTraceSuggestion = suggestion == null ? "" : suggestion;
             window.previousFlowNodeId = previousNodeId == null ? "" : previousNodeId;
+            window.flowWatchData = watches == null ? "" : watches;
+            window.flowHistoryData = history == null ? "" : history;
+
+            if (normalizedState.equals("PROFILE")) {
+                window.flowBreakpoints.clear();
+                for (String id : FlowDebugProfile.parseBreakpointList(breakpoints)) {
+                    window.flowBreakpoints.add(id);
+                }
+                window.status = window.flowBreakpoints.isEmpty()
+                        ? "DEBUG PROFILE LOADED · NO BREAKPOINTS"
+                        : "DEBUG PROFILE LOADED · " + window.flowBreakpoints.size() + " BREAKPOINTS";
+                continue;
+            }
 
             switch (normalizedState) {
                 case "RUNNING" -> {
@@ -207,25 +222,26 @@ public final class RobOSScreen extends Screen {
                         window.status = "RUNNING · " + activeNodeId;
                     }
                 }
+                case "PAUSE PENDING" -> {
+                    if (activeNodeId != null && !activeNodeId.isBlank()) {
+                        window.activeFlowNodeId = activeNodeId;
+                    }
+                    window.status = "PAUSE REQUESTED · WAITING FOR NEXT NODE";
+                }
+                case "PAUSED" -> {
+                    if (activeNodeId != null && !activeNodeId.isBlank()) {
+                        window.activeFlowNodeId = activeNodeId;
+                    }
+                    window.failedFlowNodeId = "";
+                    window.status = "PAUSED · " + window.activeFlowNodeId;
+                    centerFlowNode(window, window.activeFlowNodeId);
+                }
+                case "STEPPING" -> window.status = "STEPPING FROM " + window.activeFlowNodeId;
                 case "FAILED" -> {
                     window.activeFlowNodeId = "";
                     window.failedFlowNodeId = activeNodeId == null ? "" : activeNodeId;
                     window.status = "FLOW FAILED · NODE " + window.failedFlowNodeId;
-                    if (!window.failedFlowNodeId.isBlank() &&
-                            window.flowGraph != null &&
-                            window.flowGraph.find(window.failedFlowNodeId) != null) {
-                        window.selectedFlowNodeId = window.failedFlowNodeId;
-                        window.selectedFlowNodeIds.clear();
-                        window.selectedFlowNodeIds.add(window.failedFlowNodeId);
-                        // Center the failed node so its red border and inspector diagnostic are visible.
-                        int[] bounds = flowCanvasBounds(window);
-                        double zoom = Math.max(0.25D, window.flowZoom);
-                        RobOSFlowGraph.Node node = window.flowGraph.find(window.failedFlowNodeId);
-                        window.flowPanX = (bounds[2] / 2.0D) / zoom
-                                - (node.x + RobOSFlowGraph.NODE_WIDTH / 2.0D);
-                        window.flowPanY = (bounds[3] / 2.0D) / zoom
-                                - (node.y + RobOSFlowGraph.NODE_HEIGHT / 2.0D);
-                    }
+                    centerFlowNode(window, window.failedFlowNodeId);
                 }
                 case "FINISHED" -> {
                     window.activeFlowNodeId = "";
@@ -240,6 +256,21 @@ public final class RobOSScreen extends Screen {
                 default -> window.status = normalizedState;
             }
         }
+    }
+
+    private void centerFlowNode(RobOSWindow window, String nodeId) {
+        if (nodeId == null || nodeId.isBlank() || window.flowGraph == null) return;
+        RobOSFlowGraph.Node node = window.flowGraph.find(nodeId);
+        if (node == null) return;
+        int[] bounds = flowCanvasBounds(window);
+        double zoom = Math.max(0.25D, window.flowZoom);
+        window.selectedFlowNodeId = nodeId;
+        window.selectedFlowNodeIds.clear();
+        window.selectedFlowNodeIds.add(nodeId);
+        window.flowPanX = (bounds[2] / 2.0D) / zoom
+                - (node.x + RobOSFlowGraph.NODE_WIDTH / 2.0D);
+        window.flowPanY = (bounds[3] / 2.0D) / zoom
+                - (node.y + RobOSFlowGraph.NODE_HEIGHT / 2.0D);
     }
 
     /**
@@ -881,10 +912,12 @@ public final class RobOSScreen extends Screen {
                 window.selectedFlowNodeIds.clear();
                 window.selectedFlowNodeIds.add(node.id);
             }
+            boolean hasBreakpoint = window.flowBreakpoints.contains(node.id);
             showContextMenu(node.type + " NODE", List.of(
-                    "Edit first parameter", "Copy selection", "Cut selection", "Paste",
+                    "Edit first parameter", hasBreakpoint ? "Remove breakpoint" : "Set breakpoint",
+                    "Copy selection", "Cut selection", "Paste",
                     "Duplicate selection", "Disconnect node", "Delete node"
-            ), List.of("flow-edit", "flow-copy", "flow-cut", "flow-paste",
+            ), List.of("flow-edit", "flow-toggle-breakpoint", "flow-copy", "flow-cut", "flow-paste",
                     "flow-duplicate", "flow-disconnect", "flow-delete"), mouseX, mouseY);
             return;
         }
@@ -982,6 +1015,23 @@ public final class RobOSScreen extends Screen {
                     window.flowDirty = true;
                     window.status = "SELECTED NODES REMOVED";
                 }
+            }
+            case "flow-toggle-breakpoint" -> {
+                RobOSWindow window = findWindow(contextMenuWindowId);
+                if (window == null || window.flowGraph == null || contextMenuFlowNodeId == null
+                         || window.flowGraph.find(contextMenuFlowNodeId) == null) return;
+                if (window.flowBreakpoints.contains(contextMenuFlowNodeId)) {
+                    window.flowBreakpoints.remove(contextMenuFlowNodeId);
+                } else {
+                    if (window.flowBreakpoints.size() >= 32) {
+                        window.status = "MAXIMUM OF 32 BREAKPOINTS";
+                        return;
+                    }
+                    window.flowBreakpoints.add(contextMenuFlowNodeId);
+                }
+                String encoded = FlowDebugProfile.encodeBreakpointList(window.flowBreakpoints);
+                sendAction("debug_breakpoints", window, encoded);
+                window.status = "SAVING DEBUG BREAKPOINTS...";
             }
             case "flow-cycle" -> {
                 RobOSWindow window = findWindow(contextMenuWindowId);
@@ -1793,8 +1843,25 @@ public final class RobOSScreen extends Screen {
             return true;
         }
 
+        int debugY = toolbarY + 22;
+        if (inside(mx, my, window.x + 10, debugY, 48, 19)) {
+            sendAction("debug_pause", window, "");
+            window.status = "PAUSE REQUESTED";
+            return true;
+        }
+        if (inside(mx, my, window.x + 64, debugY, 58, 19)) {
+            sendAction("debug_resume", window, "");
+            window.status = "RESUME REQUESTED";
+            return true;
+        }
+        if (inside(mx, my, window.x + 128, debugY, 44, 19)) {
+            sendAction("debug_step", window, "");
+            window.status = "STEP REQUESTED";
+            return true;
+        }
+
         int inspectorX = window.x + window.width - 198;
-        int inspectorY = window.y + 58;
+        int inspectorY = window.y + 80;
         if (inside(mx, my, inspectorX + 6, inspectorY + 7, 86, 19)) {
             window.flowPaletteOpen = false;
             return true;
@@ -1805,7 +1872,7 @@ public final class RobOSScreen extends Screen {
         }
 
         if (window.flowPaletteOpen && inside(mx, my, inspectorX, inspectorY + 31, 188,
-                Math.max(1, window.height - 122))) {
+                Math.max(1, window.height - 201))) {
             if (inside(mx, my, inspectorX + 6, inspectorY + 31, 176, 21)) {
                 openFlowSearchDialog(window);
                 return true;
@@ -1817,7 +1884,7 @@ public final class RobOSScreen extends Screen {
             }
             List<FlowNodeType> types = FlowPalette.visibleTypes(window);
             int listY = inspectorY + 80;
-            int visibleRows = Math.max(1, (window.height - 184) / 30);
+            int visibleRows = Math.max(1, (window.height - 232) / 30);
             int row = (int) ((my - listY) / 30.0D);
             if (mx >= inspectorX + 6 && mx <= inspectorX + 182
                     && row >= 0 && row < visibleRows && row + window.flowPaletteScroll < types.size()) {
@@ -1959,13 +2026,14 @@ public final class RobOSScreen extends Screen {
                 dragMouseX, dragMouseY, window.id.equals(draggingFlowWireWindowId));
 
         int inspectorX = window.x + window.width - 198;
-        int inspectorY = window.y + 58;
-        int inspectorH = window.height - 88;
+        int inspectorY = window.y + 80;
+        int inspectorH = window.height - 170;
         if (window.flowPaletteOpen) {
             FlowPalette.draw(graphics, font, window, inspectorX, inspectorY, inspectorH);
         } else {
             FlowNodeInspector.draw(graphics, font, window, inspectorX, inspectorY, inspectorH);
         }
+        FlowEditorWidget.drawDebugPanel(graphics, font, window);
     }
 
 
@@ -2860,8 +2928,8 @@ public final class RobOSScreen extends Screen {
             if (!inside(mouseX, mouseY, window.x, window.y, window.width, window.height)) continue;
             if (window.type == RobOSWindow.Type.FLOW) {
                 int inspectorX = window.x + window.width - 198;
-                int inspectorY = window.y + 58;
-                if (inside(mouseX, mouseY, inspectorX, inspectorY + 31, 188, window.height - 122)) {
+                int inspectorY = window.y + 80;
+                if (inside(mouseX, mouseY, inspectorX, inspectorY + 31, 188, window.height - 201)) {
                     if (window.flowPaletteOpen) {
                         window.flowPaletteScroll = Math.max(0, window.flowPaletteScroll
                                 - (int) Math.signum(scrollY) * 2);

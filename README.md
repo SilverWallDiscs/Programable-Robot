@@ -1,6 +1,6 @@
 # Programmable Robot
 
-> **Version 3.3.0 — in development** · [Roadmap](docs/flow/ROADMAP.md) · [Versioning policy](VERSIONING.md) · [Changelog](CHANGELOG.md)
+> **Version 3.4.0 — in development** · [Roadmap](docs/flow/ROADMAP.md) · [Versioning policy](VERSIONING.md) · [Changelog](CHANGELOG.md)
 
 A Fabric mod for **Minecraft 26.4** and **Fabric Loader 0.20.1**. It adds a computer block, a persistent robot entity, and an embedded Python runtime.
 
@@ -37,7 +37,7 @@ Right-click an empty area inside a robot workspace or folder and choose **New wo
 
 Reusable subworkflows are normal editable `.rflow` files under each robot's `modules/` folder. Declare inputs with typed `in_name` variables and outputs with typed `out_name` variables, then call them using the Subworkflow node's exact `moduleName=workflowVariable` bindings. Nested calls are validated on the server before execution.
 
-See [the Flow templates and modules guide](docs/flow/templates.md), [the node catalog](docs/flow/nodes.md), [the event automation guide](docs/flow/automation.md), and [the RobOS Flow roadmap](docs/flow/ROADMAP.md).
+See [the Flow templates and modules guide](docs/flow/templates.md), [the node catalog](docs/flow/nodes.md), [the event automation guide](docs/flow/automation.md), [the live debugger guide](docs/flow/live-debugging.md), and [the RobOS Flow roadmap](docs/flow/ROADMAP.md).
 
 ## Main program: Flow and Python
 
@@ -150,3 +150,8 @@ to the normal 0–16 model bounds while retaining the source UVs and rotations.
 ## Event automation
 
 Each robot has an editable `config/automation.json`. It can launch its saved main program on server-session startup, a repeating timer, a low-battery threshold crossing, charging transitions, redstone edges, or nearby entity/block sensor transitions. Automation is off by default. Per-robot cooldowns, hourly quotas and a four-event coalescing queue prevent event storms; timer deadlines and trigger state persist with the robot. See [the event automation guide](docs/flow/automation.md).
+
+
+## Advanced Flow debugger
+
+RobOS Flow supports per-workflow breakpoints saved in each robot's config/debug.json, Pause, Resume and Step controls, a bounded variable watch panel and a 24-event execution history. Pausing occurs at a node boundary on the Python worker thread, not on the Minecraft server tick. The watch panel omits variables whose names look like passwords, tokens, secrets or credentials. Debug controls are checked server-side against the selected robot and workflow. See [the live debugger guide](docs/flow/live-debugging.md).

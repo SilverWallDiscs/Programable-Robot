@@ -5,6 +5,7 @@ import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.flow.runtime.FlowDiagnosticAdvisor;
 import dev.silverwall.programmablerobot.flow.runtime.FlowTraceTracker;
+import dev.silverwall.programmablerobot.flow.runtime.FlowDebugSession;
 import net.minecraft.server.level.ServerLevel;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
@@ -18,6 +19,8 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.Map;
+import java.util.Set;
+import java.util.LinkedHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ExecutorService;
@@ -143,7 +146,7 @@ public final class RobotPythonRuntime {
                 if filename == "main.py" or filename.startswith("robot://"):
                     if event == "line":
                         if filename == "main.py" and _FLOW_TRACE_ENABLED:
-                            _FLOW_TRACE.onLine(frame.f_lineno)
+                            _FLOW_TRACE.onLine(frame.f_lineno, frame.f_locals)
                         if _ROBOT_LINE_DELAY_ENABLED:
                             robot.throttleExecutionStep()
                     return _robot_execution_trace
@@ -225,11 +228,17 @@ public final class RobotPythonRuntime {
 
     public static boolean tryStart(RobotEntity robot, String programSource,
                                    Map<Integer, String> flowSourceMap, String flowFile) {
+        return tryStart(robot, programSource, flowSourceMap, flowFile, Set.of(), null);
+    }
+
+    public static boolean tryStart(RobotEntity robot, String programSource,
+                                   Map<Integer, String> flowSourceMap, String flowFile,
+                                   Set<String> breakpoints, UUID ownerPlayerId) {
         if (robot == null || !(robot.level() instanceof ServerLevel serverLevel) ||
                 programSource == null || programSource.length() > 32_768) return false;
 
         UUID id = robot.getUUID();
-        RunState state = new RunState();
+        RunState state = new RunState(robot, ownerPlayerId);
         if (RUNS.putIfAbsent(id, state) != null) return false;
         if (!robot.tryBeginProgram()) {
             RUNS.remove(id, state);
@@ -237,7 +246,7 @@ public final class RobotPythonRuntime {
         }
 
         FlowTraceBridge flowTrace = flowSourceMap == null || flowSourceMap.isEmpty()
-                ? null : new FlowTraceBridge(robot, serverLevel, flowFile, flowSourceMap);
+                ? null : new FlowTraceBridge(robot, serverLevel, flowFile, flowSourceMap, breakpoints);
         state.flowTrace = flowTrace;
         if (flowTrace != null) flowTrace.started();
 
@@ -337,8 +346,47 @@ public final class RobotPythonRuntime {
         return true;
     }
 
+    public static boolean pauseFlow(RobotEntity robot, String flowFile) {
+        FlowTraceBridge bridge = flowBridge(robot, flowFile);
+        return bridge != null && bridge.pause();
+    }
+
+    public static boolean resumeFlow(RobotEntity robot, String flowFile) {
+        FlowTraceBridge bridge = flowBridge(robot, flowFile);
+        return bridge != null && bridge.resume();
+    }
+
+    public static boolean stepFlow(RobotEntity robot, String flowFile) {
+        FlowTraceBridge bridge = flowBridge(robot, flowFile);
+        return bridge != null && bridge.step();
+    }
+
+    private static FlowTraceBridge flowBridge(RobotEntity robot, String flowFile) {
+        if (robot == null) return null;
+        RunState state = RUNS.get(robot.getUUID());
+        if (state == null || state.cancelled || state.flowTrace == null
+                || !state.flowTrace.matches(flowFile)) return null;
+        return state.flowTrace;
+    }
+
+    /** Releases every active or paused context when the Minecraft server is stopping. */
+    public static void stopAll() {
+        for (RunState state : RUNS.values().toArray(RunState[]::new)) {
+            if (state.robot != null) stop(state.robot);
+        }
+    }
+
+    /** Disconnect cleanup is scoped to programs explicitly started by that player. */
+    public static void stopRunsOwnedBy(UUID playerId) {
+        if (playerId == null) return;
+        for (RunState state : RUNS.values().toArray(RunState[]::new)) {
+            if (playerId.equals(state.ownerPlayerId) && state.robot != null) stop(state.robot);
+        }
+    }
+
     public static void stop(RobotEntity robot) {
         RunState state = RUNS.remove(robot.getUUID());
+        robot.cancelRobotAction();
         if (state != null) {
             state.cancelled = true;
             if (state.flowTrace != null) state.flowTrace.stopped();
@@ -350,7 +398,6 @@ public final class RobotPythonRuntime {
                 }
             }
         }
-        robot.cancelRobotAction();
         robot.setRunning(false);
         robot.setRuntimeMessage("STOPPED");
     }
@@ -463,23 +510,35 @@ public final class RobotPythonRuntime {
         private final ServerLevel level;
         private final String flowFile;
         private final FlowTraceTracker tracker;
+        private final FlowDebugSession debug;
         private long lastTransitionAtNanos;
 
         private FlowTraceBridge(RobotEntity robot, ServerLevel level,
-                                String flowFile, Map<Integer, String> sourceMap) {
+                                String flowFile, Map<Integer, String> sourceMap, Set<String> breakpoints) {
             this.robot = robot;
             this.level = level;
             this.flowFile = flowFile == null ? "" : flowFile;
             this.tracker = new FlowTraceTracker(sourceMap);
+            this.debug = new FlowDebugSession(breakpoints);
         }
 
         @HostAccess.Export
-        public void onLine(int oneBasedLine) {
+        public void onLine(int oneBasedLine, Value locals) {
             tracker.onLine(oneBasedLine).ifPresent(transition -> {
+                Map<String, String> watches = snapshotLocals(locals);
+                boolean pause = debug.enterNode(transition.activeNodeId(), transition.line(), watches);
+                if (pause) {
+                    publish("PAUSED", transition.activeNodeId(), transition.previousNodeId(),
+                            transition.line(), "Paused before entering breakpoint/node.", "");
+                    if (!debug.awaitResume()) return;
+                    publish("RUNNING", transition.activeNodeId(), transition.previousNodeId(),
+                            transition.line(), "Execution resumed.", "");
+                    return;
+                }
+
                 long now = System.nanoTime();
                 synchronized (this) {
                     // UI frames cannot display thousands of transitions per second.
-                    // Keep the latest state while limiting trace packets to about 30 Hz.
                     if (now - lastTransitionAtNanos < 33_000_000L) return;
                     lastTransitionAtNanos = now;
                 }
@@ -488,38 +547,97 @@ public final class RobotPythonRuntime {
             });
         }
 
+        private static Map<String, String> snapshotLocals(Value locals) {
+            if (locals == null || !locals.hasHashEntries()) return Map.of();
+            Map<String, String> snapshot = new LinkedHashMap<>();
+            try {
+                for (Object rawKey : locals.getHashKeys()) {
+                    if (!(rawKey instanceof String name) || name.isBlank() || name.length() > 32) continue;
+                    Value value = locals.getHashValue(rawKey);
+                    if (value == null) continue;
+                    String type;
+                    if (value.isString()) type = "str";
+                    else if (value.isBoolean()) type = "bool";
+                    else if (value.isNumber()) type = "num";
+                    else if (value.isNull()) type = "null";
+                    else continue;
+                    String rendered = value.isNull() ? "None" : value.toString();
+                    snapshot.put(name, type + ":" + rendered.substring(0, Math.min(90, rendered.length())));
+                    if (snapshot.size() >= FlowDebugSession.MAX_WATCHES) break;
+                }
+            } catch (RuntimeException ignored) {
+                return Map.of();
+            }
+            return snapshot;
+        }
+
         private void started() {
             publish("RUNNING", "", "", 0, "", "");
         }
 
         private void failed(int line, String message, String suggestion) {
             FlowTraceTracker.Transition transition = tracker.onFailure(line);
+            debug.finish("FAILED");
             publish("FAILED", transition.activeNodeId(), transition.previousNodeId(),
                     transition.line(), message, suggestion);
         }
 
         private void finished() {
+            debug.finish("FINISHED");
             publish("FINISHED", "", tracker.activeNodeId(), 0, "", "");
         }
 
         private void stopped() {
+            debug.stop();
             publish("STOPPED", "", tracker.activeNodeId(), 0, "", "");
+        }
+
+        private boolean pause() {
+            if (!debug.requestPause()) return false;
+            publish("PAUSE PENDING", debug.activeNodeId(), "", 0, "Pause requested at the next node.", "");
+            return true;
+        }
+
+        private boolean resume() {
+            if (!debug.resume()) return false;
+            publish("RUNNING", debug.activeNodeId(), "", 0, "Execution resumed.", "");
+            return true;
+        }
+
+        private boolean step() {
+            if (!debug.step()) return false;
+            publish("STEPPING", debug.activeNodeId(), "", 0, "Running one node.", "");
+            return true;
+        }
+
+        private boolean matches(String requestedFile) {
+            return requestedFile != null && flowFile.equals(requestedFile);
         }
 
         private void publish(String state, String activeNode, String previousNode,
                              int line, String message, String suggestion) {
             if (level.getServer() == null) return;
+            String breakpointData = debug.breakpointsText();
+            String watchData = debug.watchText();
+            String historyData = debug.historyText();
             level.getServer().execute(() -> {
                 if (robot.isRemoved()) return;
                 dev.silverwall.programmablerobot.network.RobotNetworking.broadcastFlowTrace(
-                        level, robot, flowFile, activeNode, previousNode, state, line, message, suggestion);
+                        level, robot, flowFile, activeNode, previousNode, state, line, message, suggestion,
+                        breakpointData, watchData, historyData);
             });
         }
     }
 
     private static final class RunState {
+        private final RobotEntity robot;
+        private final UUID ownerPlayerId;
         private volatile Context context;
         private volatile boolean cancelled;
         private volatile FlowTraceBridge flowTrace;
-    }
-}
+
+        private RunState(RobotEntity robot, UUID ownerPlayerId) {
+            this.robot = robot;
+            this.ownerPlayerId = ownerPlayerId;
+        }
+    }}

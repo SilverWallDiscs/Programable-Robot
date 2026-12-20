@@ -91,7 +91,8 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
                 if (activeRobOSScreen != null && activeRobOSScreen.belongsTo(payload.pos())) {
                     activeRobOSScreen.acceptFlowTrace(
                             payload.file(), payload.activeNodeId(), payload.previousNodeId(),
-                            payload.state(), payload.line(), payload.message(), payload.suggestion()
+                            payload.state(), payload.line(), payload.message(), payload.suggestion(),
+                            payload.breakpoints(), payload.watches(), payload.history()
                     );
                 }
             });

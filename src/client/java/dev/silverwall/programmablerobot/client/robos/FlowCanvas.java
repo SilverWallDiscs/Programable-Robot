@@ -18,8 +18,8 @@ final class FlowCanvas {
     private FlowCanvas() { }
 
     static int[] bounds(RobOSWindow window) {
-        return new int[]{window.x + 12, window.y + 58,
-                Math.max(120, window.width - 222), Math.max(80, window.height - 88)};
+        return new int[]{window.x + 12, window.y + 80,
+                Math.max(120, window.width - 222), Math.max(80, window.height - 170)};
     }
 
     static int[] screenToWorld(RobOSWindow window, double mouseX, double mouseY) {
@@ -129,6 +129,9 @@ final class FlowCanvas {
             String traceTarget = "FAILED".equals(window.flowTraceState)
                     ? window.failedFlowNodeId : window.activeFlowNodeId;
             boolean activeRoute = ("RUNNING".equals(window.flowTraceState)
+                    || "STEPPING".equals(window.flowTraceState)
+                    || "PAUSE PENDING".equals(window.flowTraceState)
+                    || "PAUSED".equals(window.flowTraceState)
                     || "FAILED".equals(window.flowTraceState))
                     && edge.fromNodeId().equals(window.previousFlowNodeId)
                     && edge.toNodeId().equals(traceTarget);
@@ -145,11 +148,17 @@ final class FlowCanvas {
             int accent = accent(node.type);
             boolean selected = window.selectedFlowNodeIds.contains(node.id)
                     || node.id.equals(window.selectedFlowNodeId);
-            boolean runningNode = "RUNNING".equals(window.flowTraceState)
+            boolean runningNode = ("RUNNING".equals(window.flowTraceState)
+                    || "STEPPING".equals(window.flowTraceState)
+                    || "PAUSE PENDING".equals(window.flowTraceState))
                     && node.id.equals(window.activeFlowNodeId);
             boolean failedNode = "FAILED".equals(window.flowTraceState)
                     && node.id.equals(window.failedFlowNodeId);
-            int debugBorder = failedNode ? RobOSTheme.RED : (runningNode ? 0xFF4DA3FF : 0);
+            boolean pausedNode = "PAUSED".equals(window.flowTraceState)
+                    && node.id.equals(window.activeFlowNodeId);
+            boolean breakpoint = window.flowBreakpoints.contains(node.id);
+            int debugBorder = failedNode ? RobOSTheme.RED
+                    : (pausedNode ? RobOSTheme.AMBER : (runningNode ? 0xFF4DA3FF : 0));
             graphics.fill(nx - 4, ny - 4, nx + nodeW + 4, ny + nodeH + 4,
                     selected ? 0xB04DEBFF : 0x90000000);
             if (debugBorder != 0) {
@@ -158,8 +167,10 @@ final class FlowCanvas {
             graphics.fill(nx, ny, nx + nodeW, ny + nodeH, 0xFF10273A);
             graphics.fill(nx, ny, nx + nodeW, ny + 2, selected ? RobOSTheme.CYAN : accent);
             graphics.fill(nx, ny + 2, nx + nodeW, ny + 24, 0xFF18364C);
+            if (breakpoint) graphics.fill(nx + nodeW - 10, ny + 7, nx + nodeW - 5, ny + 12, RobOSTheme.RED);
             String title = definition == null ? node.type : definition.title().toUpperCase(java.util.Locale.ROOT);
-            String traceLabel = runningNode ? "RUNNING" : (failedNode ? "FAILED" : "");
+            String traceLabel = runningNode ? "RUNNING"
+                    : (failedNode ? "FAILED" : (pausedNode ? "PAUSED" : ""));
             int titleWidth = nodeW - 16 - (traceLabel.isEmpty() ? 0 : font.width(traceLabel) + 12);
             graphics.text(font, shorten(font, title, titleWidth), nx + 8, ny + 7, accent, false);
             if (!traceLabel.isEmpty()) {

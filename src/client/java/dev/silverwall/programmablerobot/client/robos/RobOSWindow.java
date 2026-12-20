@@ -56,6 +56,9 @@ final class RobOSWindow {
     int flowTraceLine;
     String flowTraceMessage = "";
     String flowTraceSuggestion = "";
+    final Set<String> flowBreakpoints = new LinkedHashSet<>();
+    String flowWatchData = "";
+    String flowHistoryData = "";
 
     RobOSWindow(String id, Type type, String title, int x, int y, int width, int height,
                 int z, String robotRoot) {

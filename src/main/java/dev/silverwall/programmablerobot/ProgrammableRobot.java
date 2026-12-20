@@ -12,6 +12,10 @@ import dev.silverwall.programmablerobot.registry.ModMenus;
 import dev.silverwall.programmablerobot.registry.ModSounds;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +31,14 @@ public final class ProgrammableRobot implements ModInitializer {
     @Override
     public void onInitialize() {
         dev.silverwall.programmablerobot.python.RobotExecutionConfig.load();
+        ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
+            if (entity instanceof dev.silverwall.programmablerobot.entity.RobotEntity robot) {
+                RobotPythonRuntime.stop(robot);
+            }
+        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> RobotPythonRuntime.stopAll());
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                RobotPythonRuntime.stopRunsOwnedBy(handler.player.getUUID()));
         ModBlocks.register();
         ModSounds.register();
         ModBlockEntities.register();

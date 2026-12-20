@@ -1,9 +1,9 @@
 # RobOS Flow roadmap
 
-**Current version:** `3.3.0` (in development)  
-**Version branch:** `v3.3.0`  
+**Current version:** `3.4.0` (in development)  
+**Version branch:** `v3.4.0`  
 **Version policy:** [VERSIONING.md](../../VERSIONING.md)  
-**Release status:** Not published; the Git tag `v3.3.0` will trigger the release workflow.
+**Release status:** Not published; the Git tag `v3.4.0` will trigger the release workflow.
 
 ## Phase 0 — Audit
 - [x] Inspect the graph, RobOS UI, runtime, API, networking and computer file handling.
@@ -96,12 +96,13 @@
 - [x] Document the per-robot automation.json schema and safe setup workflow.
 
 ## Phase 11 — Advanced live debugger
-- [ ] Add breakpoints stored in the workflow or a separate local debug profile.
-- [ ] Add pause/resume and single-step execution with a safe server-side execution state machine.
-- [ ] Add a watch panel for workflow variables and typed sensor results.
-- [ ] Add a bounded execution history with node IDs, timestamps, outcomes and redacted values.
-- [ ] Ensure stop, disconnect, chunk unload and server shutdown release runtime contexts and pending actions.
-- [ ] Keep debug controls permission-checked and disabled for clients without robot access.
+- [x] Add per-workflow breakpoints in the robot-local config/debug.json profile, independent of workflow documents.
+- [x] Add Pause-at-next-node, Resume and single-step execution with a thread-safe debugger state machine.
+- [x] Add a bounded watch panel for primitive workflow variables and typed sensor values, excluding secret-like variable names.
+- [x] Add a bounded 24-entry execution history with timestamps, node IDs and outcomes.
+- [x] Ensure Stop, player disconnect, entity/chunk unload and server shutdown release runtime contexts and wake paused workers.
+- [x] Keep debug controls server-authoritative and permission-checked against the exact robot and workflow.
+- [x] Add unit tests for breakpoint profiles, pause/resume/step transitions, worker release, redaction and history bounds.
 
 ## Phase 12 — Robot Task Manager
 - [ ] Add a RobOS app that lists robot processes, active workflow, state, runtime and battery.

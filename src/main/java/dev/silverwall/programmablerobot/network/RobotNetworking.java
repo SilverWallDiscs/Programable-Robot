@@ -5,6 +5,7 @@ import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.flow.compiler.FlowCompilationException;
 import dev.silverwall.programmablerobot.flow.validation.FlowDiagnostic;
 import dev.silverwall.programmablerobot.flow.runtime.FlowExecutionService;
+import dev.silverwall.programmablerobot.flow.runtime.FlowDebugProfile;
 import dev.silverwall.programmablerobot.flow.runtime.FlowDiagnosticAdvisor;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.python.RobotMainProgramPolicy;
@@ -62,6 +63,13 @@ public final class RobotNetworking {
                 String content = route.robot().getProgramFile(route.path());
                 if (content == null) return;
                 send(player, level, computer, file, content, status(route.robot()));
+                if (route.path().endsWith(".rflow")) {
+                    String debugProfile = route.robot().getProgramFile(FlowDebugProfile.FILE_PATH);
+                    String breakpoints = FlowDebugProfile.encodeBreakpointList(
+                            FlowDebugProfile.breakpointsFor(debugProfile, route.path()));
+                    broadcastFlowTrace(level, route.robot(), route.path(), "", "", "PROFILE",
+                            0, "", "", breakpoints, "", "");
+                }
                 return;
             }
 
@@ -111,8 +119,10 @@ public final class RobotNetworking {
                 robot.appendLog(action.equals("run_python")
                         ? "[RUN] Explicit Python entry point started: main.py"
                         : "[RUN] Python entry point started: main.py");
-                RobotPythonRuntime.start(robot);
-                send(player, level, computer, file, robot.getMainPy(), robot.getRuntimeMessage());
+                boolean started = RobotPythonRuntime.tryStart(robot, robot.getMainPy(), null, null,
+                        java.util.Set.of(), player.getUUID());
+                send(player, level, computer, file, robot.getMainPy(),
+                        started ? robot.getRuntimeMessage() : "PROGRAM COULD NOT START");
                 return;
             }
 
@@ -121,6 +131,50 @@ public final class RobotNetworking {
                 if (route == null || !route.path().endsWith(".rflow") ||
                         payload.code() == null || payload.code().isBlank()) return;
                 launchFlow(player, level, computer, route, payload.code(), file);
+                return;
+            }
+
+            if (action.equals("debug_breakpoints")) {
+                RobotRoute route = resolveRoute(player, level, pos, file);
+                if (route == null || !route.path().endsWith(".rflow") || payload.code() == null) return;
+                RobotEntity robot = route.robot();
+                try {
+                    String previous = robot.getProgramFile(FlowDebugProfile.FILE_PATH);
+                    String updated = FlowDebugProfile.updateBreakpoints(previous, route.path(),
+                            FlowDebugProfile.parseBreakpointList(payload.code()));
+                    if (!robot.saveProgramFile(FlowDebugProfile.FILE_PATH, updated)) {
+                        send(player, level, computer, file, robot.getProgramFile(route.path()),
+                                "DEBUG PROFILE COULD NOT BE SAVED");
+                        return;
+                    }
+                    String breakpoints = FlowDebugProfile.encodeBreakpointList(
+                            FlowDebugProfile.breakpointsFor(updated, route.path()));
+                    broadcastFlowTrace(level, robot, route.path(), "", "", "PROFILE",
+                            0, "Breakpoint profile saved.", "", breakpoints, "", "");
+                    send(player, level, computer, file, robot.getProgramFile(route.path()),
+                            "BREAKPOINTS SAVED");
+                } catch (RuntimeException exception) {
+                    String error = exception.getMessage() == null ? "Invalid breakpoint profile." : exception.getMessage();
+                    send(player, level, computer, file, robot.getProgramFile(route.path()), error);
+                }
+                return;
+            }
+
+            if (action.equals("debug_pause") || action.equals("debug_resume") || action.equals("debug_step")) {
+                RobotRoute route = resolveRoute(player, level, pos, file);
+                if (route == null || !route.path().endsWith(".rflow")) return;
+                RobotEntity robot = route.robot();
+                boolean accepted = switch (action) {
+                    case "debug_pause" -> RobotPythonRuntime.pauseFlow(robot, route.path());
+                    case "debug_resume" -> RobotPythonRuntime.resumeFlow(robot, route.path());
+                    default -> RobotPythonRuntime.stepFlow(robot, route.path());
+                };
+                String result = accepted ? switch (action) {
+                    case "debug_pause" -> "PAUSE REQUESTED — NEXT NODE BOUNDARY";
+                    case "debug_resume" -> "DEBUGGER RESUMED";
+                    default -> "STEPPING TO NEXT NODE";
+                } : "NO MATCHING ACTIVE FLOW EXECUTION";
+                send(player, level, computer, file, robot.getProgramFile(route.path()), result);
                 return;
             }
 
@@ -237,8 +291,14 @@ public final class RobotNetworking {
         robot.setLinkedComputerPos(computer.getBlockPos());
         robot.setLogs("");
         robot.appendLog("[RUN] Server-validated visual workflow started: " + route.path());
-        RobotPythonRuntime.start(robot, prepared.compilation().source(),
-                prepared.compilation().lineToNodeId(), route.path());
+        String debugProfile = robot.getProgramFile(FlowDebugProfile.FILE_PATH);
+        java.util.Set<String> breakpoints = FlowDebugProfile.breakpointsFor(debugProfile, route.path());
+        boolean started = RobotPythonRuntime.tryStart(robot, prepared.compilation().source(),
+                prepared.compilation().lineToNodeId(), route.path(), breakpoints, player.getUUID());
+        if (!started) {
+            send(player, level, computer, responseFile, responseContent, "FLOW COULD NOT START");
+            return;
+        }
 
         String updatedResponse = responsePath.equals(route.path())
                 ? storedDocument : robot.getProgramFile(responsePath);
@@ -360,10 +420,19 @@ public final class RobotNetworking {
         }
     }
 
-    /** Broadcasts Flow execution state only to players allowed to inspect this robot. */
+    /** Compatibility trace broadcast without debugger metadata. */
     public static void broadcastFlowTrace(ServerLevel level, RobotEntity robot, String flowFile,
                                           String activeNodeId, String previousNodeId, String state,
                                           int line, String message, String suggestion) {
+        broadcastFlowTrace(level, robot, flowFile, activeNodeId, previousNodeId, state,
+                line, message, suggestion, "", "", "");
+    }
+
+    /** Broadcasts trace/debug data only to players allowed to inspect this robot. */
+    public static void broadcastFlowTrace(ServerLevel level, RobotEntity robot, String flowFile,
+                                          String activeNodeId, String previousNodeId, String state,
+                                          int line, String message, String suggestion,
+                                          String breakpoints, String watches, String history) {
         if (level == null || robot == null || robot.isRemoved()) return;
         BlockPos pos = robot.getLinkedComputerPos();
         if (pos == null || !level.hasChunkAt(pos) ||
@@ -371,7 +440,8 @@ public final class RobotNetworking {
 
         String file = virtualPath(robot, flowFile);
         ComputerFlowTracePayload payload = new ComputerFlowTracePayload(
-                pos, file, activeNodeId, previousNodeId, state, line, message, suggestion);
+                pos, file, activeNodeId, previousNodeId, state, line, message, suggestion,
+                breakpoints, watches, history);
         for (ServerPlayer player : level.players()) {
             if (player.distanceToSqr(Vec3.atCenterOf(pos)) <= 8.0D * 8.0D &&
                     robot.canBeAccessedBy(player.getUUID())) {

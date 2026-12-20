@@ -2,6 +2,20 @@
 
 All notable changes to Programmable Robot are documented here.
 
+## [3.4.0] — Unreleased
+
+This MINOR version adds a server-authoritative, node-aware debugger for RobOS Flow.
+
+### Added
+
+- Per-workflow breakpoints stored independently in each robot's config/debug.json.
+- Pause at the next node boundary, Resume and single-step to the next node transition.
+- A bounded watch panel for primitive workflow variables and typed values, with secret-name redaction.
+- A bounded 24-entry execution history containing timestamps, node IDs and outcomes.
+- Permission-checked debugger controls that cannot target a different robot or workflow.
+- Cleanup of active and paused runtime contexts on Stop, player disconnect, entity/chunk unload and server shutdown.
+- Debugger state-machine/profile tests and an updated live-debugging guide.
+
 ## [3.3.0] — Unreleased
 
 This MINOR version adds persistent per-robot event automation with bounded scheduling and execution.
