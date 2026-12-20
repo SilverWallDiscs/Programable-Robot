@@ -9,13 +9,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RobotFleetLifecycleTest {
     @Test
-    void failedAdmissionRollsBackDeliveryAndReleasesLeaseForRetry() {
+    void failedAdmissionRestoresWorkflowRollsBackDeliveryAndReleasesLeaseForRetry() {
         RobotFleetLeaseRegistry leases = new RobotFleetLeaseRegistry();
         UUID robot = UUID.randomUUID();
         UUID owner = UUID.randomUUID();
         UUID request = UUID.randomUUID();
         UUID task = UUID.randomUUID();
         AtomicReference<String> profile = new AtomicReference<>(RobotFleetProfile.EMPTY_JSON);
+        AtomicReference<String> workflow = new AtomicReference<>("previous workflow");
 
         assertEquals(RobotFleetLeaseRegistry.Claim.ACQUIRED,
                 leases.acquire(robot, owner, task, 100, 200));
@@ -24,9 +25,16 @@ class RobotFleetLifecycleTest {
                 profile.get(), request, robot, value -> {
                     profile.set(value);
                     return true;
-                }, () -> true, () -> false);
+                }, () -> {
+                    workflow.set("assigned workflow");
+                    return true;
+                }, () -> {
+                    workflow.set("previous workflow");
+                    return true;
+                }, () -> false);
 
         assertEquals(RobotFleetDeliveryTransaction.Status.RUNTIME_REJECTED, rejected.status());
+        assertEquals("previous workflow", workflow.get());
         assertFalse(RobotFleetProfile.wasTaskDelivered(profile.get(), request, robot));
         assertTrue(leases.release(robot, owner, task));
 
@@ -36,9 +44,16 @@ class RobotFleetLifecycleTest {
                 profile.get(), request, robot, value -> {
                     profile.set(value);
                     return true;
-                }, () -> true, () -> true);
+                }, () -> {
+                    workflow.set("assigned workflow");
+                    return true;
+                }, () -> {
+                    workflow.set("previous workflow");
+                    return true;
+                }, () -> true);
 
         assertTrue(retried.started());
+        assertEquals("assigned workflow", workflow.get());
         assertTrue(RobotFleetProfile.wasTaskDelivered(profile.get(), request, robot));
     }
 
@@ -57,7 +72,7 @@ class RobotFleetLifecycleTest {
                 profile.get(), request, robot, value -> {
                     profile.set(value);
                     return true;
-                }, () -> true, () -> true);
+                }, () -> true, () -> true, () -> true);
 
         assertTrue(accepted.started());
         assertTrue(leases.renewForActiveTask(robot, owner, task, 20, 200, true, true));
@@ -70,6 +85,7 @@ class RobotFleetLifecycleTest {
         RobotFleetDeliveryTransaction.Result replay = RobotFleetDeliveryTransaction.execute(
                 profile.get(), request, robot, value -> fail("Duplicate must not rewrite profile"),
                 () -> fail("Duplicate must not save workflow"),
+                () -> fail("Duplicate must not restore workflow"),
                 () -> fail("Duplicate must not start runtime"));
         assertEquals(RobotFleetDeliveryTransaction.Status.DUPLICATE, replay.status());
     }
