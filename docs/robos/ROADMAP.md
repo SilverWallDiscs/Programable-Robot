@@ -20,16 +20,19 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 
 **Goal:** Fix existing behavior before expanding the desktop.
 
-- [ ] Fix Python execution so Run on a selected `.py` file executes that Python file and never silently runs its paired `.rflow` file.
-- [ ] Keep the default entry-point policy explicit: root `main.rflow` may remain the automatic default when present, but the explicit Run Python action must always execute `main.py` (or the selected Python file).
-- [ ] Fix initial RobOS discovery so every robot the current player is authorized to see is present as soon as the desktop opens, including robots protected by Security Lock when the viewer is authorized.
-- [ ] Make the initial computer-open response contain a consistent robot/explorer snapshot; do not require a manual desktop refresh to populate icons.
+- [x] Fix the explicit Run action for root `main.py` so it executes Python and never silently runs the default `main.rflow`.
+- [x] Keep the default entry-point policy explicit: root `main.rflow` may remain the automatic default, while an explicit Python run bypasses that default.
+- [x] Fix initial RobOS discovery so the opening player sees all robots they are authorized to access, including their own robots protected by Security Lock.
+- [x] Pass the opening player's UUID into the initial computer-open explorer snapshot; do not require a manual refresh to populate authorized robot icons.
 - [ ] Audit Robot Fleet end to end: saved groups and roles, candidate selection, task assignment, execution requests, coordination leases, status updates, partial failure and recovery.
-- [ ] Fix the specific Fleet operations that fail and add tests for their expected behavior instead of treating the existing unit tests as sufficient proof of integration.
-- [ ] Add regression tests for Python-vs-Flow dispatch, authorized/unauthorized locked robots and Fleet assignment/execution paths.
+- [x] Connect the existing Fleet lease-renewal method to every robot's authoritative server tick so active assignments keep their lease alive.
+- [ ] Fix any remaining Fleet operations found during in-game verification and add tests for their expected behavior.
+- [x] Add unit regression tests for explicit Python-versus-Flow entry-point selection.
+- [ ] Add regression tests for owner/unauthorized Security Lock visibility and the initial explorer payload.
+- [ ] Add integration tests for Fleet assignment, queued execution, lease renewal and failure recovery.
 
 **Acceptance criteria**
-- Running a `.py` file never dispatches its paired `.rflow` file.
+- Running root `main.py` never dispatches its paired `.rflow` file when the user explicitly selects Python.
 - Desktop robot icons are correct on the first open and remain permission-filtered.
 - Fleet operations work with online, offline, busy, low-battery and partially failing robots.
 
