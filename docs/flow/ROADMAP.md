@@ -128,23 +128,22 @@
 - [ ] Publish every new capability through RobotApi, Flow nodes, docs and permission tests.
 
 ## Phase 15 — Model Context Protocol (MCP) integration
-- [ ] Define RobOS MCP as an optional integration for external AI clients; keep it separate from GraalPy and the visual editor.
-- [ ] Run an architecture spike comparing an in-process server with a companion MCP service; prefer isolation from the Minecraft tick thread and Fabric classloader.
-- [ ] Use the official MCP Java SDK and target the current 2026-07-28 protocol revision, with compatibility tests for supported older clients.
-- [ ] Implement MCP Tools for listing robots, reading status/inventory/logs, listing and reading permitted program files, validating saved workflows, checking run status, running a saved .rflow and stopping a run.
-- [ ] Expose read-only Resources for robot status, permitted logs/program metadata and RobOS node/API documentation.
-- [ ] Add Prompts for common tasks such as patrol, farming, mining, storage transfer and safe return-to-charge.
-- [ ] Use Streamable HTTP for remote connections and stdio only where a local companion process is launched by the MCP host.
-- [ ] Keep MCP disabled by default; bind local endpoints to loopback and require explicit administrator opt-in for remote access.
-- [ ] Authenticate every request and map credentials to explicit scopes and robot UUID allowlists; never treat a robot display name or MCP client identity as Minecraft permission.
-- [ ] Enforce existing Security Lock / robot access rules again on the Minecraft server thread for every read or mutation.
-- [ ] Require explicit policy/approval for mutating tools; ship read-only access as the default.
-- [ ] Never expose arbitrary Python execution, shell commands, unrestricted filesystem access or direct world mutation through generic tools.
-- [ ] Validate Origin and Host, reject DNS-rebinding attempts, require TLS for remote use, and add request-size limits, timeouts, rate limits and audit logs.
-- [ ] Dispatch world/entity operations onto the server thread; MCP/network worker threads must never touch live Minecraft state directly.
-- [ ] Make long-running workflow runs return a run handle and expose bounded status/progress for later polling instead of blocking an HTTP request.
-- [ ] Add protocol conformance, authentication, permission-boundary, origin-validation, rate-limit, restart and multi-client integration tests.
-- [ ] Document setup for local MCP hosts and remote dedicated servers, credential rotation/revocation and safe tool permissions.
+- [x] Define RobOS MCP as an optional feature integrated directly into Programable Robot; no companion process or external bridge is required.
+- [x] Use the official MCP Java SDK 2.2.1 for the modern 2026-07-28 protocol and a JDK HttpServer adapter to avoid bundling a servlet container.
+- [x] Start and stop the listener with the Minecraft server lifecycle; bind to 127.0.0.1 and keep the feature disabled by default.
+- [x] Add persistent configuration, bearer-token authentication, UUID allowlist, configured Security Lock principal, read/execute switches and bounded request settings.
+- [x] Implement Streamable HTTP POST handling with JSON/SSE responses, protocol header mirroring, Host/Origin checks and DNS-rebinding protection.
+- [x] Implement the initial read-only Tools: list_robots, get_robot_status, get_robot_inventory, get_robot_logs, list_robot_files, read_robot_file, validate_workflow and get_run_status.
+- [x] Route live robot/entity reads through a bounded queue onto the Minecraft server thread and re-check UUID allowlist / Security Lock on that thread.
+- [x] Reuse the existing virtual robot workspace, RobotPythonRuntime process snapshot and FlowExecutionService validator/compiler; do not add a second runtime or host filesystem access.
+- [x] Add unit tests for token validation, Host/Origin, Accept headers and rate limiting.
+- [x] Document local client setup, token rotation/revocation and SSH-tunnel access.
+- [ ] Add run_workflow and stop_robot with explicit execution permission, server-thread revalidation, bounded run handles and existing RobotPythonRuntime admission.
+- [ ] Add RobOS settings UI for enable/disable, port, connection state, token rotation, permission scopes, robot allowlist and audit history.
+- [ ] Expose read-only Resources and task Prompts for robot metadata, Flow nodes and RobotApi documentation.
+- [ ] Add full MCP protocol-conformance, concurrent-client, restart/world-reload and real-client interoperability tests.
+- [ ] Add an optional direct remote mode only with TLS, explicit administrator opt-in and a separate security review; local loopback remains the default.
+- [ ] Document and test compatibility boundaries for older clients that use the legacy initialize handshake.
 
 ## Phase 16 — Final tests and polish
 - [ ] Test the complete Python and Flow lifecycle through server execution, save, restart and chunk unload/reload.

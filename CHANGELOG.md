@@ -14,6 +14,7 @@ This MINOR version adds RobOS fleet management for grouping robots and coordinat
 - Eligibility policies for current access permissions, robot availability, battery percentage, required upgrades and idle-action requirements.
 - Per-robot exclusive task leases with 200-tick expiry, runtime renewal and cleanup on disconnect/server shutdown.
 - Persistent at-most-once delivery markers for the most recent 64 robot assignments per computer, preventing repeated packets from launching the same task again after a restart.
+- Optional in-process RobOS MCP server with loopback Streamable HTTP, bearer-token authentication, UUID allowlist, bounded requests and initial read-only robot/workspace/Flow validation tools.
 - Partial assignment summaries for started, skipped, duplicate and failed robot targets.
 - Unit tests for group/role validation, bounded delivery history, idempotency, lease ownership, duplicate claims, expiry and restart recovery.
 

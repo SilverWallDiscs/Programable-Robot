@@ -28,6 +28,10 @@ dependencies {
     // GraalPy delegates Python regular-expression execution to the Truffle regex language.
     // Include it explicitly in the shaded runtime so Context can resolve language id "regex".
     shadow "org.graalvm.regex:regex:${project.graalpy_version}"
+    // Use the official modern MCP server model; the HTTP adapter stays on the JDK server.
+    shadow("io.modelcontextprotocol.sdk:mcp:2.2.1") {
+        exclude group: "org.slf4j"
+    }
     testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.11.4"
 }
@@ -87,6 +91,16 @@ shadowJar {
     }
     archiveClassifier = ""
     mergeServiceFiles()
+
+    // Keep the MCP SDK and its JSON/reactive dependencies isolated from other Fabric mods.
+    relocate("io.modelcontextprotocol", "dev.silverwall.programmablerobot.internal.mcp.sdk")
+    relocate("tools.jackson", "dev.silverwall.programmablerobot.internal.mcp.jackson3")
+    relocate("com.fasterxml.jackson.annotation", "dev.silverwall.programmablerobot.internal.mcp.jackson2annotations")
+    relocate("com.networknt", "dev.silverwall.programmablerobot.internal.mcp.jsonschema")
+    relocate("reactor", "dev.silverwall.programmablerobot.internal.mcp.reactor")
+    relocate("org.reactivestreams", "dev.silverwall.programmablerobot.internal.mcp.reactivestreams")
+    relocate("org.jspecify", "dev.silverwall.programmablerobot.internal.mcp.jspecify")
+
     // Preserve duplicate service descriptors until Shadow merges them.
     // Without this, Truffle drops RegexLanguageProvider and Python fails with
     // "No language for id regex found" even though regex classes are bundled.

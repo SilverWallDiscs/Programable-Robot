@@ -1,6 +1,7 @@
 package dev.silverwall.programmablerobot;
 
 import dev.silverwall.programmablerobot.interaction.RobotInteractions;
+import dev.silverwall.programmablerobot.mcp.RobosMcpServerManager;
 import dev.silverwall.programmablerobot.automation.RobotFleetCoordinator;
 import dev.silverwall.programmablerobot.network.RobotNetworking;
 import dev.silverwall.programmablerobot.network.StasisPodNetworking;
@@ -38,7 +39,9 @@ public final class ProgrammableRobot implements ModInitializer {
                 RobotFleetCoordinator.releaseRobot(robot.getUUID());
             }
         });
+        ServerLifecycleEvents.SERVER_STARTED.register(RobosMcpServerManager::start);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            RobosMcpServerManager.stop(server);
             RobotPythonRuntime.stopAll();
             RobotFleetCoordinator.clear();
         });
