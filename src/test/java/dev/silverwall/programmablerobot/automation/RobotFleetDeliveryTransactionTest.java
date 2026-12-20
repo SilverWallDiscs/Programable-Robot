@@ -235,6 +235,24 @@ class RobotFleetDeliveryTransactionTest {
         assertEquals(2, writes.get());
     }
 
+    @Test
+    void failedWorkflowRestoreIsReportedAsCriticalEvenWhenMarkerRollbackSucceeds() {
+        UUID request = UUID.randomUUID();
+        UUID robot = UUID.randomUUID();
+        AtomicReference<String> stored = new AtomicReference<>(RobotFleetProfile.EMPTY_JSON);
+
+        RobotFleetDeliveryTransaction.Result result = RobotFleetDeliveryTransaction.execute(
+                stored.get(), request, robot, profile -> {
+                    stored.set(profile);
+                    return true;
+                }, () -> true, () -> false, () -> false);
+
+        assertEquals(RobotFleetDeliveryTransaction.Status.ROLLBACK_FAILED, result.status());
+        assertFalse(RobotFleetProfile.wasTaskDelivered(stored.get(), request, robot));
+        assertTrue(result.message().contains("workflow restored=false"));
+        assertTrue(result.message().contains("delivery marker restored=true"));
+    }
+
     private static String historyWithFullCapacity(UUID robot) {
         String profile = RobotFleetProfile.EMPTY_JSON;
         for (int i = 0; i < RobotFleetProfile.MAX_DELIVERED_TASKS; i++) {
