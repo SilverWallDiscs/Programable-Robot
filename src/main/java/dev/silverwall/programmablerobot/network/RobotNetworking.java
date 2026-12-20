@@ -603,9 +603,10 @@ public final class RobotNetworking {
                             + " from fleet group '" + safeTaskText(groupName, 32) + "'.");
                     Set<String> breakpoints = FlowDebugProfile.breakpointsFor(
                             target.getProgramFile(FlowDebugProfile.FILE_PATH), sourceRoute.path());
+                    UUID fleetTaskId = RobotFleetCoordinator.taskId(requestId, targetId);
                     boolean launched = RobotPythonRuntime.tryStart(target,
                             prepared.compilation().source(), prepared.compilation().lineToNodeId(),
-                            sourceRoute.path(), breakpoints, player.getUUID());
+                            sourceRoute.path(), breakpoints, player.getUUID(), fleetTaskId);
                     if (!launched) {
                         target.appendLog("[FLEET] Runtime admission failed; delivery marker rolled back so this request can be retried.");
                         failed++;
