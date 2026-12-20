@@ -3,6 +3,8 @@ package dev.silverwall.programmablerobot.python;
 import dev.silverwall.programmablerobot.ProgrammableRobot;
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
+import dev.silverwall.programmablerobot.flow.runtime.FlowDiagnosticAdvisor;
+import dev.silverwall.programmablerobot.flow.runtime.FlowTraceTracker;
 import net.minecraft.server.level.ServerLevel;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
@@ -15,6 +17,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ExecutorService;
@@ -119,16 +122,34 @@ public final class RobotPythonRuntime {
             # Pace only robot-owned source files; leave Python's standard library alone.
             _ROBOT_LINE_DELAY_ENABLED = bool(_robot_line_delay_enabled)
             del _robot_line_delay_enabled
+            _FLOW_TRACE_ENABLED = bool(_robot_flow_trace_enabled)
+            _FLOW_TRACE = _robot_flow_trace
+            del _robot_flow_trace_enabled
+            del _robot_flow_trace
+
+            # Every generated Flow loop consumes this shared per-run budget.
+            _FLOW_MAX_ITERATIONS = int(_robot_flow_max_iterations)
+            del _robot_flow_max_iterations
+            _FLOW_ITERATIONS = 0
+
+            def _flow_tick():
+                global _FLOW_ITERATIONS
+                _FLOW_ITERATIONS += 1
+                if _FLOW_ITERATIONS > _FLOW_MAX_ITERATIONS:
+                    raise RuntimeError("RobOS Flow stopped: loop iteration budget exceeded")
 
             def _robot_execution_trace(frame, event, arg):
                 filename = frame.f_code.co_filename
                 if filename == "main.py" or filename.startswith("robot://"):
-                    if event == "line" and _ROBOT_LINE_DELAY_ENABLED:
-                        robot.throttleExecutionStep()
+                    if event == "line":
+                        if filename == "main.py" and _FLOW_TRACE_ENABLED:
+                            _FLOW_TRACE.onLine(frame.f_lineno)
+                        if _ROBOT_LINE_DELAY_ENABLED:
+                            robot.throttleExecutionStep()
                     return _robot_execution_trace
                 return None
 
-            if _ROBOT_LINE_DELAY_ENABLED:
+            if _ROBOT_LINE_DELAY_ENABLED or _FLOW_TRACE_ENABLED:
                 _sys.settrace(_robot_execution_trace)
             """;
 
@@ -177,11 +198,32 @@ public final class RobotPythonRuntime {
     }
 
     public static void start(RobotEntity robot) {
-        if (!(robot.level() instanceof ServerLevel serverLevel)) return;
+        if (robot == null) return;
+        start(robot, robot.getMainPy());
+    }
+
+    /**
+     * Runs transient source (for example, Python generated from a .rflow graph)
+     * through the same isolated, throttled runtime without modifying main.py.
+     */
+    public static void start(RobotEntity robot, String programSource) {
+        start(robot, programSource, null, null);
+    }
+
+    /** Runs server-compiled Flow source while streaming source-map transitions to RobOS. */
+    public static void start(RobotEntity robot, String programSource,
+                             Map<Integer, String> flowSourceMap, String flowFile) {
+        if (robot == null || !(robot.level() instanceof ServerLevel serverLevel) ||
+                programSource == null || programSource.length() > 32_768) return;
 
         UUID id = robot.getUUID();
         RunState state = new RunState();
         if (RUNS.putIfAbsent(id, state) != null) return;
+
+        FlowTraceBridge flowTrace = flowSourceMap == null || flowSourceMap.isEmpty()
+                ? null : new FlowTraceBridge(robot, serverLevel, flowFile, flowSourceMap);
+        state.flowTrace = flowTrace;
+        if (flowTrace != null) flowTrace.started();
 
         robot.setRunning(true);
         robot.setRuntimeMessage("RUNNING");
@@ -209,13 +251,17 @@ public final class RobotPythonRuntime {
                 Value bindings = context.getBindings("python");
                 bindings.putMember("robot", api);
                 bindings.putMember("_robot_line_delay_enabled", RobotExecutionConfig.isEnabled());
+                bindings.putMember("_robot_flow_max_iterations", RobotExecutionConfig.maxFlowLoopIterations());
+                bindings.putMember("_robot_flow_trace_enabled", flowTrace != null);
+                bindings.putMember("_robot_flow_trace", flowTrace == null ? "" : flowTrace);
                 context.eval("python", PRELUDE);
-                context.eval(Source.newBuilder("python", robot.getMainPy(), "main.py").buildLiteral());
+                context.eval(Source.newBuilder("python", programSource, "main.py").buildLiteral());
                 stdout.flush();
                 stderr.flush();
 
                 if (!state.cancelled) {
                     robot.playTaskCompleted();
+                    if (flowTrace != null) flowTrace.finished();
                     serverLevel.getServer().execute(() -> {
                         if (!robot.isRemoved()) robot.setRuntimeMessage("FINISHED");
                     });
@@ -229,6 +275,9 @@ public final class RobotPythonRuntime {
                     int line = sourceLine(exception);
                     String file = sourceFile(exception);
                     String shortMessage = shortDiagnostic(message);
+                    if (flowTrace != null) {
+                        flowTrace.failed(line, shortMessage, FlowDiagnosticAdvisor.suggestion(shortMessage));
+                    }
                     recordLog(robot, serverLevel, "ERROR",
                             "line " + line + " " + shortMessage + " | " + safe);
                     robot.playTaskError();
@@ -244,6 +293,10 @@ public final class RobotPythonRuntime {
                     String message = throwable.getMessage() == null
                             ? throwable.getClass().getSimpleName() : throwable.getMessage();
                     String safe = message.substring(0, Math.min(message.length(), 4_000));
+                    String shortMessage = shortDiagnostic(message);
+                    if (flowTrace != null) {
+                        flowTrace.failed(1, shortMessage, FlowDiagnosticAdvisor.suggestion(shortMessage));
+                    }
                     recordLog(robot, serverLevel, "ERROR", safe);
                     robot.playTaskError();
                     serverLevel.getServer().execute(() -> {
@@ -274,6 +327,7 @@ public final class RobotPythonRuntime {
         RunState state = RUNS.remove(robot.getUUID());
         if (state != null) {
             state.cancelled = true;
+            if (state.flowTrace != null) state.flowTrace.stopped();
             Context context = state.context;
             if (context != null) {
                 try {
@@ -390,8 +444,68 @@ public final class RobotPythonRuntime {
         }
     }
 
+    public static final class FlowTraceBridge {
+        private final RobotEntity robot;
+        private final ServerLevel level;
+        private final String flowFile;
+        private final FlowTraceTracker tracker;
+        private long lastTransitionAtNanos;
+
+        private FlowTraceBridge(RobotEntity robot, ServerLevel level,
+                                String flowFile, Map<Integer, String> sourceMap) {
+            this.robot = robot;
+            this.level = level;
+            this.flowFile = flowFile == null ? "" : flowFile;
+            this.tracker = new FlowTraceTracker(sourceMap);
+        }
+
+        @HostAccess.Export
+        public void onLine(int oneBasedLine) {
+            tracker.onLine(oneBasedLine).ifPresent(transition -> {
+                long now = System.nanoTime();
+                synchronized (this) {
+                    // UI frames cannot display thousands of transitions per second.
+                    // Keep the latest state while limiting trace packets to about 30 Hz.
+                    if (now - lastTransitionAtNanos < 33_000_000L) return;
+                    lastTransitionAtNanos = now;
+                }
+                publish("RUNNING", transition.activeNodeId(), transition.previousNodeId(),
+                        transition.line(), "", "");
+            });
+        }
+
+        private void started() {
+            publish("RUNNING", "", "", 0, "", "");
+        }
+
+        private void failed(int line, String message, String suggestion) {
+            FlowTraceTracker.Transition transition = tracker.onFailure(line);
+            publish("FAILED", transition.activeNodeId(), transition.previousNodeId(),
+                    transition.line(), message, suggestion);
+        }
+
+        private void finished() {
+            publish("FINISHED", "", tracker.activeNodeId(), 0, "", "");
+        }
+
+        private void stopped() {
+            publish("STOPPED", "", tracker.activeNodeId(), 0, "", "");
+        }
+
+        private void publish(String state, String activeNode, String previousNode,
+                             int line, String message, String suggestion) {
+            if (level.getServer() == null) return;
+            level.getServer().execute(() -> {
+                if (robot.isRemoved()) return;
+                dev.silverwall.programmablerobot.network.RobotNetworking.broadcastFlowTrace(
+                        level, robot, flowFile, activeNode, previousNode, state, line, message, suggestion);
+            });
+        }
+    }
+
     private static final class RunState {
         private volatile Context context;
         private volatile boolean cancelled;
+        private volatile FlowTraceBridge flowTrace;
     }
 }

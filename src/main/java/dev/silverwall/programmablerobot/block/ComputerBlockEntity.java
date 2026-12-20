@@ -26,6 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 public final class ComputerBlockEntity extends BlockEntity {
     private static final Map<ServerLevel, Set<BlockPos>> LOADED_COMPUTERS =
@@ -135,11 +136,17 @@ public final class ComputerBlockEntity extends BlockEntity {
     }
 
     public synchronized String getExplorerEntries(ServerLevel level) {
+        return getExplorerEntries(level, null);
+    }
+
+    /** Returns robot files only for robots this viewer is allowed to access. */
+    public synchronized String getExplorerEntries(ServerLevel level, UUID viewerId) {
         StringBuilder entries = new StringBuilder(getExplorerEntries());
         Vec3 center = Vec3.atCenterOf(worldPosition);
         List<RobotEntity> nearby = level.getEntitiesOfClass(
                         RobotEntity.class, new AABB(worldPosition).inflate(35.0D),
-                        robot -> robot.isAlive() && robot.position().distanceToSqr(center)
+                        robot -> robot.isAlive() && robot.canBeAccessedBy(viewerId)
+                                && robot.position().distanceToSqr(center)
                                 <= (robot.hasUpgrade(dev.silverwall.programmablerobot.upgrade.RobotUpgrade.ANTENNA)
                                     ? 35.0D * 35.0D : 3.0D * 3.0D))
                 .stream()
@@ -150,8 +157,15 @@ public final class ComputerBlockEntity extends BlockEntity {
         for (RobotEntity robot : nearby) {
             String root = "@" + robot.getUUID();
             String robotEntries = robot.getProgramExplorerEntries(root);
-            if (entries.length() + robotEntries.length() + root.length() + robot.getRobotName().length() + 10 > 7_900) break;
-            entries.append("D|").append(root).append('|').append(robot.getRobotName()).append('\n');
+            if (entries.length() + robotEntries.length() + root.length() + robot.getRobotName().length()
+                    + robot.getRobotColor().length() + 48 > 7_900) break;
+            int batteryPercent = Math.round(100.0F * robot.getBatteryLevel() / Math.max(1, robot.getBatteryCapacity()));
+            entries.append("D|").append(root).append('|')
+                    .append(robot.getRobotName()).append('|')
+                    .append(robot.getRobotColor()).append('|')
+                    .append(robot.isRunning() ? "1" : "0").append('|')
+                    .append(Math.max(0, Math.min(100, batteryPercent))).append('|')
+                    .append(robot.isCharging() ? "1" : "0").append('\n');
             entries.append(robotEntries);
         }
         return entries.toString();

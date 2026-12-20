@@ -949,10 +949,12 @@ public final class RobotEntity extends PathfinderMob {
             for (Map.Entry<String, String> entry : source.entrySet()) {
                 String rawPath = entry.getKey();
                 String value = entry.getValue();
-                if (rawPath == null || value == null || value.length() > 32_768) continue;
+                if (rawPath == null || value == null) continue;
                 String path = normalizeProgramPath(rawPath);
-                if (path == null || path.equals("info.txt") || path.equals("logs/latest.log")) continue;
-                if (programFiles.size() >= 64 || total + value.length() > 262_144) break;
+                int maxLength = path != null && path.endsWith(".rflow") ? 1_048_576 : 32_768;
+                if (path == null || value.length() > maxLength
+                        || path.equals("info.txt") || path.equals("logs/latest.log")) continue;
+                if (programFiles.size() >= 64 || total + value.length() > 2_097_152) break;
                 programFiles.put(path, value);
                 addParentDirectories(path);
                 total += value.length();
@@ -997,12 +999,13 @@ public final class RobotEntity extends PathfinderMob {
 
     public synchronized boolean saveProgramFile(String rawPath, String value) {
         String path = normalizeProgramPath(rawPath);
+        int maxLength = path != null && path.endsWith(".rflow") ? 1_048_576 : 32_768;
         if (path == null || path.equals("logs/latest.log") || value == null ||
-                value.length() > 32_768) return false;
+                value.length() > maxLength) return false;
         int total = getProgramFiles().values().stream().mapToInt(String::length).sum();
         String old = programFiles.get(path);
         total -= old == null ? 0 : old.length();
-        if (total + value.length() > 262_144) return false;
+        if (total + value.length() > 2_097_152) return false;
         addParentDirectories(path);
         programFiles.put(path, value);
         if (path.equals("main.py")) mainPy = value;
@@ -1026,6 +1029,77 @@ public final class RobotEntity extends PathfinderMob {
         String parent = parentOf(path);
         if (!parent.isEmpty() && !programDirectories.contains(parent)) return false;
         programDirectories.add(path);
+        return true;
+    }
+
+    /**
+     * Move a file or directory into an existing directory in this robot's own filesystem.
+     * The main program and runtime logs are reserved and cannot be moved.
+     */
+    public synchronized boolean moveProgramPath(String rawSource, String rawTargetDirectory) {
+        String source = normalizeDirectoryPath(rawSource);
+        String targetDirectory = rawTargetDirectory == null || rawTargetDirectory.isEmpty()
+                ? "" : normalizeDirectoryPath(rawTargetDirectory);
+        if (source == null || source.isBlank() || targetDirectory == null ||
+                source.equals("main.py") || source.equals("logs") ||
+                source.startsWith("logs/") || source.equals("info.txt") ||
+                (!targetDirectory.isEmpty() && !programDirectories.contains(targetDirectory)) ||
+                (!targetDirectory.isEmpty() && (targetDirectory.equals("logs") || targetDirectory.startsWith("logs/")))) {
+            return false;
+        }
+
+        boolean isFile = programFiles.containsKey(source);
+        boolean isDirectory = programDirectories.contains(source);
+        if (!isFile && !isDirectory) return false;
+        if (isDirectory && (targetDirectory.equals(source) || targetDirectory.startsWith(source + "/"))) return false;
+
+        String fileName = source.substring(source.lastIndexOf('/') + 1);
+        String destination = targetDirectory.isEmpty() ? fileName : targetDirectory + "/" + fileName;
+        if (destination.equals(source) || destination.length() > 128 ||
+                destination.equals("main.py") || destination.equals("logs") ||
+                destination.startsWith("logs/") || programFiles.containsKey(destination) ||
+                programDirectories.contains(destination)) return false;
+
+        String destinationParent = parentOf(destination);
+        if (!destinationParent.isEmpty() && !programDirectories.contains(destinationParent)) return false;
+
+        if (isFile) {
+            String contents = programFiles.remove(source);
+            if (contents == null) return false;
+            programFiles.put(destination, contents);
+            addParentDirectories(destination);
+            return true;
+        }
+
+        String sourcePrefix = source + "/";
+        List<String> movingDirectories = programDirectories.stream()
+                .filter(path -> path.equals(source) || path.startsWith(sourcePrefix)).toList();
+        Map<String, String> movingFiles = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : programFiles.entrySet()) {
+            if (entry.getKey().startsWith(sourcePrefix)) movingFiles.put(entry.getKey(), entry.getValue());
+        }
+
+        Map<String, String> relocatedFiles = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : movingFiles.entrySet()) {
+            String relocated = destination + entry.getKey().substring(source.length());
+            if (relocated.length() > 128 || programFiles.containsKey(relocated) ||
+                    programDirectories.contains(relocated)) return false;
+            relocatedFiles.put(relocated, entry.getValue());
+        }
+        List<String> relocatedDirectories = new ArrayList<>();
+        for (String directory : movingDirectories) {
+            String relocated = destination + directory.substring(source.length());
+            if (relocated.length() > 128 ||
+                    (programDirectories.contains(relocated) && !movingDirectories.contains(relocated)) ||
+                    programFiles.containsKey(relocated)) return false;
+            relocatedDirectories.add(relocated);
+        }
+
+        movingFiles.keySet().forEach(programFiles::remove);
+        movingDirectories.forEach(programDirectories::remove);
+        programFiles.putAll(relocatedFiles);
+        programDirectories.addAll(relocatedDirectories);
+        addParentDirectories(destination);
         return true;
     }
 
@@ -1078,7 +1152,9 @@ public final class RobotEntity extends PathfinderMob {
                 raw.contains("..") || !raw.matches("[A-Za-z0-9 _./-]+")) return null;
         String path = raw.equals("robot/main.py") ? "main.py" : raw;
         if (path.equals("logs/latest.log")) return path;
-        if (!(path.endsWith(".py") || path.endsWith(".txt"))) return null;
+        String extensionPath = path.toLowerCase(java.util.Locale.ROOT);
+        if (!(extensionPath.endsWith(".py") || extensionPath.endsWith(".txt") ||
+                extensionPath.endsWith(".rflow"))) return null;
         return path;
     }
 
