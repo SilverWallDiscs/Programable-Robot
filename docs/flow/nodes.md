@@ -116,39 +116,39 @@ Moves the robot one step in a horizontal direction.
 
 Finds a safe path to integer world coordinates.
 
-**Tooltip:** Uses move_to(x, y, z, timeout). Movement actions are cancelled when a step exceeds the configured 1–60 second timeout.
+**Tooltip:** Uses moveTo(x, y, z). The API returns false if no safe path can be found or a movement step exceeds Timeout (1–60 seconds).
 
 **Icon key:** map-pin
 
 ### ROUTE_ADD — Add route point
 
-Appends the robot's current position to a saved route.
+Appends the current position to an existing route.
 
-**Tooltip:** Route points must remain in the same dimension and horizontal Y level; consecutive duplicates are ignored.
+**Tooltip:** A route cannot cross dimensions or change Y level; duplicate consecutive points are ignored.
 
 **Icon key:** map-pin-plus
 
 ### ROUTE_BEGIN — Start saved route
 
-Creates or replaces a route at the robot's current position.
+Creates or replaces a named route with the robot's current dimension-aware position.
 
-**Tooltip:** Up to eight named routes can be stored per robot, each with up to 32 points.
+**Tooltip:** Each route can store up to 32 points on one horizontal Y level.
 
 **Icon key:** route
 
 ### ROUTE_CLEAR — Delete saved route
 
-Deletes a saved route without deleting named GPS markers.
+Deletes one saved route without changing GPS markers.
 
-**Tooltip:** Returns false when the named route does not exist.
+**Tooltip:** Returns false when the route does not exist.
 
 **Icon key:** route-off
 
 ### ROUTE_FOLLOW — Follow saved route
 
-Follows a saved route with collision-aware movement.
+Follows a saved route using collision-aware pathfinding.
 
-**Tooltip:** The robot must be in the route's dimension; each path segment is subject to the existing 64-block safe-path limit and the configured timeout.
+**Tooltip:** The robot must be in the route's dimension. Each point uses safe paths capped at 64 blocks; the first unreachable point stops the route.
 
 **Icon key:** route
 
@@ -178,9 +178,9 @@ Starts mining the block in front of the robot.
 
 ### CRAFT — Craft recipe
 
-Crafts a registered vanilla or datapack 3×3 crafting recipe from robot inventory and hand.
+Crafts a registered 3x3 crafting recipe using items in robot storage and hand.
 
-**Tooltip:** The node executes at most 16 craft operations. Inputs, container remainders and output are committed atomically only when all resulting stacks fit.
+**Tooltip:** Use the recipe ID (not the output item ID). Up to 16 crafts run per node; inputs and remainders are committed only when the complete result fits.
 
 **Icon key:** hammer
 
@@ -266,9 +266,9 @@ Plants a seed item on farmland in front of the robot.
 
 ### RECOVER — Recover robot
 
-Runs one of the built-in stop, fix-position or return-home recovery strategies.
+Runs a restricted recovery strategy after an action or retry has failed.
 
-**Tooltip:** This node accepts only allowlisted strategies and does not execute arbitrary commands. Use it after a failed Retry Action or in a Try/Catch path.
+**Tooltip:** Stop cancels the current robot action and wandering; Fix recenters the robot; Home returns to a charging station when available.
 
 **Icon key:** life-buoy
 
@@ -276,7 +276,7 @@ Runs one of the built-in stop, fix-position or return-home recovery strategies.
 
 Retries one allowlisted robot action with bounded attempts and a per-attempt timeout.
 
-**Tooltip:** Attempts are limited to 1–5 and timeout to 1–60 seconds. Store the Boolean result and branch to a recovery path with If when all attempts fail.
+**Tooltip:** If all attempts fail, the Boolean result becomes false. Use an If node to branch into a recovery path.
 
 **Icon key:** repeat
 
@@ -370,17 +370,17 @@ Reads the block identifier adjacent to the robot in a direction.
 
 ### GPS_GET — Read GPS marker
 
-Reads a named marker as JSON text containing its dimension and block coordinates.
+Reads the JSON record for a saved marker, including its dimension and coordinates.
 
-**Tooltip:** An unknown marker returns null. Marker names are case-sensitive.
+**Tooltip:** The result is JSON text; an unknown marker returns null.
 
 **Icon key:** map-pinned
 
 ### GPS_MARK — Save GPS marker
 
-Stores the robot's current block position under a name.
+Stores the robot's current block position as a named, dimension-aware marker.
 
-**Tooltip:** Up to 16 markers are stored per robot in config/navigation.json; markers may belong to different dimensions.
+**Tooltip:** Up to 16 markers are saved in config/navigation.json on this robot.
 
 **Icon key:** map-pin
 
