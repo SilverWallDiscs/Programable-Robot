@@ -1413,6 +1413,7 @@ jobs:
               names = set(companion.namelist())
               assert "dev/silverwall/programmablerobot/mcp/companion/RobOSMcpCompanion.class" in names
               manifest = companion.read("META-INF/MANIFEST.MF").decode("utf-8")
+              manifest = manifest.replace("\\r\\n", "\\n").replace("\\n ", "")
               assert "Main-Class: dev.silverwall.programmablerobot.mcp.companion.RobOSMcpCompanion" in manifest
           print("MCP_COMPANION_EMBEDDED_OK single_installable_mod_jar=true nested_executable=true")
           PY
