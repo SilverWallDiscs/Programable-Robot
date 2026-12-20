@@ -41,6 +41,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Add a lease-renewal regression test covering repeated renewal beyond the original 200-tick expiry.
 - [x] Roll back a persisted Fleet delivery marker when runtime admission rejects a task; test retries and preservation of the full 64-entry history.
 - [x] Bind Fleet lease renewal to the exact admitted runtime owner/task identity; test cancellation, dead-robot cleanup and stale-tick isolation.
+- [x] Make each Fleet target delivery transactional: persist the idempotency marker before modifying the target workflow, then roll it back on workflow-save or runtime-admission failure; test isolated partial failures.
 - [ ] Add integration tests for Fleet assignment, queued execution and failure recovery.
 
 **Acceptance criteria**
