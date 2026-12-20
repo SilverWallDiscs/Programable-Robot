@@ -46,7 +46,7 @@ public final class RobotInteractions {
 
             ServerLevel serverLevel = (ServerLevel) serverPlayer.level();
             level.playSound(null, pos, ModSounds.ENTER_COMPUTER, SoundSource.BLOCKS, 0.75F, 1.0F);
-            RobotEntity robot = nearestRobot(serverLevel, pos, 3.0D);
+            RobotEntity robot = nearestAccessibleRobot(serverLevel, pos, 3.0D, serverPlayer.getUUID());
             if (robot != null) {
                 robot.setLinkedComputerPos(pos);
                 computer.migrateLegacyProgramTo(robot);
@@ -101,6 +101,19 @@ public final class RobotInteractions {
         if (!"minecraft".equals(itemId.getNamespace()) || !itemId.getPath().endsWith("_dye")) return null;
         String color = itemId.getPath().substring(0, itemId.getPath().length() - "_dye".length());
         return RobotEntity.isSupportedRobotColor(color) ? color : null;
+    }
+
+    /** Finds the nearest robot that the player opening RobOS is authorized to access. */
+    public static RobotEntity nearestAccessibleRobot(ServerLevel level, BlockPos origin,
+                                                      double radius, java.util.UUID viewerId) {
+        if (level == null || origin == null || viewerId == null || radius < 0.0D) return null;
+        AABB search = new AABB(origin).inflate(radius);
+        Vec3 center = Vec3.atCenterOf(origin);
+        return level.getEntitiesOfClass(RobotEntity.class, search,
+                        entity -> entity.isAlive() && entity.canBeAccessedBy(viewerId)
+                                && entity.distanceToSqr(center) <= radius * radius).stream()
+                .min(Comparator.comparingDouble(entity -> entity.distanceToSqr(center)))
+                .orElse(null);
     }
 
     public static RobotEntity nearestRobot(ServerLevel level, BlockPos origin, double radius) {
