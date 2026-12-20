@@ -8,7 +8,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /** Bounded JSON snapshot of robots and runtime admission state visible to one player. */
 public record ComputerTaskManagerPayload(BlockPos pos, String snapshot) implements CustomPacketPayload {
-    public static final int MAX_SNAPSHOT_CHARS = 16_384;
+    public static final int MAX_SNAPSHOT_CHARS = 32_768;
 
     public static final Type<ComputerTaskManagerPayload> TYPE =
             new Type<>(ProgrammableRobot.id("computer_task_manager"));
