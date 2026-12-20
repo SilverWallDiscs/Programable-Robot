@@ -49,6 +49,21 @@ class RobotFleetLeaseRegistryTest {
     }
 
     @Test
+    void entityUnloadReleasesItsLeaseWithoutTouchingOtherRobots() {
+        RobotFleetLeaseRegistry registry = new RobotFleetLeaseRegistry();
+        UUID firstRobot = UUID.randomUUID(), secondRobot = UUID.randomUUID();
+        UUID owner = UUID.randomUUID(), firstTask = UUID.randomUUID(), secondTask = UUID.randomUUID();
+        registry.acquire(firstRobot, owner, firstTask, 0, 100);
+        registry.acquire(secondRobot, owner, secondTask, 0, 100);
+
+        registry.releaseRobot(firstRobot);
+
+        assertNull(registry.get(firstRobot, 1));
+        assertNotNull(registry.get(secondRobot, 1));
+        assertEquals(1, registry.size());
+    }
+
+    @Test
     void releaseIsOwnerAndTaskScoped() {
         RobotFleetLeaseRegistry registry = new RobotFleetLeaseRegistry();
         UUID robot = UUID.randomUUID(), owner = UUID.randomUUID(), task = UUID.randomUUID();
