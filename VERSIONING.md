@@ -4,7 +4,7 @@ Programmable Robot follows **Semantic Versioning (SemVer)** with the format:
 
 `MAJOR.MINOR.PATCH`
 
-The current development line is **3.0.0**, on branch `v3.0.0`. The version is defined in one place: `mod_version` in `gradle.properties`.
+The current development line is **3.1.0**, on branch `v3.1.0`. The version is defined in one place: `mod_version` in `gradle.properties`.
 
 ## What each number means
 
@@ -43,7 +43,7 @@ Examples:
 
 - Development branches for a version use `vMAJOR.MINOR.PATCH`, for example `v3.0.0`.
 - The exact project version in `gradle.properties` is `MAJOR.MINOR.PATCH`; Minecraft compatibility remains in the separate `minecraft_version` property.
-- A release is published only when a matching Git tag is pushed: `v3.0.0` must match `mod_version=3.0.0`.
+- A release is published only when a matching Git tag is pushed: `v3.1.0` must match `mod_version=3.1.0`.
 - The GitHub Actions build workflow runs on `main`, version branches (`v*`), pull requests and version tags. It names the JAR artifact with both the mod version and Minecraft target.
 - A version is not considered released merely because its branch exists or its Gradle version has changed. It becomes a release when the matching tag is published and the release workflow succeeds.
 

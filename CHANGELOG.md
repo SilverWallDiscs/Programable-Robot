@@ -2,13 +2,20 @@
 
 All notable changes to Programmable Robot are documented here.
 
+## [3.1.0] — Unreleased
+
+This MINOR version adds backward-compatible RobOS Flow capabilities on top of the 3.0.0 development baseline.
+
+### Added
+
+- RobOS Flow template library with six editable .rflow templates and workspace context-menu creation.
+- Template documents are deserialized, validated and compiled before being copied into a robot workspace.
+
 ## [3.0.0] — Unreleased
 
 This is the new RobOS development line for Minecraft 26.4. The version is set in Gradle, but the release is not published until the matching `v3.0.0` tag is created and the release workflow succeeds.
 
 ### Added
-
-- RobOS Flow template library with six editable .rflow templates and workspace context-menu creation.
 
 - RobOS desktop foundation with managed windows, desktop icons, taskbar and Robot Hub.
 - Per-robot workspaces and file management, including Python editor, logs and terminal-style tools.
@@ -30,4 +37,4 @@ This is the new RobOS development line for Minecraft 26.4. The version is set in
 ### Planned, not yet implemented
 
 - MCP is documented as a future optional integration in [the MCP design](docs/robos/mcp-integration.md) and [the roadmap](docs/flow/ROADMAP.md). This version does **not** include an active MCP server or MCP tools.
-- Templates, subworkflows, event-driven automation, advanced breakpoints, Task Manager and robot fleet orchestration remain roadmap work.
+- Subworkflows, event-driven automation, advanced breakpoints, Task Manager and robot fleet orchestration remain roadmap work.
