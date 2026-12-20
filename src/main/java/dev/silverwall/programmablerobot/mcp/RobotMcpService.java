@@ -90,13 +90,20 @@ final class RobotMcpService {
                 if (!bool(arguments, "confirm")) throw new SecurityException("Set confirm=true after explicit operator approval.");
                 String reason = string(arguments, "reason", 240).strip();
                 if (reason.length() < 8) throw new IllegalArgumentException("A reason of at least eight characters is required.");
-                RobotEntity robot = requireRobot(server, principal, uuid(arguments, "robot_id"));
+                UUID robotId = uuid(arguments, "robot_id");
+                UUID handleId = uuid(arguments, "run_handle");
+                RobotMcpRunHandleRegistry.Handle handle = RUN_HANDLES.find(handleId, principal.runOwnerId(),
+                        System.currentTimeMillis());
+                if (handle == null || !handle.robotId().equals(robotId)) {
+                    throw new SecurityException("Run handle is not owned by this MCP credential.");
+                }
+                RobotEntity robot = requireRobot(server, principal, robotId);
                 boolean stopped = RobotPythonRuntime.stopIfOwnedBy(robot, principal.runOwnerId());
                 robot.appendLog("[MCP] stop_workflow principal=" + principal.id()
-                        + " accepted=" + stopped + " reason=" + safeAuditReason(reason));
-                yield Map.of("robot_id", robot.getUUID().toString(), "stopped", stopped,
-                        "message", stopped ? "Your MCP-launched workflow was stopped." :
-                                "No workflow owned by this MCP credential is running.");
+                        + " handle=" + handleId + " accepted=" + stopped + " reason=" + safeAuditReason(reason));
+                yield Map.of("robot_id", robot.getUUID().toString(), "run_handle", handleId.toString(),
+                        "stopped", stopped, "message", stopped ? "Your MCP-launched workflow was stopped." :
+                                "That workflow is no longer running.");
             }
             default -> throw new IllegalArgumentException("Unknown RobOS MCP tool.");
         };

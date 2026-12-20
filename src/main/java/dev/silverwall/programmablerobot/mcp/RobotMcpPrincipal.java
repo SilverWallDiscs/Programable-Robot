@@ -41,6 +41,6 @@ public record RobotMcpPrincipal(
 
     /** Stable per-credential owner ID, separate from the Minecraft UUID used for Security Lock checks. */
     public UUID runOwnerId() {
-        return UUID.nameUUIDFromBytes(("robos-mcp:" + id).getBytes(StandardCharsets.UTF_8));
+        return UUID.nameUUIDFromBytes(("robos-mcp:" + id + ":" + tokenHash).getBytes(StandardCharsets.UTF_8));
     }
 }

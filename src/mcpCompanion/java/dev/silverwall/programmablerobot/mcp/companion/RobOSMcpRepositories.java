@@ -91,23 +91,40 @@ final class RobOSMcpRepositories {
                     if (!(scopesValue instanceof List<?> scopes) || !scopes.contains("robots.list")) {
                         return ResourcesPage.of(listed);
                     }
+                    listed.add(Resource.builder("robos://robots", "authorized-robots")
+                            .title("Authorized RobOS robots")
+                            .description("Status overview for robots in this credential's allowlist.")
+                            .mimeType("application/json").build());
                     Object rawRobots = bridge.call(token(ctx), "list_robots", Map.of()).get("result");
                     if (rawRobots instanceof List<?> robots) {
                         for (Object raw : robots) {
                             if (!(raw instanceof Map<?, ?> robot) || !(robot.get("robot_id") instanceof String id)) continue;
                             String prefix = "robos://robots/" + id + "/";
-                            listed.add(Resource.builder(prefix + "status", "robot-status-" + id)
-                                    .title("Robot status: " + safeName(robot.get("name")))
-                                    .description("Current dimension, coordinates, battery, upgrades and runtime state.")
-                                    .mimeType("application/json").build());
-                            listed.add(Resource.builder(prefix + "inventory", "robot-inventory-" + id)
-                                    .title("Robot inventory: " + safeName(robot.get("name")))
-                                    .description("Current inventory and held stack.")
-                                    .mimeType("application/json").build());
-                            listed.add(Resource.builder(prefix + "logs", "robot-logs-" + id)
-                                    .title("Robot logs: " + safeName(robot.get("name")))
-                                    .description("Bounded recent log output.")
-                                    .mimeType("application/json").build());
+                            String name = safeName(robot.get("name"));
+                            if (scopes.contains("robots.status")) {
+                                listed.add(Resource.builder(prefix + "status", "robot-status-" + id)
+                                        .title("Robot status: " + name)
+                                        .description("Current dimension, coordinates, battery, upgrades and runtime state.")
+                                        .mimeType("application/json").build());
+                            }
+                            if (scopes.contains("robot.inventory")) {
+                                listed.add(Resource.builder(prefix + "inventory", "robot-inventory-" + id)
+                                        .title("Robot inventory: " + name)
+                                        .description("Current inventory and held stack.")
+                                        .mimeType("application/json").build());
+                            }
+                            if (scopes.contains("robot.logs")) {
+                                listed.add(Resource.builder(prefix + "logs", "robot-logs-" + id)
+                                        .title("Robot logs: " + name)
+                                        .description("Bounded recent log output.")
+                                        .mimeType("application/json").build());
+                            }
+                            if (scopes.contains("program.list")) {
+                                listed.add(Resource.builder(prefix + "files", "robot-files-" + id)
+                                        .title("Robot program files: " + name)
+                                        .description("Permitted source file metadata; no contents or config secrets.")
+                                        .mimeType("application/json").build());
+                            }
                         }
                     }
                 } catch (Exception ignored) {
@@ -123,6 +140,14 @@ final class RobOSMcpRepositories {
                             ReadResourceResult.builder(List.of(TextResourceContents.builder(uri, readBundledCatalog())
                                     .mimeType(catalog.mimeType()).build())).build()));
                 }
+                if ("robos://robots".equals(uri)) {
+                    return McpSyncResource.of((context, request) -> {
+                        String content = jsonString(bridge.call(token(context), "list_robots", Map.of()).get("result"));
+                        return McpSyncResponse.result(ReadResourceResult.builder(List.of(
+                                TextResourceContents.builder(uri, content).mimeType("application/json").build()
+                        )).build());
+                    });
+                }
                 String[] parts = uri.split("/", -1);
                 if (parts.length != 5 || !"robos:".equals(parts[0]) || !"robots".equals(parts[2])) return null;
                 String robotId = parts[3];
@@ -131,6 +156,7 @@ final class RobOSMcpRepositories {
                     case "status" -> "get_robot_status";
                     case "inventory" -> "get_robot_inventory";
                     case "logs" -> "get_robot_logs";
+                    case "files" -> "list_program_files";
                     default -> null;
                 };
                 if (tool == null) return null;
@@ -162,7 +188,9 @@ final class RobOSMcpRepositories {
                 prompt("safe_farming_plan", "Plan a farming task", "Plan crop checks, harvests and safe inventory transfer.",
                         "crop", "Crop or farmland target."),
                 prompt("safe_return_to_charge", "Plan a return to charge", "Plan a conservative return to a charging station.",
-                        "robot_id", "Robot UUID in the configured allowlist.")
+                        "robot_id", "Robot UUID in the configured allowlist."),
+                prompt("safe_storage_transfer_plan", "Plan a safe storage transfer", "Plan a bounded transfer to a nearby authorized container.",
+                        "item_id", "Namespaced item identifier to transfer.")
         );
         Map<String, McpSyncPrompt> byName = new LinkedHashMap<>();
         for (McpSyncPrompt prompt : definitions) byName.put(prompt.definition().name(), prompt);
@@ -262,8 +290,9 @@ final class RobOSMcpRepositories {
                 spec("list_program_files", "List program files", "Lists permitted program files without exposing config, secrets, tokens or log contents.", "program.list", objectSchema("robot_id", uuidSchema())),
                 spec("read_program_file", "Read a program file", "Reads a permitted .py or .rflow source file; cannot read config or secret files.", "program.read", Map.of("type", "object", "additionalProperties", false, "required", List.of("robot_id", "path"), "properties", Map.of("robot_id", uuidSchema(), "path", Map.of("type", "string", "maxLength", 512)))),
                 spec("validate_workflow", "Validate saved workflow", "Server-validates and compiles a saved .rflow file without executing it.", "flow.validate", Map.of("type", "object", "additionalProperties", false, "required", List.of("robot_id", "path"), "properties", Map.of("robot_id", uuidSchema(), "path", Map.of("type", "string", "maxLength", 512)))),
-                spec("run_saved_workflow", "Run saved workflow", "Potentially mutating: requires server opt-in, workflow.run scope, confirm=true and an audit reason.", "workflow.run", destructiveSchema()),
-                spec("stop_workflow", "Stop MCP-owned workflow", "Stops only a workflow started by this same MCP credential; requires server opt-in and explicit confirmation.", "workflow.stop", destructiveSchema())
+                spec("run_saved_workflow", "Run saved workflow", "Potentially mutating: requires server opt-in, workflow.run scope, confirm=true and an audit reason. Returns a run_handle for polling.", "workflow.run", runSchema()),
+                spec("get_workflow_status", "Poll workflow status", "Reads queued/running/finished status for a run handle created by this credential.", "workflow.status", Map.of("type", "object", "additionalProperties", false, "required", List.of("robot_id", "run_handle"), "properties", Map.of("robot_id", uuidSchema(), "run_handle", uuidSchema()))),
+                spec("stop_workflow", "Stop MCP-owned workflow", "Potentially mutating: requires server opt-in, workflow.stop scope, confirm=true, reason and a run handle owned by this credential.", "workflow.stop", stopSchema())
         );
     }
 
@@ -277,12 +306,23 @@ final class RobOSMcpRepositories {
                 "required", List.of(required), "properties", Map.of(required, property));
     }
 
-    private static Map<String, Object> destructiveSchema() {
+    private static Map<String, Object> runSchema() {
         return Map.of("type", "object", "additionalProperties", false,
                 "required", List.of("robot_id", "path", "confirm", "reason"),
                 "properties", Map.of(
                         "robot_id", uuidSchema(),
                         "path", Map.of("type", "string", "maxLength", 512),
+                        "confirm", Map.of("type", "boolean", "const", true),
+                        "reason", Map.of("type", "string", "minLength", 8, "maxLength", 240)
+                ));
+    }
+
+    private static Map<String, Object> stopSchema() {
+        return Map.of("type", "object", "additionalProperties", false,
+                "required", List.of("robot_id", "run_handle", "confirm", "reason"),
+                "properties", Map.of(
+                        "robot_id", uuidSchema(),
+                        "run_handle", uuidSchema(),
                         "confirm", Map.of("type", "boolean", "const", true),
                         "reason", Map.of("type", "string", "minLength", 8, "maxLength", 240)
                 ));
