@@ -7,6 +7,7 @@ import dev.silverwall.programmablerobot.flow.validation.FlowDiagnostic;
 import dev.silverwall.programmablerobot.flow.runtime.FlowExecutionService;
 import dev.silverwall.programmablerobot.flow.runtime.FlowDiagnosticAdvisor;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
+import dev.silverwall.programmablerobot.python.RobotMainProgramPolicy;
 import dev.silverwall.programmablerobot.python.RobotExecutionConfig;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -78,19 +79,38 @@ public final class RobotNetworking {
                 return;
             }
 
-            if (action.equals("run")) {
+            if (action.equals("run") || action.equals("run_python")) {
                 RobotRoute route = resolveRoute(player, level, pos, file);
-                if (route == null || !route.path().equals("main.py") || payload.code().length() > 32_768 ||
-                        !route.robot().saveProgramFile("main.py", payload.code())) return;
+                if (route == null || !route.path().equals("main.py") ||
+                        payload.code() == null || payload.code().length() > 32_768) return;
+
                 RobotEntity robot = route.robot();
                 if (robot.isRunning()) {
                     send(player, level, computer, file, robot.getMainPy(), "ALREADY RUNNING");
                     return;
                 }
+                if (robot.isRemoteControlled()) {
+                    send(player, level, computer, file, robot.getMainPy(),
+                            "MANUAL CONTROL ACTIVE - EXIT THE STASIS POD TO RUN A PROGRAM");
+                    return;
+                }
+                if (!robot.saveProgramFile("main.py", payload.code())) return;
+
                 computer.migrateLegacyProgramTo(robot);
                 robot.setLinkedComputerPos(pos);
+                if (action.equals("run") &&
+                        RobotMainProgramPolicy.select(robot.getProgramFiles()) == RobotMainProgramPolicy.EntryPoint.FLOW) {
+                    // main.rflow is the configured default. main.py remains stored unchanged as
+                    // a separate Python program and is still available through Run .py.
+                    launchFlow(player, level, computer, new RobotRoute(robot, RobotMainProgramPolicy.MAIN_FLOW),
+                            robot.getProgramFile(RobotMainProgramPolicy.MAIN_FLOW), file);
+                    return;
+                }
+
                 robot.setLogs("");
-                robot.appendLog("[RUN] Program started.");
+                robot.appendLog(action.equals("run_python")
+                        ? "[RUN] Explicit Python entry point started: main.py"
+                        : "[RUN] Python entry point started: main.py");
                 RobotPythonRuntime.start(robot);
                 send(player, level, computer, file, robot.getMainPy(), robot.getRuntimeMessage());
                 return;
@@ -100,65 +120,18 @@ public final class RobotNetworking {
                 RobotRoute route = resolveRoute(player, level, pos, file);
                 if (route == null || !route.path().endsWith(".rflow") ||
                         payload.code() == null || payload.code().isBlank()) return;
-
-                RobotEntity robot = route.robot();
-                if (robot.isRunning()) {
-                    send(player, level, computer, file, robot.getProgramFile(route.path()), "ALREADY RUNNING");
-                    return;
-                }
-
-                FlowExecutionService.PreparedFlow prepared;
-                try {
-                    prepared = FlowExecutionService.prepare(payload.code(),
-                            RobotExecutionConfig.flowLimits(), RobotExecutionConfig.flowCompilerOptions(),
-                            route.robot()::getProgramFile);
-                } catch (RuntimeException exception) {
-                    String error;
-                    FlowDiagnostic failedDiagnostic = null;
-                    if (exception instanceof FlowCompilationException flowException) {
-                        failedDiagnostic = flowException.diagnostics().stream()
-                                .filter(diagnostic -> diagnostic.severity() == FlowDiagnostic.Severity.ERROR)
-                                .findFirst().orElse(null);
-                        error = failedDiagnostic == null ? flowException.getMessage()
-                                : failedDiagnostic.code() + ": " + failedDiagnostic.message();
-                    } else {
-                        error = exception.getMessage();
-                    }
-                    if (error == null || error.isBlank()) error = "Workflow was rejected by the server.";
-                    error = error.replace('\r', ' ').replace('\n', ' ');
-                    error = error.substring(0, Math.min(error.length(), 180));
-                    robot.appendLog("[FLOW] Rejected: " + error);
-                    if (failedDiagnostic != null && failedDiagnostic.nodeId() != null) {
-                        broadcastFlowTrace(level, robot, route.path(), failedDiagnostic.nodeId(), "",
-                                "FAILED", 0, error, FlowDiagnosticAdvisor.suggestion(error));
-                    }
-                    send(player, level, computer, file, robot.getProgramFile(route.path()),
-                            "FLOW REJECTED: " + error);
-                    return;
-                }
-
-                // Save only after server validation/compilation succeeds. This is the exact
-                // graph whose generated source will be executed below.
-                String storedDocument = prepared.storedDocument();
-                if (!robot.saveProgramFile(route.path(), storedDocument)) {
-                    send(player, level, computer, file, robot.getProgramFile(route.path()),
-                            "WORKFLOW COULD NOT BE SAVED");
-                    return;
-                }
-
-                computer.migrateLegacyProgramTo(robot);
-                robot.setLinkedComputerPos(pos);
-                robot.setLogs("");
-                robot.appendLog("[RUN] Server-validated visual workflow started: " + route.path());
-                RobotPythonRuntime.start(robot, prepared.compilation().source(),
-                        prepared.compilation().lineToNodeId(), route.path());
-                send(player, level, computer, file, storedDocument, robot.getRuntimeMessage());
+                launchFlow(player, level, computer, route, payload.code(), file);
                 return;
             }
 
             if (action.equals("stop")) {
                 RobotRoute route = resolveRoute(player, level, pos, file);
                 if (route == null) return;
+                if (route.robot().isRemoteControlled()) {
+                    send(player, level, computer, file, route.robot().getProgramFile(route.path()),
+                            "ROBOT IS UNDER MANUAL CONTROL");
+                    return;
+                }
                 RobotPythonRuntime.stop(route.robot());
                 send(player, level, computer, virtualPath(route.robot(), "main.py"),
                         route.robot().getMainPy(), status(route.robot()));
@@ -205,6 +178,69 @@ public final class RobotNetworking {
                 send(player, level, computer, activeFile, content == null ? "" : content, "DELETED " + route.path());
             }
         });
+    }
+
+    private static void launchFlow(ServerPlayer player, ServerLevel level,
+                                   ComputerBlockEntity computer, RobotRoute route,
+                                   String submittedDocument, String responseFile) {
+        RobotEntity robot = route.robot();
+        String responseContent = robot.getProgramFile(responseFile);
+        if (robot.isRunning()) {
+            send(player, level, computer, responseFile, responseContent, "ALREADY RUNNING");
+            return;
+        }
+        if (robot.isRemoteControlled()) {
+            send(player, level, computer, responseFile, responseContent,
+                    "MANUAL CONTROL ACTIVE - EXIT THE STASIS POD TO RUN A PROGRAM");
+            return;
+        }
+
+        FlowExecutionService.PreparedFlow prepared;
+        try {
+            prepared = FlowExecutionService.prepare(submittedDocument,
+                    RobotExecutionConfig.flowLimits(), RobotExecutionConfig.flowCompilerOptions(),
+                    robot::getProgramFile);
+        } catch (RuntimeException exception) {
+            String error;
+            FlowDiagnostic failedDiagnostic = null;
+            if (exception instanceof FlowCompilationException flowException) {
+                failedDiagnostic = flowException.diagnostics().stream()
+                        .filter(diagnostic -> diagnostic.severity() == FlowDiagnostic.Severity.ERROR)
+                        .findFirst().orElse(null);
+                error = failedDiagnostic == null ? flowException.getMessage()
+                        : failedDiagnostic.code() + ": " + failedDiagnostic.message();
+            } else {
+                error = exception.getMessage();
+            }
+            if (error == null || error.isBlank()) error = "Workflow was rejected by the server.";
+            error = error.replace('\r', ' ').replace('\n', ' ');
+            error = error.substring(0, Math.min(error.length(), 180));
+            robot.appendLog("[FLOW] Rejected: " + error);
+            if (failedDiagnostic != null && failedDiagnostic.nodeId() != null) {
+                broadcastFlowTrace(level, robot, route.path(), failedDiagnostic.nodeId(), "",
+                        "FAILED", 0, error, FlowDiagnosticAdvisor.suggestion(error));
+            }
+            send(player, level, computer, responseFile, responseContent, "FLOW REJECTED: " + error);
+            return;
+        }
+
+        // Persist only the exact normalized graph that passed server validation and compilation.
+        String storedDocument = prepared.storedDocument();
+        if (!robot.saveProgramFile(route.path(), storedDocument)) {
+            send(player, level, computer, responseFile, responseContent, "WORKFLOW COULD NOT BE SAVED");
+            return;
+        }
+
+        computer.migrateLegacyProgramTo(robot);
+        robot.setLinkedComputerPos(computer.getBlockPos());
+        robot.setLogs("");
+        robot.appendLog("[RUN] Server-validated visual workflow started: " + route.path());
+        RobotPythonRuntime.start(robot, prepared.compilation().source(),
+                prepared.compilation().lineToNodeId(), route.path());
+
+        String updatedResponse = responseFile.equals(route.path())
+                ? storedDocument : robot.getProgramFile(responseFile);
+        send(player, level, computer, responseFile, updatedResponse, robot.getRuntimeMessage());
     }
 
     private static String withDefaultExtension(String requested, boolean file) {

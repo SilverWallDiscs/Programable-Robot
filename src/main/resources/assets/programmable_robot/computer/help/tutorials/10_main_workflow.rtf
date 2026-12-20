@@ -1,0 +1,35 @@
+{\rtf1\ansi\deff0\uc1
+{\colortbl;\red183\green197\blue211;\red88\green166\blue255;\red242\green204\blue96;\red126\green231\blue135;\red230\green237\blue243;\red139\green148\blue158;\red199\green146\blue234;\red255\green123\blue114;\red86\green182\blue194;\red170\green170\blue170;\red85\green85\blue85;}
+\cf2\b0\ul0 TUTORIAL 10 // MAIN WORKFLOW AND PYTHON ENTRY POINTS\par
+\cf1\b0\ul0 Goal: choose a visual workflow as the robot's default program without losing main.py.\par
+\par
+\cf3\b\ul STEP 1 - CREATE THE DEFAULT WORKFLOW\par
+\cf1\b0\ul0 Open the robot's Files window and right-click the robot root.\par
+\cf1\b0\ul0 Choose New workflow from template... and enter the exact filename:\par
+\cf4\b\ul0 main.rflow\par
+\cf1\b0\ul0 You can also create the graph from scratch in RobOS Flow.\par
+\par
+\cf3\b\ul STEP 2 - UNDERSTAND THE RUN BUTTONS\par
+\cf1\b0\ul0 When main.rflow exists, Run Flow launches it as the default main program.\par
+\cf1\b0\ul0 Run .py explicitly launches main.py instead. SAVE keeps both files separate.\par
+\cf1\b0\ul0 When main.rflow does not exist, the normal Run button launches main.py.\par
+\par
+\cf3\b\ul STEP 3 - KEEP BOTH MODULE SYSTEMS\par
+\cf1\b0\ul0 Python imports such as import routes load modules/routes.py or routes.py.\par
+\cf1\b0\ul0 A Flow Subworkflow node loads modules/repair.rflow and checks its typed interface.\par
+\cf1\b0\ul0 Files with the same base name but different extensions can coexist:\par
+\cf4\b\ul0 modules/routes.py\par
+\cf4\b\ul0 modules/routes.rflow\par
+\cf1\b0\ul0 Python imports do not convert or overwrite Flow graphs, and Flow calls do not rewrite Python files.\par
+\par
+\cf3\b\ul STEP 4 - DEBUG AND STOP SAFELY\par
+\cf1\b0\ul0 Open main.rflow in RobOS Flow to watch the active node and failed node.\par
+\cf1\b0\ul0 Read logs/latest.log for output, exceptions and server-side validation errors.\par
+\cf1\b0\ul0 Stop the program before connecting to it through a Stasis Pod.\par
+\cf1\b0\ul0 A robot running Python or Flow is not available for manual remote piloting.\par
+\par
+\cf8\b\ul0 IMPORTANT\par
+\cf1\b0\ul0 The presence of root-level main.rflow selects Flow even if the file is empty or invalid.\par
+\cf1\b0\ul0 Fix or remove main.rflow to return the default Run action to main.py. Run .py is always explicit.\par
+\par
+}

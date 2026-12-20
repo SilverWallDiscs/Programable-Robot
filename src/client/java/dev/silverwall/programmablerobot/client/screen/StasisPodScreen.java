@@ -91,7 +91,7 @@ public final class StasisPodScreen extends Screen {
         graphics.text(font, "ROBOTS DISPONIBLES  ·  RADIO 40 BLOQUES",
                 panelX + 20, panelY + 47, 0xFF73DDE3, false);
         if (robots.isEmpty()) {
-            graphics.text(font, "No hay robots disponibles en un radio de 40 bloques.",
+            graphics.text(font, "No hay robots disponibles. Los robots ejecutando programas no pueden pilotarse.",
                     panelX + 24, panelY + 98, 0xFFB8C6D1, false);
         } else {
             int pages = (robots.size() + PAGE_SIZE - 1) / PAGE_SIZE;

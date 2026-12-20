@@ -94,7 +94,7 @@ public final class RobotEntity extends PathfinderMob {
             print("Robot online")
             """;
     private String logs = "Robot log started.\n";
-    private boolean running;
+    private volatile boolean running;
     private String runtimeMessage = "IDLE";
     private final NonNullList<ItemStack> inventory = NonNullList.withSize(27, ItemStack.EMPTY);
     // Reserved equipment sockets for future robot upgrade modules.
@@ -247,7 +247,7 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public void setRemoteControlInput(float forward, float strafe, boolean jump, boolean down) {
-        if (level().isClientSide() || robotRemoteController == null) return;
+        if (level().isClientSide() || running || robotRemoteController == null) return;
         remoteForward = Math.max(-1.0F, Math.min(1.0F, forward));
         remoteStrafe = Math.max(-1.0F, Math.min(1.0F, strafe));
         remoteJump = jump;
@@ -1366,11 +1366,18 @@ public final class RobotEntity extends PathfinderMob {
         return hurt;
     }
 
-    public boolean isRunning() {
+    public synchronized boolean isRunning() {
         return running;
     }
 
-    public void setRunning(boolean running) {
+    /** Atomically claims the robot for one script/workflow run, excluding manual remote control. */
+    public synchronized boolean tryBeginProgram() {
+        if (!isAlive() || running || robotRemoteController != null) return false;
+        setRunning(true);
+        return true;
+    }
+
+    public synchronized void setRunning(boolean running) {
         this.running = running;
         if (!running && "RUNNING".equals(runtimeMessage)) {
             runtimeMessage = "STOPPED";
@@ -1389,7 +1396,7 @@ public final class RobotEntity extends PathfinderMob {
 
     /** Allows only one player to operate this entity's inventory menu at a time. */
     public synchronized boolean tryAcquireRobotMenu(UUID playerId) {
-        if (playerId == null || !isAlive() || robotPickupOwner != null || !canBeAccessedBy(playerId)) return false;
+        if (playerId == null || !isAlive() || running || robotPickupOwner != null || !canBeAccessedBy(playerId)) return false;
         if (robotMenuOwner != null && !robotMenuOwner.equals(playerId)) return false;
         if (robotRemoteController != null && !robotRemoteController.equals(playerId)) return false;
         robotMenuOwner = playerId;
@@ -1434,7 +1441,7 @@ public final class RobotEntity extends PathfinderMob {
     }
 
     public synchronized boolean canAcquireRemoteControl(UUID playerId) {
-        return playerId != null && isAlive() && canBeAccessedBy(playerId) && robotPickupOwner == null
+        return playerId != null && isAlive() && !running && canBeAccessedBy(playerId) && robotPickupOwner == null
                 && (robotRemoteController == null || robotRemoteController.equals(playerId))
                 && (robotMenuOwner == null || robotMenuOwner.equals(playerId));
     }

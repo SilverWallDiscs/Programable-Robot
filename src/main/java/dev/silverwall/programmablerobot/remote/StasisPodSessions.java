@@ -6,7 +6,6 @@ import dev.silverwall.programmablerobot.network.StasisControlPayload;
 import dev.silverwall.programmablerobot.network.StasisPodLinkPayload;
 import dev.silverwall.programmablerobot.network.StasisPodOpenPayload;
 import dev.silverwall.programmablerobot.python.RobotApi;
-import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModMenus;
 import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
@@ -186,7 +185,7 @@ public final class StasisPodSessions {
         session.lastControlGameTime = gameTime;
 
         RobotEntity robot = getControlledRobot(session);
-        if (robot == null || !robot.isRemoteControlledBy(player.getUUID())
+        if (robot == null || robot.isRunning() || !robot.isRemoteControlledBy(player.getUUID())
                 || !inRange(robot, session.podPos)) {
             returnToPod(player, true);
             return;
@@ -288,7 +287,8 @@ public final class StasisPodSessions {
             return;
         }
 
-        RobotPythonRuntime.stop(robot);
+        // tryAcquireRemoteControl() refuses a running program. Never stop one as a side effect
+        // of opening a Stasis Pod session.
         robot.cancelRobotAction();
         robot.setRemoteControlInput(0.0F, 0.0F, false);
         session.robotEntityId = robot.getId();

@@ -219,14 +219,15 @@ public final class RobotPythonRuntime {
         UUID id = robot.getUUID();
         RunState state = new RunState();
         if (RUNS.putIfAbsent(id, state) != null) return;
+        if (!robot.tryBeginProgram()) {
+            RUNS.remove(id, state);
+            return;
+        }
 
         FlowTraceBridge flowTrace = flowSourceMap == null || flowSourceMap.isEmpty()
                 ? null : new FlowTraceBridge(robot, serverLevel, flowFile, flowSourceMap);
         state.flowTrace = flowTrace;
         if (flowTrace != null) flowTrace.started();
-
-        robot.setRunning(true);
-        robot.setRuntimeMessage("RUNNING");
 
         EXECUTOR.submit(() -> {
             Context context = null;

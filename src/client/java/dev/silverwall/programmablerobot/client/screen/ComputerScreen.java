@@ -138,6 +138,19 @@ public final class ComputerScreen extends Screen {
 
     private boolean isMain() { return isMainPath(currentFile); }
 
+    private String mainFlowPath() {
+        if (currentFile != null && currentFile.startsWith("@")) {
+            int slash = currentFile.indexOf('/');
+            if (slash > 1) return currentFile.substring(0, slash) + "/main.rflow";
+        }
+        return "main.rflow";
+    }
+
+    private boolean hasMainFlowFile() {
+        String path = mainFlowPath();
+        return entries.stream().anyMatch(entry -> !entry.directory() && path.equals(entry.path()));
+    }
+
     private static boolean isMainPath(String path) {
         return path != null && (path.equals("main.py") || path.endsWith("/main.py"));
     }
@@ -317,10 +330,11 @@ public final class ComputerScreen extends Screen {
 
     private void send(String action) {
         if (isReadOnly() || editor == null) return;
-        if ((action.equals("run") || action.equals("stop")) && !isMain()) return;
+        if ((action.equals("run") || action.equals("run_python") || action.equals("stop")) && !isMain()) return;
         source = editor.getValue();
         status = switch (action) {
-            case "run" -> "STARTING...";
+            case "run" -> hasMainFlowFile() ? "STARTING MAIN FLOW..." : "STARTING PYTHON...";
+            case "run_python" -> "STARTING PYTHON...";
             case "stop" -> "STOPPING...";
             default -> "SAVING...";
         };
@@ -515,17 +529,36 @@ public final class ComputerScreen extends Screen {
 
         if (leftClick && isMain() &&
                 mouseY >= panelY + panelHeight - 36 && mouseY <= panelY + panelHeight - 8) {
-            if (inside(mouseX, mouseY, panelX + panelWidth - 198, panelY + panelHeight - 36, 62, 26)) {
-                send("save");
-                return true;
-            }
-            if (inside(mouseX, mouseY, panelX + panelWidth - 134, panelY + panelHeight - 36, 64, 26)) {
-                send("run");
-                return true;
-            }
-            if (inside(mouseX, mouseY, panelX + panelWidth - 68, panelY + panelHeight - 36, 60, 26)) {
-                send("stop");
-                return true;
+            if (hasMainFlowFile()) {
+                if (inside(mouseX, mouseY, panelX + panelWidth - 262, panelY + panelHeight - 36, 60, 26)) {
+                    send("save");
+                    return true;
+                }
+                if (inside(mouseX, mouseY, panelX + panelWidth - 198, panelY + panelHeight - 36, 60, 26)) {
+                    send("run");
+                    return true;
+                }
+                if (inside(mouseX, mouseY, panelX + panelWidth - 134, panelY + panelHeight - 36, 60, 26)) {
+                    send("run_python");
+                    return true;
+                }
+                if (inside(mouseX, mouseY, panelX + panelWidth - 70, panelY + panelHeight - 36, 60, 26)) {
+                    send("stop");
+                    return true;
+                }
+            } else {
+                if (inside(mouseX, mouseY, panelX + panelWidth - 198, panelY + panelHeight - 36, 62, 26)) {
+                    send("save");
+                    return true;
+                }
+                if (inside(mouseX, mouseY, panelX + panelWidth - 134, panelY + panelHeight - 36, 64, 26)) {
+                    send("run");
+                    return true;
+                }
+                if (inside(mouseX, mouseY, panelX + panelWidth - 68, panelY + panelHeight - 36, 60, 26)) {
+                    send("stop");
+                    return true;
+                }
             }
         }
 
@@ -744,9 +777,16 @@ public final class ComputerScreen extends Screen {
 
         if (isMain()) {
             int by = panelY + panelHeight - 34;
-            drawButton(graphics, panelX + panelWidth - 196, by, "Save", 0xFF26394B, 0xFFE6EDF3);
-            drawButton(graphics, panelX + panelWidth - 132, by, "Run ▶", 0xFF194D36, 0xFF7EE787);
-            drawButton(graphics, panelX + panelWidth - 66, by, "Stop ■", 0xFF4B2525, 0xFFFF7B72);
+            if (hasMainFlowFile()) {
+                drawButton(graphics, panelX + panelWidth - 262, by, "Save", 0xFF26394B, 0xFFE6EDF3);
+                drawButton(graphics, panelX + panelWidth - 198, by, "Run Flow", 0xFF194D36, 0xFF7EE787);
+                drawButton(graphics, panelX + panelWidth - 134, by, "Run .py", 0xFF203B50, 0xFF79C0FF);
+                drawButton(graphics, panelX + panelWidth - 70, by, "Stop ■", 0xFF4B2525, 0xFFFF7B72);
+            } else {
+                drawButton(graphics, panelX + panelWidth - 196, by, "Save", 0xFF26394B, 0xFFE6EDF3);
+                drawButton(graphics, panelX + panelWidth - 132, by, "Run ▶", 0xFF194D36, 0xFF7EE787);
+                drawButton(graphics, panelX + panelWidth - 66, by, "Stop ■", 0xFF4B2525, 0xFFFF7B72);
+            }
         } else if (!isReadOnly()) {
             drawButton(graphics, panelX + panelWidth - 76, panelY + panelHeight - 34, "Save", 0xFF26394B, 0xFFE6EDF3);
         }

@@ -39,6 +39,16 @@ Reusable subworkflows are normal editable `.rflow` files under each robot's `mod
 
 See [the Flow templates and modules guide](docs/flow/templates.md), [the node catalog](docs/flow/nodes.md), and [the RobOS Flow roadmap](docs/flow/ROADMAP.md).
 
+## Main program: Flow and Python
+
+Each robot keeps an independent main.rflow and main.py. When root-level main.rflow exists, the main Run Flow action launches that graph by default. If it does not exist, Run falls back to main.py. An empty or invalid main.rflow is an error, not a reason to silently fall back.
+
+The Python source is never overwritten by generated Flow code. When both entry points exist, the Computer window offers Run Flow and Run .py so Python can still be launched explicitly. To make a template the default, create it in the robot root with the exact filename main.rflow.
+
+Python imports continue to load modules/name.py; Flow Subworkflow nodes load modules/name.rflow. Both can coexist in the same folder, even with the same base name. The two systems do not rewrite or convert each other's source files. See the [main workflow guide](docs/flow/templates.md#main-program-and-entry-point-policy) and the in-computer Tutorial 10.
+
+A running script or workflow owns the robot. Stasis Pod remote piloting is disabled until the program is stopped, and launching a new program is rejected while manual piloting is active.
+
 ## Python API
 
 The API is available as global functions and as methods on `robot`:

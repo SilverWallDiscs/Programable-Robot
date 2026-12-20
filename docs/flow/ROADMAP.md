@@ -80,11 +80,11 @@
 - [x] Add tests for missing modules, circular references, nested calls, traversal attempts and module interface type mismatches.
 
 ## Phase 9 — Main workflow integration
-- [ ] Define the relationship between main.rflow and main.py, including a clear source-of-truth and migration policy.
-- [ ] Make the configured main workflow the default program launched by the robot.
-- [ ] Define how Python imports and Flow modules coexist without silently overwriting either file.
-- [ ] Pause/resume or safely reject conflicting manual remote-control actions while a workflow owns the robot.
-- [ ] Add Flow help pages, templates and end-to-end examples.
+- [x] Define the relationship between main.rflow and main.py: root main.rflow is the default when present, otherwise main.py; both files remain independent.
+- [x] Make main.rflow the server-selected default entry point and retain an explicit Run .py action when both files exist.
+- [x] Keep Python imports (.py) and Flow Subworkflow modules (.rflow) separate while allowing matching base names in modules/.
+- [x] Make program execution and manual remote piloting mutually exclusive; reject conflicting requests instead of stopping a running program.
+- [x] Add Tutorial 10, template-based main.rflow setup, and end-to-end documentation.
 
 ## Phase 10 — Event-driven automation
 - [ ] Add event definitions for startup, interval/timer, low battery, charging state, redstone input and sensor conditions.

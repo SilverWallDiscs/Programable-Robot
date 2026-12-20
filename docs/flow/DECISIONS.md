@@ -120,3 +120,14 @@ These are design constraints for a future phase, not implemented features.
 5. Dependencies are recursively deserialized, schema-validated and compiled to generated Python helper functions before the root graph. Nested calls share the same source map and generated-source budget.
 6. The hard defaults are 8 dependency levels, 32 unique modules, 900 aggregate nodes, 1 MiB per module document and 2 MiB aggregate uncompressed module document bytes. The configured per-workflow payload/decompression limits still apply independently.
 7. A path already on the active dependency stack is rejected as a circular reference. Shared dependencies are compiled once and reused for subsequent calls in the same run.
+
+
+## Phase 9 main program integration decisions
+
+1. Root-level main.rflow is the default program entry point when it exists in the robot's own program-file map. If it is absent, the default Run action falls back to main.py.
+2. Entry-point selection is presence-based, not validity-based. An empty or malformed main.rflow remains selected and returns a visible Flow diagnostic; it never silently executes stale Python source.
+3. main.py and main.rflow are independent user-owned files. Saving Python never serializes or replaces Flow, and Flow compilation is transient and never writes generated Python over main.py.
+4. When both entry points exist, the Computer window exposes explicit Run Flow and Run .py actions. Removing root main.rflow restores the Python fallback without changing the Python file.
+5. Python imports continue to use the existing .py loader for modules/name.py and root name.py. Flow Subworkflow references remain .rflow files under modules/. Matching base names with different extensions are allowed and are never converted across formats.
+6. Program execution and Stasis Pod piloting are mutually exclusive. Server-side lease acquisition rejects running robots; program start rejects remotely controlled robots. A remote session never stops a running program as a side effect.
+7. A Flow default is compiled and validated from the robot's authorized workspace at launch time, including its complete module dependency graph. The exact normalized root graph is saved only after successful validation/compilation.
