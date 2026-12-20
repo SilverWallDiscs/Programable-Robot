@@ -238,11 +238,15 @@ public final class RobotNetworking {
                 RobotPythonRuntime.stop(robot);
                 computer.migrateLegacyProgramTo(robot);
                 robot.setLinkedComputerPos(pos);
-                String restartPath = requested.path().endsWith(".rflow")
-                        ? requested.path()
-                        : RobotMainProgramPolicy.select(robot.getProgramFiles()) ==
-                                RobotMainProgramPolicy.EntryPoint.FLOW
-                                ? RobotMainProgramPolicy.MAIN_FLOW : RobotMainProgramPolicy.MAIN_PYTHON;
+                String restartPath;
+                if (requested.path().endsWith(".rflow") || requested.path().equals("main.py")) {
+                    // Preserve an explicitly running main.py even when main.rflow is the default.
+                    restartPath = requested.path();
+                } else {
+                    restartPath = RobotMainProgramPolicy.select(robot.getProgramFiles()) ==
+                            RobotMainProgramPolicy.EntryPoint.FLOW
+                            ? RobotMainProgramPolicy.MAIN_FLOW : RobotMainProgramPolicy.MAIN_PYTHON;
+                }
                 if (restartPath.endsWith(".rflow")) {
                     String document = robot.getProgramFile(restartPath);
                     if (document == null) {
