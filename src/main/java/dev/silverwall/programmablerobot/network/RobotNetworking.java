@@ -589,6 +589,10 @@ public final class RobotNetworking {
                     }
                     keepLease = true;
                     started++;
+                } catch (RuntimeException targetFailure) {
+                    failed++;
+                    target.appendLog("[FLEET] Assignment failed: "
+                            + safeTaskText(targetFailure.getMessage(), 150));
                 } finally {
                     if (!keepLease) {
                         RobotFleetCoordinator.release(level, target, player.getUUID(), requestId);
