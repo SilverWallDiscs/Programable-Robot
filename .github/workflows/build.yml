@@ -1443,7 +1443,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Programmable-Robot-${{ steps.project-version.outputs.version }}-Minecraft-${{ steps.project-version.outputs.minecraft }}
-          path: build/libs/programmable-robot-${{ steps.project-version.outputs.version }}.jar
+          path: |
+            build/libs/programmable-robot-${{ steps.project-version.outputs.version }}.jar
+            build/libs/robos-mcp-companion-${{ steps.project-version.outputs.version }}.jar
           if-no-files-found: error
           retention-days: 30
 
@@ -1451,5 +1453,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/libs/programmable-robot-${{ steps.project-version.outputs.version }}.jar
+          files: |
+            build/libs/programmable-robot-${{ steps.project-version.outputs.version }}.jar
+            build/libs/robos-mcp-companion-${{ steps.project-version.outputs.version }}.jar
           generate_release_notes: true

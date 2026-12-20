@@ -147,7 +147,8 @@ public final class RobotMcpBridge {
                 send(exchange, 401, Map.of("error", "MCP access token is invalid or the bridge is disabled."));
                 return;
             }
-            if (!rateLimiter.tryAcquire(principal.id(), System.currentTimeMillis())) {
+            if (!"/bridge/v1/auth".equals(exchange.getRequestURI().getPath())
+                    && !rateLimiter.tryAcquire(principal.id(), System.currentTimeMillis())) {
                 send(exchange, 429, Map.of("error", "MCP request rate limit exceeded."));
                 return;
             }
