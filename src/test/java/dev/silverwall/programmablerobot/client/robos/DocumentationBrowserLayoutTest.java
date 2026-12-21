@@ -95,7 +95,7 @@ final class DocumentationBrowserLayoutTest {
     @Test
     void nonPrintableInputDoesNotStealDocumentationSearchFocus() {
         RobOSWindow window = window(90, 70);
-        assertFalse(DocumentationBrowser.receiveSearchText(window, "\\u0001"));
+        assertFalse(DocumentationBrowser.receiveSearchText(window, String.valueOf((char) 1)));
         assertFalse(window.docsSearchFocused);
         assertEquals("", window.docsSearchQuery);
     }
