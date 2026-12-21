@@ -40,13 +40,13 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [ ] Add server integration tests for the initial explorer payload and end-to-end permission-filtered robot visibility.
 - [x] Test initial `computer_open` payload construction with live viewer-filtered explorer entries through the shared payload factory; the actual player network receiver path remains part of the full integration audit.
 - [x] Add and execute a Fabric server GameTest for live ComputerBlockEntity discovery with Security Lock, normal range and antenna range (verified passing in CI run [50700943283](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50700943283)).
-- [x] Add a lease-renewal regression test covering repeated renewal beyond the original 200-tick expiry.
+- [x] Add a live Fabric GameTest that starts a Python runtime under an exact Fleet lease, proves the authoritative `RobotEntity` tick renews it beyond the original 200-tick expiry, and verifies a new owner can claim the lease after that runtime stops (all four live GameTests passed in CI run [50703169021](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50703169021)).
 - [x] Roll back a persisted Fleet delivery marker when runtime admission rejects a task; test retries and preservation of the full 64-entry history.
 - [x] Bind Fleet lease renewal to the exact admitted runtime owner/task identity; test cancellation, dead-robot cleanup and stale-tick isolation.
 - [x] Make each Fleet target delivery transactional: persist the idempotency marker before modifying the target workflow, then restore both the previous robot file and marker history on workflow-save or runtime-admission failure; test isolated partial failures.
 - [x] Add cross-component Fleet lifecycle regression tests for delivery markers, lease acquisition/renewal, cancellation, retry and duplicate suppression.
 - [x] Extract the per-target `RobotFleetAssignmentService` so Fleet assignment ordering can be tested independently of Minecraft packet code.
-- [x] Add focused service tests for accepted/queued admission, duplicate suppression, eligibility skips, busy leases, workflow-save failure and runtime-rejection rollback.
+- [x] Add focused service tests for accepted/queued admission, duplicate delivery and duplicate-lease preservation, eligibility skips, busy leases, candidate-evaluation exceptions, workflow-save failure, runtime-rejection rollback and critical rollback reporting (JUnit and live GameTests passed in CI run [50703169021](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50703169021)).
 - [x] Route the production Fleet packet handler through `RobotFleetAssignmentService`; the Minecraft adapter preserves profile persistence, exact coordinator lease identity, eligibility checks, workflow preparation/migration, runtime admission, per-robot logging and critical rollback-failure reporting (CI run [50701570412](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50701570412)).
 
 **Acceptance criteria**
@@ -199,7 +199,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [ ] Test Documentation Browser search, navigation, examples and API accuracy.
 - [ ] Test Minesweeper and Snake at different window sizes and while other apps are active.
 - [ ] Run Robot Fleet integration tests with offline, busy, low-battery, unauthorized and partially failing robots.
-- [x] Run the full Gradle test/build pipeline and confirm GitHub Actions passes (CI run [50701570412](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50701570412): GameTests, JUnit tests, production Fleet integration compilation, shaded JAR, MCP distribution checks and GraalPy smoke tests passed).
+- [x] Run the full Gradle test/build pipeline and confirm GitHub Actions passes (CI run [50703169021](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50703169021): all four live Fabric GameTests, JUnit tests, production Fleet integration, shaded JAR, MCP distribution checks and GraalPy regex/line-trace smoke tests passed).
 - [ ] Review logs for client exceptions, server exceptions, malformed packets, data migration failures and resource-loading errors.
 - [ ] Update README, changelog, admin documentation and version notes for the completed work.
 
