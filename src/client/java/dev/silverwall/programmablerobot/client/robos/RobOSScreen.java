@@ -4423,6 +4423,11 @@ public final class RobOSScreen extends Screen {
             focusWindow(window);
 
             if (right) {
+                // Minesweeper uses right-click to flag a tile; do not let the
+                // generic RobOS window context menu consume the board gesture.
+                if (window.type == RobOSWindow.Type.MINESWEEPER) {
+                    return handleMinesweeperClick(window, mx, my, button);
+                }
                 if (window.type == RobOSWindow.Type.WORKSPACE) {
                     showWorkspaceContextMenu(window, mx, my);
                     return true;
