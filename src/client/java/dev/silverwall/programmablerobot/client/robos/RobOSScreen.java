@@ -840,6 +840,9 @@ public final class RobOSScreen extends Screen {
         docsSearchWidgetY = targetY;
         docsSearchWidget.setX(targetX);
         docsSearchWidget.setY(targetY);
+        if (!docsSearchWidget.getValue().equals(window.docsSearchQuery)) {
+            docsSearchWidget.setValue(window.docsSearchQuery);
+        }
         docsSearchWidget.setFocused(true);
         setFocused(docsSearchWidget);
     }
