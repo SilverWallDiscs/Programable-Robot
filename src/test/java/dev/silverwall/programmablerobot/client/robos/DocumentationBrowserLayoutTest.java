@@ -83,6 +83,8 @@ final class DocumentationBrowserLayoutTest {
                 "src/client/java/dev/silverwall/programmablerobot/client/robos/RobOSScreen.java"));
         assertTrue(source.contains("addRenderableWidget(docsSearchWidget)"));
         assertTrue(source.contains("setFocused(docsSearchWidget)"));
+        assertTrue(source.contains("setValueListener(value ->"));
+        assertTrue(source.contains("if (!docsSearchWidget.getValue().equals(window.docsSearchQuery))"));
         assertTrue(source.contains("super.keyPressed(event)"));
         assertFalse(source.contains("DocumentationBrowser.charTyped(documentation, event)"));
     }
