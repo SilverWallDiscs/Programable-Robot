@@ -47,7 +47,9 @@ final class RobOSReleaseDocumentationTest {
         assertTrue(normalizedMatrix.contains("documentation"));
         assertTrue(normalizedMatrix.contains("minesweeper"));
         assertTrue(normalizedMatrix.contains("snake"));
-        assertTrue(normalizedMatrix.contains("blocked until phase 7"));
+        assertTrue(normalizedMatrix.contains("phase 7 dependency"));
+        assertTrue(normalizedMatrix.contains("now implemented as client-only robos applications"));
+        assertTrue(normalizedMatrix.contains("remain subject to in-game verification"));
         assertTrue(normalizedMatrix.contains("explicitly unverified client behavior"));
         assertTrue(normalizedMatrix.contains("phase 8"));
     }
