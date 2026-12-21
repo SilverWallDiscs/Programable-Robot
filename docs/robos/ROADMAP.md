@@ -47,7 +47,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Add cross-component Fleet lifecycle regression tests for delivery markers, lease acquisition/renewal, cancellation, retry and duplicate suppression.
 - [x] Extract the per-target `RobotFleetAssignmentService` so Fleet assignment ordering can be tested independently of Minecraft packet code.
 - [x] Add focused service tests for accepted/queued admission, duplicate suppression, eligibility skips, busy leases, workflow-save failure and runtime-rejection rollback.
-- [ ] Route the production Fleet packet handler through `RobotFleetAssignmentService` and verify the adapter preserves logging, lease identity, workflow preparation and partial-failure reporting.
+- [x] Route the production Fleet packet handler through `RobotFleetAssignmentService`; the Minecraft adapter preserves profile persistence, exact coordinator lease identity, eligibility checks, workflow preparation/migration, runtime admission, per-robot logging and critical rollback-failure reporting (CI run [50701570412](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50701570412)).
 
 **Acceptance criteria**
 - Running root `main.py` never dispatches its paired `.rflow` file when the user explicitly selects Python.
@@ -199,7 +199,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [ ] Test Documentation Browser search, navigation, examples and API accuracy.
 - [ ] Test Minesweeper and Snake at different window sizes and while other apps are active.
 - [ ] Run Robot Fleet integration tests with offline, busy, low-battery, unauthorized and partially failing robots.
-- [x] Run the full Gradle test/build pipeline and confirm GitHub Actions passes (CI run [50700943283](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50700943283): GameTests, JUnit tests, shaded JAR, MCP distribution checks and GraalPy smoke tests passed).
+- [x] Run the full Gradle test/build pipeline and confirm GitHub Actions passes (CI run [50701570412](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50701570412): GameTests, JUnit tests, production Fleet integration compilation, shaded JAR, MCP distribution checks and GraalPy smoke tests passed).
 - [ ] Review logs for client exceptions, server exceptions, malformed packets, data migration failures and resource-loading errors.
 - [ ] Update README, changelog, admin documentation and version notes for the completed work.
 
