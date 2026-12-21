@@ -2700,7 +2700,7 @@ public final class RobOSScreen extends Screen {
             } else {
                 edit = RobOSCodeEditor.indent(code, cursor, anchor, false);
             }
-        } else if (key == InputConstants.KEY_ENTER) {
+        } else if (key == InputConstants.KEY_RETURN) {
             edit = RobOSCodeEditor.smartEnter(code, cursor, anchor);
         }
         if (edit == null) return false;
