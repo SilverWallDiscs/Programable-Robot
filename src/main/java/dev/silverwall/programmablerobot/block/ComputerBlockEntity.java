@@ -82,6 +82,7 @@ public final class ComputerBlockEntity extends BlockEntity {
     private final LinkedHashSet<String> legacyProgramDirectories = new LinkedHashSet<>();
     private boolean legacyMigrationPending;
     private String fleetProfileJson = RobotFleetProfile.EMPTY_JSON;
+    private final ComputerDesktopFileSystem desktopFileSystem = new ComputerDesktopFileSystem();
 
     public ComputerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.COMPUTER, pos, state);
@@ -134,7 +135,13 @@ public final class ComputerBlockEntity extends BlockEntity {
         for (String file : HELP_FILES) {
             entries.append("F|").append(file).append(System.lineSeparator());
         }
+        entries.append(desktopFileSystem.explorerEntries());
         return entries.toString();
+    }
+
+    /** Returns the persistent computer-owned RobOS desktop filesystem. */
+    public synchronized ComputerDesktopFileSystem getDesktopFileSystem() {
+        return desktopFileSystem;
     }
 
     /** Returns robot files only for robots this viewer is allowed to access. */
@@ -197,6 +204,8 @@ public final class ComputerBlockEntity extends BlockEntity {
         super.saveAdditional(output);
         output.putBoolean("legacy_program_pending", legacyMigrationPending);
         output.putString("robot_fleet_profile", fleetProfileJson);
+        output.putString("robos_desktop_files", GSON.toJson(desktopFileSystem.filesSnapshot()));
+        output.putString("robos_desktop_directories", GSON.toJson(desktopFileSystem.directoriesSnapshot()));
         if (legacyMigrationPending) {
             output.putString("legacy_program_files", GSON.toJson(legacyProgramFiles));
             output.putString("legacy_program_directories", GSON.toJson(legacyProgramDirectories));
@@ -234,6 +243,24 @@ public final class ComputerBlockEntity extends BlockEntity {
                 if (loaded != null) legacyProgramDirectories.addAll(loaded);
             }
         } catch (RuntimeException ignored) { }
+
+        Map<String, String> desktopFiles = Map.of();
+        Set<String> desktopDirectories = Set.of();
+        try {
+            String savedFiles = input.getStringOr("robos_desktop_files", "");
+            if (!savedFiles.isBlank()) {
+                Map<String, String> loaded = GSON.fromJson(savedFiles, FILE_MAP_TYPE);
+                if (loaded != null) desktopFiles = loaded;
+            }
+        } catch (RuntimeException ignored) { }
+        try {
+            String savedDirectories = input.getStringOr("robos_desktop_directories", "");
+            if (!savedDirectories.isBlank()) {
+                Set<String> loaded = GSON.fromJson(savedDirectories, DIR_SET_TYPE);
+                if (loaded != null) desktopDirectories = loaded;
+            }
+        } catch (RuntimeException ignored) { }
+        desktopFileSystem.restore(desktopFiles, desktopDirectories);
 
         // Read the old computer file-system format so existing worlds do not
         // lose programs when upgraded to robot-owned storage.

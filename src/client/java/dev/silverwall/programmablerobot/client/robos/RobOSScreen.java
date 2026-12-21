@@ -71,6 +71,7 @@ public final class RobOSScreen extends Screen {
 
     private final BlockPos computerPos;
     private final List<RobotInfo> robots = new ArrayList<>();
+    private final List<FileInfo> desktopEntries = new ArrayList<>();
     private final List<TaskRobotInfo> taskManagerRobots = new ArrayList<>();
     private final List<FleetGroupInfo> fleetGroups = new ArrayList<>();
     private final List<FleetRoleInfo> fleetRoles = new ArrayList<>();
@@ -147,6 +148,7 @@ public final class RobOSScreen extends Screen {
     private String nameDialogType;
     private String nameDialogRobotRoot;
     private String nameDialogDirectory;
+    private String nameDialogSourcePath;
     private MultiLineEditBox nameDialogWidget;
     private String nameDialogInitialValue = "";
     private String nameDialogFlowWindowId;
@@ -503,7 +505,18 @@ public final class RobOSScreen extends Screen {
             String root = pendingRobotRoot;
             pendingOpenFile = null;
             pendingRobotRoot = null;
+            if (newStatus != null && newStatus.contains("FAILED")) {
+                status = newStatus;
+                return;
+            }
             openLoadedFile(root, file, content == null ? "" : content, newStatus);
+            return;
+        }
+
+        if (file != null && newStatus != null && newStatus.startsWith("DESKTOP SAVE FAILED")) {
+            for (RobOSWindow window : windows) {
+                if (window.filePath.equals(file)) window.status = newStatus;
+            }
             return;
         }
 
@@ -560,10 +573,21 @@ public final class RobOSScreen extends Screen {
 
     private void parseEntries() {
         robots.clear();
+        desktopEntries.clear();
         for (String line : entriesText.split("\\R")) {
             String[] parts = line.split("\\|", -1);
-            if (parts.length < 2 || !parts[0].equals("D") || !parts[1].startsWith("@")) continue;
-            String root = parts[1];
+            if (parts.length < 2 || !(parts[0].equals("D") || parts[0].equals("F"))) continue;
+            String path = parts[1];
+            if (path.startsWith("desktop/")) {
+                String relative = path.substring("desktop/".length());
+                if (!relative.isBlank()) {
+                    desktopEntries.add(new FileInfo(path, relative.substring(relative.lastIndexOf('/') + 1),
+                            parts[0].equals("D")));
+                }
+                continue;
+            }
+            if (!parts[0].equals("D") || !path.startsWith("@")) continue;
+            String root = path;
             if (root.indexOf('/') >= 0) continue;
             String name = parts.length > 2 && !parts[2].isBlank() ? parts[2] : "Unknown Robot";
             String color = parts.length > 3 ? parts[3] : "light_blue";
@@ -579,6 +603,7 @@ public final class RobOSScreen extends Screen {
             robots.add(new RobotInfo(root, name, color, running, charging, battery, lastEvent, lastOutcome));
         }
         robots.sort(Comparator.comparing(RobotInfo::name, String.CASE_INSENSITIVE_ORDER));
+        desktopEntries.sort(Comparator.comparing(FileInfo::path, String.CASE_INSENSITIVE_ORDER));
     }
 
     private void rebuildDesktopIcons() {
@@ -586,24 +611,34 @@ public final class RobOSScreen extends Screen {
         icons.clear();
         int columns = Math.max(1, Math.min(8, (width - 24) / 88));
         DesktopIcon.Type[] appTypes = {
-                DesktopIcon.Type.COMPUTER, DesktopIcon.Type.TASK_MANAGER,
+                DesktopIcon.Type.COMPUTER, DesktopIcon.Type.FILES, DesktopIcon.Type.TASK_MANAGER,
                 DesktopIcon.Type.TERMINAL, DesktopIcon.Type.SYSTEM, DesktopIcon.Type.HELP
         };
-        String[] appIds = {"computer", "task-manager", "terminal", "system", "help"};
-        String[] appNames = {"My Computer", "Task Manager", "Terminal", "System Info", "Documentation"};
-        String[] appColors = {"cyan", "blue", "green", "purple", "amber"};
+        String[] appIds = {"computer", "my-files", "task-manager", "terminal", "system", "help"};
+        String[] appNames = {"Robot Hub", "My Files", "Task Manager", "Terminal", "System Info", "Documentation"};
+        String[] appColors = {"cyan", "amber", "blue", "green", "purple", "amber"};
         for (int i = 0; i < appTypes.length; i++) {
             int x = 12 + (i % columns) * 88;
             int y = 38 + (i / columns) * 86;
             addIcon(appIds[i], appNames[i], appTypes[i], null, appColors[i], x, y, old);
         }
-        for (int i = 0; i < robots.size(); i++) {
-            RobotInfo robot = robots.get(i);
-            int slot = appTypes.length + i;
+        int slot = appTypes.length;
+        for (RobotInfo robot : robots) {
             int x = 12 + (slot % columns) * 88;
             int y = 38 + (slot / columns) * 86;
             addIcon(robot.root(), robot.name(), DesktopIcon.Type.ROBOT,
                     robot.root(), robot.color(), x, y, old);
+            slot++;
+        }
+        for (FileInfo entry : desktopEntries) {
+            String relative = entry.path().substring("desktop/".length());
+            if (relative.indexOf('/') >= 0) continue;
+            int x = 12 + (slot % columns) * 88;
+            int y = 38 + (slot / columns) * 86;
+            addIcon(entry.path(), entry.name(),
+                    entry.directory() ? DesktopIcon.Type.DESKTOP_FOLDER : DesktopIcon.Type.DESKTOP_FILE,
+                    entry.path(), entry.directory() ? "amber" : "cyan", x, y, old);
+            slot++;
         }
     }
 
@@ -810,6 +845,22 @@ public final class RobOSScreen extends Screen {
         graphics.fill(x, y + 4, x + 42, y + 5, accent);
         graphics.fill(x, y + 41, x + 42, y + 42, RobOSTheme.BORDER);
         switch (type) {
+            case FILES -> {
+                graphics.fill(x + 7, y + 12, x + 35, y + 34, accent);
+                graphics.fill(x + 8, y + 9, x + 22, y + 16, accent);
+                graphics.fill(x + 11, y + 18, x + 31, y + 30, 0xFF071321);
+            }
+            case DESKTOP_FILE -> {
+                graphics.fill(x + 11, y + 8, x + 31, y + 35, accent);
+                graphics.fill(x + 15, y + 15, x + 27, y + 17, 0xFF071321);
+                graphics.fill(x + 15, y + 21, x + 27, y + 23, 0xFF071321);
+                graphics.fill(x + 15, y + 27, x + 24, y + 29, 0xFF071321);
+            }
+            case DESKTOP_FOLDER -> {
+                graphics.fill(x + 7, y + 13, x + 35, y + 34, accent);
+                graphics.fill(x + 8, y + 9, x + 22, y + 16, accent);
+                graphics.fill(x + 10, y + 18, x + 32, y + 30, 0xFF071321);
+            }
             case COMPUTER -> {
                 graphics.fill(x + 7, y + 10, x + 35, y + 29, accent);
                 graphics.fill(x + 10, y + 13, x + 32, y + 26, 0xFF071321);
@@ -967,43 +1018,22 @@ public final class RobOSScreen extends Screen {
     }
 
     private void showDesktopContextMenu(double mouseX, double mouseY) {
-        RobOSWindow focused = focusedWindow();
-        String root = focused != null && focused.robotRoot != null
-                ? focused.robotRoot : lastWorkspaceRobotRoot;
-        if (root == null && robots.size() == 1) root = robots.get(0).root();
-
-        contextMenuRobotRoot = root;
+        contextMenuRobotRoot = "desktop";
         contextMenuDirectory = "";
         contextMenuPath = null;
         contextMenuTargetDirectory = false;
         contextMenuWindowId = null;
-        if (root != null) {
-            showContextMenu("DESKTOP", List.of(
-                    "New file…", "New folder…", "Open robot files", "Refresh desktop"
-            ), List.of("new-file", "new-folder", "desktop-files", "refresh"),
-                    mouseX, mouseY);
-        } else if (robots.size() > 1) {
-            List<String> labels = new ArrayList<>();
-            List<String> actions = new ArrayList<>();
-            for (RobotInfo robot : robots) {
-                labels.add("Open " + robot.name() + " files");
-                actions.add("desktop-files:" + robot.root());
-            }
-            labels.add("Open Robot Hub");
-            actions.add("desktop-hub");
-            labels.add("Refresh desktop");
-            actions.add("refresh");
-            showContextMenu("CHOOSE ROBOT", labels, actions, mouseX, mouseY);
-        } else {
-            showContextMenu("DESKTOP", List.of(
-                    "Open Robot Hub", "Refresh desktop"
-            ), List.of("desktop-hub", "refresh"), mouseX, mouseY);
-        }
+        contextMenuDesktopIconId = null;
+        showContextMenu("DESKTOP", List.of(
+                "New file…", "New folder…", "Open My Files", "Refresh desktop"
+        ), List.of("new-file", "new-folder", "desktop-open-folder", "refresh"),
+                mouseX, mouseY);
     }
 
     private boolean canDeleteWorkspacePath(FileInfo target) {
         if (target == null || contextMenuRobotRoot == null) return false;
         String relative = relativeToRobot(contextMenuRobotRoot, target.path());
+        if ("desktop".equals(contextMenuRobotRoot)) return !relative.isBlank();
         if (target.directory()) return !relative.isBlank() && !relative.equals("logs");
         return !relative.isBlank() && !relative.equals("main.py") &&
                 !relative.equals("logs/latest.log") && !relative.equals("logs");
@@ -1016,6 +1046,29 @@ public final class RobOSScreen extends Screen {
         contextMenuRobotRoot = window.robotRoot;
         contextMenuPath = target == null ? null : target.path();
         contextMenuTargetDirectory = target != null && target.directory();
+
+        if ("desktop".equals(window.robotRoot)) {
+            if (target == null) {
+                contextMenuDirectory = window.currentDirectory;
+                showContextMenu(window.currentDirectory.isEmpty() ? "MY FILES" : window.currentDirectory,
+                        List.of("New file…", "New folder…", "Refresh"),
+                        List.of("new-file", "new-folder", "refresh"), mouseX, mouseY);
+                return;
+            }
+            String desktopRelative = relativeToRobot("desktop", target.path());
+            contextMenuDirectory = target.directory() ? desktopRelative : parentDirectory(desktopRelative);
+            if (target.directory()) {
+                showContextMenu(target.name(),
+                        List.of("Open folder", "New file here…", "New folder here…", "Rename / move…", "Delete folder"),
+                        List.of("open-folder", "new-file", "new-folder", "desktop-rename", "delete-path"),
+                        mouseX, mouseY);
+            } else {
+                showContextMenu(target.name(),
+                        List.of("Open file", "Rename / move…", "Delete file"),
+                        List.of("open-selected", "desktop-rename", "delete-path"), mouseX, mouseY);
+            }
+            return;
+        }
 
         if (target == null) {
             contextMenuDirectory = window.currentDirectory;
@@ -1119,20 +1172,52 @@ public final class RobOSScreen extends Screen {
             return;
         }
         switch (action) {
-            case "new-file" -> openNameDialog("file", contextMenuRobotRoot, contextMenuDirectory);
+            case "new-file" -> openNameDialog("desktop".equals(contextMenuRobotRoot)
+                    ? "desktop-file" : "file", contextMenuRobotRoot, contextMenuDirectory);
             case "new-flow-template" -> showFlowTemplateMenu(contextMenuAnchorX, contextMenuAnchorY);
-            case "new-folder" -> openNameDialog("folder", contextMenuRobotRoot, contextMenuDirectory);
+            case "new-folder" -> openNameDialog("desktop".equals(contextMenuRobotRoot)
+                    ? "desktop-folder" : "folder", contextMenuRobotRoot, contextMenuDirectory);
+            case "desktop-open-folder" -> openDesktopWorkspace("");
+            case "desktop-open-selected-folder" -> {
+                if (contextMenuPath != null && contextMenuPath.startsWith("desktop/")) {
+                    openDesktopWorkspace(contextMenuPath.substring("desktop/".length()));
+                }
+            }
+            case "desktop-delete" -> {
+                if (contextMenuPath != null) {
+                    ClientPlayNetworking.send(new ComputerActionPayload(
+                            computerPos, "desktop_delete", contextMenuPath, "desktop"));
+                    for (RobOSWindow open : new ArrayList<>(windows)) {
+                        if (open.filePath.equals(contextMenuPath)
+                                || open.filePath.startsWith(contextMenuPath + "/")) closeWindow(open);
+                    }
+                    status = "DELETING " + contextMenuPath;
+                }
+            }
+            case "desktop-rename" -> {
+                String parent = contextMenuPath == null ? ""
+                        : parentDirectory(relativeToRobot("desktop", contextMenuPath));
+                openNameDialog("desktop-rename", "desktop", parent);
+                refreshNameDialogWidget();
+            }
             case "delete-path" -> {
                 RobOSWindow workspace = findWindow(contextMenuWindowId);
                 if (workspace != null && contextMenuPath != null && canDeleteWorkspacePath(
                         new FileInfo(contextMenuPath,
                                 contextMenuPath.substring(contextMenuPath.lastIndexOf('/') + 1),
                                 contextMenuTargetDirectory))) {
-                    String activeFile = workspace.robotRoot + "/main.py";
+                    boolean desktop = "desktop".equals(workspace.robotRoot);
+                    String activeFile = desktop ? "desktop" : workspace.robotRoot + "/main.py";
                     ClientPlayNetworking.send(new ComputerActionPayload(
-                            computerPos, "delete", contextMenuPath, activeFile));
+                            computerPos, desktop ? "desktop_delete" : "delete", contextMenuPath, activeFile));
                     workspace.status = "DELETING " + contextMenuPath.substring(contextMenuPath.lastIndexOf('/') + 1);
                     workspace.selectedFile = "";
+                    if (desktop) {
+                        for (RobOSWindow open : new ArrayList<>(windows)) {
+                            if (open.filePath.equals(contextMenuPath)
+                                    || open.filePath.startsWith(contextMenuPath + "/")) closeWindow(open);
+                        }
+                    }
                 }
             }
             case "refresh" -> {
@@ -1361,7 +1446,9 @@ public final class RobOSScreen extends Screen {
         selectedFlowTemplateId = null;
         nameDialogRobotRoot = robotRoot;
         nameDialogDirectory = directory == null ? "" : directory;
-        nameDialogInitialValue = "";
+        nameDialogSourcePath = "desktop-rename".equals(type) ? contextMenuPath : null;
+        nameDialogInitialValue = nameDialogSourcePath == null ? ""
+                : nameDialogSourcePath.substring(nameDialogSourcePath.lastIndexOf('/') + 1);
         nameDialogFlowWindowId = null;
         nameDialogFlowNodeId = null;
         nameDialogFlowParameterId = null;
@@ -1373,6 +1460,7 @@ public final class RobOSScreen extends Screen {
         nameDialogOpen = false;
         nameDialogWidget = null;
         nameDialogInitialValue = "";
+        nameDialogSourcePath = null;
         selectedFlowTemplateId = null;
         nameDialogFlowWindowId = null;
         nameDialogFlowNodeId = null;
@@ -1621,6 +1709,61 @@ public final class RobOSScreen extends Screen {
             return;
         }
 
+        if ("desktop-file".equals(nameDialogType)
+                || "desktop-folder".equals(nameDialogType)
+                || "desktop-rename".equals(nameDialogType)) {
+            if (name.isBlank() || name.equals(".") || name.equals("..")
+                    || !name.matches("[A-Za-z0-9 _.-]{1,40}")) {
+                status = "INVALID NAME — USE UP TO 40 SAFE CHARACTERS";
+                return;
+            }
+            if ("desktop-file".equals(nameDialogType)) {
+                String lower = name.toLowerCase(java.util.Locale.ROOT);
+                if (!lower.contains(".")) name += ".txt";
+                lower = name.toLowerCase(java.util.Locale.ROOT);
+                if (!(lower.endsWith(".txt") || lower.endsWith(".py")
+                        || lower.endsWith(".json") || lower.endsWith(".md"))) {
+                    status = "USE .TXT, .PY, .JSON OR .MD";
+                    return;
+                }
+            }
+            String relative = nameDialogDirectory == null || nameDialogDirectory.isBlank()
+                    ? name : nameDialogDirectory + "/" + name;
+            String virtualPath = "desktop/" + relative;
+            if (virtualPath.length() > 96 || relative.contains("//")) {
+                status = "DESKTOP PATH IS TOO LONG OR INVALID";
+                return;
+            }
+            if ("desktop-rename".equals(nameDialogType)) {
+                if (nameDialogSourcePath == null || nameDialogSourcePath.equals(virtualPath)) {
+                    closeNameDialog();
+                    return;
+                }
+                ClientPlayNetworking.send(new ComputerActionPayload(
+                        computerPos, "desktop_move", nameDialogSourcePath, virtualPath));
+                for (RobOSWindow open : new ArrayList<>(windows)) {
+                    if (open.filePath.equals(nameDialogSourcePath)
+                            || open.filePath.startsWith(nameDialogSourcePath + "/")) closeWindow(open);
+                }
+                status = "MOVING " + nameDialogSourcePath;
+                closeNameDialog();
+                return;
+            }
+            if ("desktop-file".equals(nameDialogType)) {
+                pendingRobotRoot = "desktop";
+                pendingOpenFile = virtualPath;
+                ClientPlayNetworking.send(new ComputerActionPayload(
+                        computerPos, "desktop_create_file", virtualPath, ""));
+                status = "CREATING " + name;
+            } else {
+                ClientPlayNetworking.send(new ComputerActionPayload(
+                        computerPos, "desktop_create_dir", virtualPath, ""));
+                status = "CREATING FOLDER " + name;
+            }
+            closeNameDialog();
+            return;
+        }
+
         if (name.isBlank() || name.equals(".") || name.equals("..") ||
                 !name.matches("[A-Za-z0-9 _.-]{1,64}")) {
             status = "INVALID NAME";
@@ -1685,7 +1828,10 @@ public final class RobOSScreen extends Screen {
         graphics.fill(x - 2, y - 2, x + 264, y + 126, 0xB0000000);
         graphics.fill(x, y, x + 260, y + 122, 0xF00B1C2B);
         graphics.fill(x, y, x + 260, y + 2, RobOSTheme.CYAN);
-        String title = "fleet-group".equals(nameDialogType) ? "CREATE FLEET GROUP"
+        String title = "desktop-file".equals(nameDialogType) ? "CREATE DESKTOP FILE"
+                : "desktop-folder".equals(nameDialogType) ? "CREATE DESKTOP FOLDER"
+                : "desktop-rename".equals(nameDialogType) ? "RENAME / MOVE DESKTOP ITEM"
+                : "fleet-group".equals(nameDialogType) ? "CREATE FLEET GROUP"
                 : "fleet-role".equals(nameDialogType) ? "SAVE FLEET ROLE"
                 : "flow-parameter".equals(nameDialogType) ? "EDIT NODE PARAMETER"
                 : "flow-search".equals(nameDialogType) ? "SEARCH FLOW NODES"
@@ -1694,7 +1840,10 @@ public final class RobOSScreen extends Screen {
                 : "flow-export".equals(nameDialogType) ? "EXPORT PYTHON FILE"
                 : nameDialogType.equals("folder") ? "CREATE FOLDER" : "CREATE FILE";
         graphics.text(font, title, x + 12, y + 12, RobOSTheme.CYAN, false);
-        String label = "fleet-group".equals(nameDialogType) ? "Group name (selected robots are saved)"
+        String label = "desktop-file".equals(nameDialogType) ? "Name with .txt, .py, .json or .md extension"
+                : "desktop-folder".equals(nameDialogType) ? "New folder name"
+                : "desktop-rename".equals(nameDialogType) ? "New name (drag items between folders to move)"
+                : "fleet-group".equals(nameDialogType) ? "Group name (selected robots are saved)"
                 : "fleet-role".equals(nameDialogType) ? "Role|minimum battery %|upgrade IDs (scanner,long_arm)"
                 : "flow-parameter".equals(nameDialogType) ? "Value (validated by node type)"
                 : "flow-search".equals(nameDialogType) ? "Filter by node name, ID or description"
@@ -2277,7 +2426,8 @@ public final class RobOSScreen extends Screen {
         int x = window.x + 12, y = window.y + 37, right = window.x + window.width - 12;
         graphics.text(font, window.currentDirectory.isEmpty() ? window.robotName : window.robotName + " / " + window.currentDirectory,
                 x, y, RobOSTheme.CYAN, false);
-        drawActionButton(graphics, right - 76, y - 4, 76, "NEW FLOW", RobOSTheme.CYAN_DIM);
+        drawActionButton(graphics, right - 76, y - 4, 76,
+                "desktop".equals(window.robotRoot) ? "NEW FILE" : "NEW FLOW", RobOSTheme.CYAN_DIM);
         graphics.fill(x, y + 15, right, y + 16, RobOSTheme.BORDER);
         if (!window.currentDirectory.isEmpty()) {
             graphics.text(font, "←  ..", x, y + 22, RobOSTheme.AMBER, false);
@@ -2314,8 +2464,10 @@ public final class RobOSScreen extends Screen {
         graphics.text(font, window.filePath, window.x + 12, window.y + 36, RobOSTheme.CYAN, false);
         int y = window.y + window.height - 29;
         drawActionButton(graphics, window.x + 10, y, 48, "SAVE", RobOSTheme.CYAN_DIM);
-        drawActionButton(graphics, window.x + 64, y, 48, "RUN", RobOSTheme.GREEN);
-        drawActionButton(graphics, window.x + 118, y, 48, "STOP", RobOSTheme.AMBER);
+        if (!"desktop".equals(window.robotRoot)) {
+            drawActionButton(graphics, window.x + 64, y, 48, "RUN", RobOSTheme.GREEN);
+            drawActionButton(graphics, window.x + 118, y, 48, "STOP", RobOSTheme.AMBER);
+        }
         graphics.text(font, shorten(window.status, window.width - 190), window.x + 178, y + 5,
                 window.status.startsWith("ERROR") ? RobOSTheme.RED : RobOSTheme.MUTED, false);
     }
@@ -2851,11 +3003,14 @@ public final class RobOSScreen extends Screen {
 
     private void openLoadedFile(String root, String file, String content, String newStatus) {
         RobotInfo robot = findRobot(root);
-        String name = robot == null ? root == null ? "Robot" : root : robot.name();
+        String name = "desktop".equals(root) ? "My Files"
+                : robot == null ? root == null ? "Robot" : root : robot.name();
         RobOSWindow.Type type;
         if (file.endsWith("/logs/latest.log")) type = RobOSWindow.Type.LOGS;
-        else if (file.endsWith(".py")) type = RobOSWindow.Type.EDITOR;
-        else if (file.endsWith(".rflow")) type = RobOSWindow.Type.FLOW;
+        else if (file.endsWith(".py") || ("desktop".equals(root)
+                && (file.endsWith(".txt") || file.endsWith(".json") || file.endsWith(".md")))) {
+            type = RobOSWindow.Type.EDITOR;
+        } else if (file.endsWith(".rflow")) type = RobOSWindow.Type.FLOW;
         else type = RobOSWindow.Type.FILE_VIEWER;
 
         RobOSWindow existing = windows.stream()
@@ -2904,13 +3059,15 @@ public final class RobOSScreen extends Screen {
         pendingOpenFile = root + "/" + relativePath;
         status = "OPENING " + relativePath;
         ClientPlayNetworking.send(new ComputerActionPayload(
-                computerPos, "open", pendingOpenFile, ""
+                computerPos, "desktop".equals(root) ? "desktop_open" : "open", pendingOpenFile, ""
         ));
     }
 
     private void sendAction(String action, RobOSWindow window, String code) {
         if (window == null || window.filePath.isBlank()) return;
-        ClientPlayNetworking.send(new ComputerActionPayload(computerPos, action, window.filePath,
+        String serverAction = "desktop".equals(window.robotRoot) && "save".equals(action)
+                ? "desktop_save" : action;
+        ClientPlayNetworking.send(new ComputerActionPayload(computerPos, serverAction, window.filePath,
                 code == null ? "" : code));
     }
 
@@ -2934,11 +3091,26 @@ public final class RobOSScreen extends Screen {
         switch (icon.type) {
             case ROBOT -> openRobotWorkspace(findRobot(icon.root));
             case COMPUTER -> openWindow(RobOSWindow.Type.HUB, "Robot Hub", null);
+            case FILES -> openDesktopWorkspace("");
+            case DESKTOP_FOLDER -> openDesktopWorkspace(icon.root.substring("desktop/".length()));
+            case DESKTOP_FILE -> requestFile("desktop", icon.root.substring("desktop/".length()));
             case TASK_MANAGER -> openTaskManager();
             case TERMINAL -> openWindow(RobOSWindow.Type.TERMINAL, "Terminal", null);
             case SYSTEM -> openWindow(RobOSWindow.Type.SYSTEM, "System Monitor", null);
             case HELP -> requestHelp();
         }
+    }
+
+    private void openDesktopWorkspace(String directory) {
+        RobOSWindow existing = windows.stream()
+                .filter(w -> w.type == RobOSWindow.Type.WORKSPACE && "desktop".equals(w.robotRoot))
+                .findFirst().orElse(null);
+        if (existing == null) existing = createWindow(RobOSWindow.Type.WORKSPACE, "My Files", "desktop");
+        existing.robotName = "My Files";
+        existing.currentDirectory = directory == null ? "" : directory;
+        existing.selectedFile = "";
+        existing.scrollLine = 0;
+        focusWindow(existing);
     }
 
     private void openTaskManager() {
@@ -3252,7 +3424,8 @@ public final class RobOSScreen extends Screen {
                     sendAction("save", window, window.editorCode);
                     return true;
                 }
-                if (inside(mx, my, window.x + 64, buttonY, 48, 18)) {
+                if (!"desktop".equals(window.robotRoot)
+                        && inside(mx, my, window.x + 64, buttonY, 48, 18)) {
                     window.editorCode = editorWidget.getValue();
                     window.lastSentCode = window.editorCode;
                     RobotMainProgramPolicy.EntryPoint entryPoint;
@@ -3268,7 +3441,8 @@ public final class RobOSScreen extends Screen {
                     sendAction(runAction, window, window.editorCode);
                     return true;
                 }
-                if (inside(mx, my, window.x + 118, buttonY, 48, 18)) {
+                if (!"desktop".equals(window.robotRoot)
+                        && inside(mx, my, window.x + 118, buttonY, 48, 18)) {
                     window.status = "STOPPING...";
                     sendAction("stop", window, "");
                     return true;
@@ -3288,7 +3462,11 @@ public final class RobOSScreen extends Screen {
 
             if (window.type == RobOSWindow.Type.WORKSPACE) {
                 if (left && inside(mx, my, window.x + window.width - 88, window.y + 33, 80, 21)) {
-                    createFlowFile(window);
+                    if ("desktop".equals(window.robotRoot)) {
+                        openNameDialog("desktop-file", "desktop", window.currentDirectory);
+                    } else {
+                        createFlowFile(window);
+                    }
                     return true;
                 }
                 if (!window.currentDirectory.isEmpty() &&
@@ -3318,8 +3496,8 @@ public final class RobOSScreen extends Screen {
                                 requestFile(window.robotRoot,
                                         file.path().substring((window.robotRoot + "/").length()));
                             }
-                        } else if (!file.directory() &&
-                                !file.path().equals(window.robotRoot + "/logs/latest.log")) {
+                        } else if ((!file.directory() || "desktop".equals(window.robotRoot))
+                                && !file.path().equals(window.robotRoot + "/logs/latest.log")) {
                             draggingFileWindowId = window.id;
                             draggingFilePath = file.path();
                             dragMouseX = mx;
@@ -3350,8 +3528,22 @@ public final class RobOSScreen extends Screen {
                             "Open robot files", "New file…", "New folder…", "Refresh"
                     ), List.of("open-robot-files", "new-file", "new-folder", "refresh"),
                             mx, my);
+                } else if (icon.type == DesktopIcon.Type.DESKTOP_FILE
+                        || icon.type == DesktopIcon.Type.DESKTOP_FOLDER) {
+                    contextMenuRobotRoot = "desktop";
+                    contextMenuPath = icon.root;
+                    contextMenuTargetDirectory = icon.type == DesktopIcon.Type.DESKTOP_FOLDER;
+                    String relative = relativeToRobot("desktop", icon.root);
+                    contextMenuDirectory = contextMenuTargetDirectory ? relative : parentDirectory(relative);
+                    List<String> labels = contextMenuTargetDirectory
+                            ? List.of("Open folder", "New file here…", "New folder here…", "Rename / move…", "Delete folder")
+                            : List.of("Open file", "Rename / move…", "Delete file");
+                    List<String> actions = contextMenuTargetDirectory
+                            ? List.of("desktop-open-selected-folder", "new-file", "new-folder", "desktop-rename", "desktop-delete")
+                            : List.of("open-selected", "desktop-rename", "desktop-delete");
+                    showContextMenu(icon.label, labels, actions, mx, my);
                 } else {
-                    contextMenuRobotRoot = lastWorkspaceRobotRoot;
+                    contextMenuRobotRoot = "desktop";
                     showContextMenu(icon.label, List.of("Open", "Refresh desktop"),
                             List.of("open-icon", "refresh"), mx, my);
                 }
@@ -3544,11 +3736,23 @@ public final class RobOSScreen extends Screen {
                     String rootPrefix = sourceWindow.robotRoot + "/";
                     String sourceRelative = draggingFilePath.startsWith(rootPrefix)
                             ? draggingFilePath.substring(rootPrefix.length()) : "";
-                    if (!sourceRelative.isBlank() && !targetDirectory.equals(sourceRelative)) {
-                        ClientPlayNetworking.send(new ComputerActionPayload(
-                                computerPos, "move", draggingFilePath, rootPrefix + targetDirectory
-                        ));
-                        status = "MOVING " + sourceRelative;
+                    if (!sourceRelative.isBlank()) {
+                        if ("desktop".equals(sourceWindow.robotRoot)) {
+                            String itemName = sourceRelative.substring(sourceRelative.lastIndexOf('/') + 1);
+                            String targetRelative = targetDirectory.isBlank()
+                                    ? itemName : targetDirectory + "/" + itemName;
+                            if (!targetRelative.equals(sourceRelative)) {
+                                ClientPlayNetworking.send(new ComputerActionPayload(
+                                        computerPos, "desktop_move", draggingFilePath, rootPrefix + targetRelative
+                                ));
+                                status = "MOVING " + sourceRelative;
+                            }
+                        } else if (!targetDirectory.equals(sourceRelative)) {
+                            ClientPlayNetworking.send(new ComputerActionPayload(
+                                    computerPos, "move", draggingFilePath, rootPrefix + targetDirectory
+                            ));
+                            status = "MOVING " + sourceRelative;
+                        }
                     }
                     break;
                 }
@@ -3768,6 +3972,8 @@ public final class RobOSScreen extends Screen {
     private int appAccent(DesktopIcon.Type type) {
         return switch (type) {
             case COMPUTER -> RobOSTheme.CYAN;
+            case FILES, DESKTOP_FOLDER -> RobOSTheme.AMBER;
+            case DESKTOP_FILE -> RobOSTheme.CYAN;
             case TASK_MANAGER -> RobOSTheme.accent("blue");
             case TERMINAL -> RobOSTheme.GREEN;
             case SYSTEM -> RobOSTheme.accent("purple");

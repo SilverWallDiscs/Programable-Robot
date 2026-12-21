@@ -1,6 +1,7 @@
 package dev.silverwall.programmablerobot.gametest;
 
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
+import dev.silverwall.programmablerobot.block.ComputerDesktopFileSystem;
 import dev.silverwall.programmablerobot.automation.RobotFleetDeliveryTransaction;
 import dev.silverwall.programmablerobot.automation.RobotFleetCoordinator;
 import dev.silverwall.programmablerobot.automation.RobotFleetLeaseRegistry;
@@ -517,6 +518,45 @@ public final class RobOSExplorerGameTests {
         if (stoppedEntry == null || !"STOPPED".equals(stoppedEntry.get("state").getAsString())) {
             throw new AssertionError("Task Manager did not reflect Fleet runtime termination.");
         }
+        helper.succeed();
+    }
+
+    @GameTest(maxTicks = 40)
+    public void computerDesktopFilesystemIsIsolatedFromRobotWorkspaces(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos computerPos = helper.absolutePos(new BlockPos(1, 1, 1));
+        ComputerBlockEntity computer = placeComputer(level, computerPos);
+        UUID owner = UUID.randomUUID();
+        RobotEntity robot = spawnRobot(level, computerPos, 2.5D, 0.0D, 2.5D,
+                owner, false, "DesktopIsolationRobot");
+
+        ComputerDesktopFileSystem desktop = computer.getDesktopFileSystem();
+        if (!desktop.createDirectory("desktop/projects")
+                || !desktop.createDirectory("desktop/projects/notes")
+                || !desktop.createFile("desktop/projects/notes/readme.txt")
+                || !desktop.saveFile("desktop/projects/notes/readme.txt", "Computer-owned notes")) {
+            throw new AssertionError("Computer desktop filesystem rejected a valid create/save sequence.");
+        }
+
+        String snapshot = computer.getExplorerEntries(level, owner);
+        if (!snapshot.contains("D|desktop" + (char) 10)
+                || !snapshot.contains("D|desktop/projects" + (char) 10)
+                || !snapshot.contains("F|desktop/projects/notes/readme.txt" + (char) 10)) {
+            throw new AssertionError("Computer desktop files were not included in the authorized explorer snapshot.");
+        }
+        if (!"Computer-owned notes".equals(desktop.readFile("desktop/projects/notes/readme.txt"))) {
+            throw new AssertionError("Computer desktop filesystem did not retain the saved file contents.");
+        }
+        if (robot.getProgramFile("projects/notes/readme.txt") != null
+                || robot.getProgramFile("desktop/projects/notes/readme.txt") != null) {
+            throw new AssertionError("Computer desktop files leaked into the robot-owned workspace.");
+        }
+        if (desktop.createFile("../robot/main.py")
+                || desktop.saveFile("desktop/projects/notes/readme.txt", "x".repeat(
+                        ComputerDesktopFileSystem.MAX_FILE_CHARACTERS + 1))) {
+            throw new AssertionError("Computer desktop filesystem accepted an unsafe path or oversized file.");
+        }
+
         helper.succeed();
     }
 

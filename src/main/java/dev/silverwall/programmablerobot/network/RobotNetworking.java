@@ -80,6 +80,12 @@ public final class RobotNetworking {
             String action = payload.action();
             String file = payload.file();
 
+            // Computer-owned desktop files use their own namespace and never resolve to a robot.
+            if (action.startsWith("desktop_")) {
+                handleDesktopAction(player, level, computer, payload);
+                return;
+            }
+
             if (action.equals("task_snapshot")) {
                 sendTaskManagerSnapshot(player, level, computer,
                         "force".equals(payload.code()));
@@ -419,6 +425,69 @@ public final class RobotNetworking {
                 send(player, level, computer, activeFile, content == null ? "" : content, "DELETED " + route.path());
             }
         });
+    }
+
+    private static void handleDesktopAction(ServerPlayer player, ServerLevel level,
+                                             ComputerBlockEntity computer, ComputerActionPayload payload) {
+        if (player == null || level == null || computer == null || payload == null) return;
+        dev.silverwall.programmablerobot.block.ComputerDesktopFileSystem filesystem =
+                computer.getDesktopFileSystem();
+        String path = payload.file();
+        String code = payload.code() == null ? "" : payload.code();
+
+        switch (payload.action()) {
+            case "desktop_open" -> {
+                String current = filesystem.readFile(path);
+                if (current == null) {
+                    send(player, level, computer, path, "", "DESKTOP FILE OPEN FAILED: NOT FOUND");
+                    return;
+                }
+                send(player, level, computer, path, current, "DESKTOP FILE OPENED");
+            }
+            case "desktop_save" -> {
+                if (!filesystem.saveFile(path, code)) {
+                    String existing = filesystem.readFile(path);
+                    send(player, level, computer, path, existing == null ? "" : existing,
+                            "DESKTOP SAVE FAILED: CHECK PATH OR STORAGE LIMIT");
+                    return;
+                }
+                computer.setChanged();
+                send(player, level, computer, path, filesystem.readFile(path), "DESKTOP FILE SAVED");
+            }
+            case "desktop_create_file" -> {
+                if (!filesystem.createFile(path)) {
+                    send(player, level, computer, path, "", "DESKTOP CREATE FAILED: INVALID PATH OR FILE EXISTS");
+                    return;
+                }
+                computer.setChanged();
+                send(player, level, computer, path, "", "DESKTOP FILE CREATED");
+            }
+            case "desktop_create_dir" -> {
+                if (!filesystem.createDirectory(path)) {
+                    send(player, level, computer, "desktop", "", "DESKTOP FOLDER CREATE FAILED: INVALID PATH OR FOLDER EXISTS");
+                    return;
+                }
+                computer.setChanged();
+                send(player, level, computer, "desktop", "", "DESKTOP FOLDER CREATED");
+            }
+            case "desktop_delete" -> {
+                if (!filesystem.deletePath(path)) {
+                    send(player, level, computer, "desktop", "", "DESKTOP DELETE FAILED: ITEM NOT FOUND");
+                    return;
+                }
+                computer.setChanged();
+                send(player, level, computer, "desktop", "", "DESKTOP ITEM DELETED");
+            }
+            case "desktop_move" -> {
+                if (!filesystem.movePath(path, code)) {
+                    send(player, level, computer, "desktop", "", "DESKTOP MOVE FAILED: INVALID DESTINATION OR ITEM NOT FOUND");
+                    return;
+                }
+                computer.setChanged();
+                send(player, level, computer, "desktop", "", "DESKTOP ITEM MOVED");
+            }
+            default -> send(player, level, computer, "desktop", "", "UNKNOWN DESKTOP ACTION");
+        }
     }
 
     private static void launchFlow(ServerPlayer player, ServerLevel level,
