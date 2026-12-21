@@ -63,6 +63,8 @@ final class RobOSMinesweeperTest {
     void mineHitEndsTheGameAndFreezesTheTimer() {
         RobOSMinesweeper game = new RobOSMinesweeper(new Random(92));
         assertTrue(game.reveal(4, 4));
+        for (int i = 0; i < 45; i++) game.tick();
+        assertEquals(2, game.elapsedSeconds());
         int mineRow = -1, mineColumn = -1;
         for (int row = 0; row < game.rows() && mineRow < 0; row++) {
             for (int column = 0; column < game.columns(); column++) {
