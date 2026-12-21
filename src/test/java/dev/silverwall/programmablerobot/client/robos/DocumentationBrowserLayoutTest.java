@@ -98,12 +98,31 @@ final class DocumentationBrowserLayoutTest {
     }
 
     @Test
-    void documentationUsesOneBalancedWindowScissorInsteadOfNestedPaneClips() throws Exception {
+    void documentationDoesNotDependOnExtractorScissorForArticleText() throws Exception {
         String source = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/client/java/dev/silverwall/programmablerobot/client/robos/DocumentationBrowser.java"));
-        assertEquals(1, countOccurrences(source, "enableScissor("));
-        assertEquals(1, countOccurrences(source, "disableScissor("));
-        assertTrue(source.contains("finally {\n            graphics.disableScissor();"));
+        assertEquals(0, countOccurrences(source, "enableScissor("));
+        assertEquals(0, countOccurrences(source, "disableScissor("));
+        assertTrue(source.contains("fullyVisible(clip, blockStart, blockHeight)"));
+    }
+
+    @Test
+    void clickingSidebarEntryChangesArticleAndSearchKeepsAcceptingTypedText() {
+        RobOSWindow window = window(90, 70);
+        window.docsPageId = "overview";
+        window.docsContentScroll = 240;
+        window.docsHitTargets.add(new DocumentationBrowser.HitTarget(
+                250, 180, 120, 18, "page", "quick-start"));
+
+        assertTrue(DocumentationBrowser.mouseClicked(window, 270, 188));
+        assertEquals("quick-start", window.docsPageId);
+        assertEquals(0, window.docsContentScroll);
+
+        var search = DocumentationBrowserLayout.calculate(window).search();
+        assertTrue(DocumentationBrowser.mouseClicked(window, search.left() + 12, search.top() + 8));
+        assertTrue(window.docsSearchFocused);
+        DocumentationBrowser.appendSearchText(window, "move_to");
+        assertEquals("move_to", window.docsSearchQuery);
     }
 
     @Test

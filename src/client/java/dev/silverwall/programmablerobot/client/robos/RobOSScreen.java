@@ -3848,8 +3848,10 @@ public final class RobOSScreen extends Screen {
         }
         focusedWindowId = window.id;
         startMenuOpen = false;
-        if (!wasFocused) refreshEditorWidget();
-        clearForeignWidgetsForDocumentation();
+        if (!wasFocused) {
+            refreshEditorWidget();
+            clearForeignWidgetsForDocumentation();
+        }
     }
 
     private void saveFocusedEditorIfDirty() {

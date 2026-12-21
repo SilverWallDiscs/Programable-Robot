@@ -55,13 +55,9 @@ final class DocumentationBrowser {
         window.docsHeadingOffsets.clear();
         window.docsPageContentHeight = 0;
 
-        // Keep one stable clip for the entire extracted documentation surface.
-        // Pane hit targets are clipped geometrically by addHitTarget; content text
-        // already wraps to its column and must not push nested scissors.
-        graphics.enableScissor(layout.windowClip().left(), layout.windowClip().top(),
-                layout.windowClip().right(), layout.windowClip().bottom());
-        try {
-            graphics.fill(x, y, x + w, y + layout.browser().height(), 0xFF0E1114);
+        // Do not rely on GuiGraphicsExtractor's scissor stack here: this screen uses
+        // a transformed desktop coordinate space. Each pane culls its own rows/blocks.
+        graphics.fill(x, y, x + w, y + layout.browser().height(), 0xFF0E1114);
         graphics.fill(x, y, x + w, y + headerH, 0xFF202631);
         graphics.fill(x, y + headerH - 1, x + w, y + headerH, RobOSTheme.BORDER);
 
@@ -106,11 +102,8 @@ final class DocumentationBrowser {
         drawContent(graphics, font, window, page, layout);
         if (!layout.toc().isEmpty()) drawToc(graphics, font, window, page, layout);
 
-            if (window.docsSearchFocused) {
-                drawSearchResults(graphics, font, window, layout);
-            }
-        } finally {
-            graphics.disableScissor();
+        if (window.docsSearchFocused) {
+            drawSearchResults(graphics, font, window, layout);
         }
     }
 
@@ -187,28 +180,35 @@ final class DocumentationBrowser {
         int x = panel.left();
         int y = panel.top();
         int width = panel.width();
-        int height = panel.height();
         int pad = 18;
         int innerX = x + pad;
         int innerW = Math.max(1, width - pad * 2);
         List<Block> blocks = parseBlocks(page.content());
 
-        // Measure from the same wrapping/layout rules used by the renderer.
-        // This prevents tables and paragraphs from drifting into the next block.
         window.docsPageContentHeight = measurePageHeight(font, page, blocks, innerW);
         int maxScroll = DocumentationBrowserLayout.maxScroll(window.docsPageContentHeight, clip.height());
         window.docsContentScroll = clamp(window.docsContentScroll, 0, maxScroll);
         int scroll = window.docsContentScroll;
 
-        graphics.text(font, page.category().toUpperCase(Locale.ROOT), innerX,
-                y + 14 - scroll, RobOSTheme.CYAN, false);
+        int categoryY = y + 14 - scroll;
+        if (fullyVisible(clip, categoryY, 10)) {
+            graphics.text(font, page.category().toUpperCase(Locale.ROOT), innerX,
+                    categoryY, RobOSTheme.CYAN, false);
+        }
+
         int cursorY = y + 34 - scroll;
-        graphics.text(font, shorten(font, page.title(), innerW), innerX, cursorY,
-                RobOSTheme.TEXT, false);
+        if (fullyVisible(clip, cursorY, 11)) {
+            graphics.text(font, shorten(font, page.title(), innerW), innerX, cursorY,
+                    RobOSTheme.TEXT, false);
+        }
         cursorY += 23;
-        cursorY = drawWrappedText(graphics, font, page.summary(), innerX, cursorY,
-                innerW, RobOSTheme.MUTED, 11, null, window);
-        cursorY += 10;
+
+        int summaryHeight = wrap(font, page.summary(), innerW).size() * 11;
+        if (fullyVisible(clip, cursorY, summaryHeight)) {
+            drawWrappedText(graphics, font, page.summary(), innerX, cursorY,
+                    innerW, RobOSTheme.MUTED, 11, null, window);
+        }
+        cursorY += summaryHeight + 10;
 
         for (Block block : blocks) {
             int blockStart = cursorY;
@@ -216,6 +216,16 @@ final class DocumentationBrowser {
                 String headingText = cleanInline(block.text());
                 window.docsHeadingOffsets.put(headingText,
                         Math.max(0, blockStart - y + scroll));
+            }
+
+            int blockHeight = measureBlockHeight(font, block, innerW);
+            if (!fullyVisible(clip, blockStart, blockHeight)) {
+                cursorY += blockHeight;
+                continue;
+            }
+
+            if (block.kind().equals("heading")) {
+                String headingText = cleanInline(block.text());
                 int size = block.level() == 2 ? 16 : 13;
                 graphics.text(font, shorten(font, headingText, innerW), innerX, cursorY,
                         block.level() == 2 ? RobOSTheme.TEXT : RobOSTheme.CYAN, false);
@@ -262,6 +272,10 @@ final class DocumentationBrowser {
             }
         }
         drawContentScrollbar(graphics, window, clip);
+    }
+
+    private static boolean fullyVisible(DocumentationBrowserLayout.Rect viewport, int top, int height) {
+        return height >= 0 && top >= viewport.top() && top + height <= viewport.bottom();
     }
 
     private static void drawContentScrollbar(GuiGraphicsExtractor graphics, RobOSWindow window,
