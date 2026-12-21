@@ -55,9 +55,13 @@ final class DocumentationBrowser {
         window.docsHeadingOffsets.clear();
         window.docsPageContentHeight = 0;
 
-        // The parent RobOS window clips the entire app. These fills also ensure
-        // no old desktop/tutorial pixels can show through the documentation panes.
-        graphics.fill(x, y, x + w, y + layout.browser().height(), 0xFF0E1114);
+        // Keep one stable clip for the entire extracted documentation surface.
+        // Pane hit targets are clipped geometrically by addHitTarget; content text
+        // already wraps to its column and must not push nested scissors.
+        graphics.enableScissor(layout.windowClip().left(), layout.windowClip().top(),
+                layout.windowClip().right(), layout.windowClip().bottom());
+        try {
+            graphics.fill(x, y, x + w, y + layout.browser().height(), 0xFF0E1114);
         graphics.fill(x, y, x + w, y + headerH, 0xFF202631);
         graphics.fill(x, y + headerH - 1, x + w, y + headerH, RobOSTheme.BORDER);
 
@@ -102,9 +106,11 @@ final class DocumentationBrowser {
         drawContent(graphics, font, window, page, layout);
         if (!layout.toc().isEmpty()) drawToc(graphics, font, window, page, layout);
 
-        if (window.docsSearchFocused) {
-            drawSearchResults(graphics, font, window, layout);
-        }
+            if (window.docsSearchFocused) {
+                drawSearchResults(graphics, font, window, layout);
+            }
+        } finally {
+            }
     }
 
     private static Page currentPage(RobOSWindow window) {
@@ -139,7 +145,6 @@ final class DocumentationBrowser {
         window.docsSidebarScroll = clamp(window.docsSidebarScroll, 0, window.docsSidebarMaxScroll);
         int startY = y + 28 - window.docsSidebarScroll;
 
-        graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
         for (int index = 0; index < rows.size(); index++) {
             NavigationRow row = rows.get(index);
             int rowY = startY + index * ROW;
@@ -158,7 +163,6 @@ final class DocumentationBrowser {
                         "page", row.page().id());
             }
         }
-        graphics.disableScissor();
     }
 
     private record NavigationRow(String label, Page page) { }
@@ -194,7 +198,6 @@ final class DocumentationBrowser {
         window.docsContentScroll = clamp(window.docsContentScroll, 0, maxScroll);
         int scroll = window.docsContentScroll;
 
-        graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
         graphics.text(font, page.category().toUpperCase(Locale.ROOT), innerX,
                 y + 14 - scroll, RobOSTheme.CYAN, false);
         int cursorY = y + 34 - scroll;
@@ -257,7 +260,6 @@ final class DocumentationBrowser {
             }
         }
         drawContentScrollbar(graphics, window, clip);
-        graphics.disableScissor();
     }
 
     private static void drawContentScrollbar(GuiGraphicsExtractor graphics, RobOSWindow window,
@@ -591,7 +593,6 @@ final class DocumentationBrowser {
         int maxScroll = Math.max(0, headings.size() - visibleRows);
         window.docsTocScroll = clamp(window.docsTocScroll, 0, maxScroll);
 
-        graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
         for (int i = window.docsTocScroll; i < headings.size(); i++) {
             String heading = headings.get(i);
             int rowY = panel.top() + 34 + (i - window.docsTocScroll) * 19;
@@ -648,7 +649,20 @@ final class DocumentationBrowser {
         }
     }
 
+    static boolean focusSearchAt(RobOSWindow window, double mouseX, double mouseY) {
+        DocumentationBrowserLayout.Rect search =
+                DocumentationBrowserLayout.calculate(window).search();
+        if (!search.contains(mouseX, mouseY)) return false;
+        if (!window.docsSearchQuery.isBlank() && mouseX >= search.right() - 22) {
+            window.docsSearchQuery = "";
+        }
+        window.docsSearchFocused = true;
+        window.docsSearchSelection = 0;
+        return true;
+    }
+
     static boolean mouseClicked(RobOSWindow window, double mouseX, double mouseY) {
+        if (focusSearchAt(window, mouseX, mouseY)) return true;
         for (int i = window.docsHitTargets.size() - 1; i >= 0; i--) {
             HitTarget target = window.docsHitTargets.get(i);
             if (mouseX < target.x() || mouseY < target.y()

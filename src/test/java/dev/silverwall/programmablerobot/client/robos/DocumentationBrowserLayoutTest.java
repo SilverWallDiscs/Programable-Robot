@@ -72,6 +72,26 @@ final class DocumentationBrowserLayoutTest {
     }
 
     @Test
+    void searchFieldFocusUsesCurrentWindowGeometryAndClearHitbox() {
+        RobOSWindow window = window(90, 70);
+        DocumentationBrowserLayout.Rect search =
+                DocumentationBrowserLayout.calculate(window).search();
+        window.docsSearchQuery = "robot movement";
+
+        assertTrue(DocumentationBrowser.focusSearchAt(window,
+                search.left() + 10, search.top() + 8));
+        assertTrue(window.docsSearchFocused);
+        assertEquals("robot movement", window.docsSearchQuery);
+
+        assertTrue(DocumentationBrowser.focusSearchAt(window,
+                search.right() - 8, search.top() + 8));
+        assertTrue(window.docsSearchFocused);
+        assertEquals("", window.docsSearchQuery);
+        assertFalse(DocumentationBrowser.focusSearchAt(window,
+                search.left() - 1, search.top() + 8));
+    }
+
+    @Test
     void pythonDocumentationBlocksUseTheSharedRobosTokenizer() {
         assertTrue(DocumentationBrowser.isPythonCodeLanguage("python"));
         assertTrue(DocumentationBrowser.isPythonCodeLanguage("py"));

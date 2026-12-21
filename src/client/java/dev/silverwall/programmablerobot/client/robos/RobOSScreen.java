@@ -773,7 +773,6 @@ public final class RobOSScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
-        clearForeignWidgetsForDocumentation();
         graphics.pose().pushMatrix();
         graphics.pose().scale((float) (1.0D / uiCoordinateScale()), (float) (1.0D / uiCoordinateScale()));
         if (isBooting()) {
@@ -986,16 +985,7 @@ public final class RobOSScreen extends Screen {
             case WORKSPACE -> drawWorkspace(graphics, window);
             case EDITOR -> drawEditorFrame(graphics, window);
             case FLOW -> drawFlowEditor(graphics, window);
-            case DOCUMENTATION -> {
-                // Clip the whole app to the current window interior. Inner sidebar,
-                // article and TOC scissors are nested inside this window-relative clip.
-                graphics.enableScissor(x + 1, y + TITLE_HEIGHT, x + w - 1, y + h - 1);
-                try {
-                    DocumentationBrowser.draw(graphics, font, window);
-                } finally {
-                    graphics.disableScissor();
-                }
-            }
+            case DOCUMENTATION -> DocumentationBrowser.draw(graphics, font, window);
             case SETTINGS -> drawSettings(graphics, window);
             case LOGS -> drawLogs(graphics, window);
             case FILE_VIEWER -> drawFileViewer(graphics, window);
