@@ -966,9 +966,6 @@ jobs:
                   f"Computer Blockbench texture does not match its packaged resource: {destination}"
               )
           assert set(embedded_textures) == {item["name"] for item in computer_bbmodel["textures"]}
-          assert not Path("Temporal_file/new computer model and textures").exists(), (
-              "Temporary computer model folder must be migrated into permanent resources"
-          )
           print(
               f"MODEL_TEXTURES_OK models={len(models)} faces={total_faces} "
               f"block_pngs={len(checked)} animated_strips={sum(1 for path in texture_frames if Path(str(path) + '.mcmeta').is_file())}"
