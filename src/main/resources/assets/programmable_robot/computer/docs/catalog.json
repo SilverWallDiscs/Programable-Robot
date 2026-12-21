@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "pages": [
+    {
+      "id": "overview",
+      "title": "Documentation overview",
+      "category": "Start here",
+      "summary": "The offline handbook for Programmable Robot and RobOS.",
+      "content": "# RobOS Documentation\n\nWelcome to the **RobOS offline handbook**. Everything here is bundled with the mod: no external browser, Internet connection or website is required.\n\nRobOS gives programmable robots a Python workspace, visual Flow editor, world and inventory APIs, optional upgrades, automation, Robot Fleet coordination and an in-process Model Context Protocol (MCP) endpoint.\n\n> [!TIP] Start with the quick start. Use the search field to find any function, upgrade, node, tutorial or subsystem.\n\n## Handbook\n\n- [Quick start](quick-start) — place the computer, connect a robot and run a Python program.\n- [Python Robot API](api-reference) — supported names, signatures, overloads, return values and requirements.\n- [Upgrade database](upgrades) — all 15 modules and their effects.\n- [Tutorial path](tutorial-index) — ten lessons from first program to Flow entry points.\n- [Example programs](examples-index) — seven complete starting points.\n- [RobOS Flow](flow-guide) — visual programming, reusable subworkflows and debugging.\n- [Robot Fleet](fleet-guide) — groups, roles, reliable batch assignments and leases.\n- [MCP integration](mcp-guide) — optional local MCP endpoint and security model.\n- [Administration](administration) — permissions, Security Lock and server settings.\n- [Troubleshooting](troubleshooting) — common program and connection failures.\n\n## Important security model\n\nRobot programs execute on the authoritative Minecraft server. The mod checks player access, Security Lock ownership, computer range, loaded chunks, battery and upgrade requirements. The documentation app does not grant permissions or bypass those checks.\n\n## Where the documentation comes from\n\nThe legacy RTF handbook, ten RTF tutorials and seven RTF examples remain packaged for compatibility. Their useful content is migrated into searchable pages here. Python signatures are derived from the exported Robot API, and Flow node documentation is rendered from the live node registry."
+    },
+    {
+      "id": "quick-start",
+      "title": "Quick start",
+      "category": "Start here",
+      "summary": "Connect a robot, edit main.py and verify the first run.",
+      "content": "# Quick start\n\n## 1. Place the RobOS computer\n\nPlace the two-block Computer workstation and right-click its keyboard/body or monitor. Both halves open the same RobOS desktop and computer-owned files.\n\n## 2. Add a robot\n\nPlace a Programmable Robot within normal computer range, or summon one for testing:\n\n```mcfunction\n/summon programmable_robot:robot\n```\n\nWithout ANTENNA, the computer discovers robots within 3 blocks. ANTENNA raises this to 35 blocks. The robot must be loaded and pass the normal access checks.\n\n## 3. Open its workspace\n\nOpen Robot Hub or the robot's desktop icon, then select its folder. Each robot owns its own `main.py`, `modules/`, `config/` and `logs/latest.log`.\n\n## 4. Edit main.py\n\n```python\nname(\"Mochi\")\nprint(\"Hello! I am\", name())\nprint(\"Battery:\", battery())\n```\n\nUse **SAVE**, then **RUN**. Python `print()` output is written to the robot's `logs/latest.log`; it does not send a public chat message.\n\n## 5. Read the log and stop safely\n\nOpen `logs/latest.log` to inspect output, status and errors. Use **STOP** to request the running program to stop. Add `sleep(0.2)` pauses in repeated actions so the worker remains responsive.\n\n## Next steps\n\n- [Movement and navigation](api-movement)\n- [Sensors and perception](api-perception)\n- [World interaction](api-world)\n- [Tutorial 01: first program](tutorial-01)\n- [Complete patrol example](example-01)"
+    },
+    {
+      "id": "api-reference",
+      "title": "Python Robot API reference",
+      "category": "Python API",
+      "summary": "The Robot API exported names, runtime aliases and actual method signatures.",
+      "content": "# Python Robot API reference\n\nThe Python runtime installs convenience functions in the program's global namespace. They delegate to the server-side `RobotApi`. This is not a general-purpose shell: arbitrary Java class access, host filesystem access and operating-system commands are not exposed.\n\n## Function groups\n\n- [Movement and navigation](api-movement)\n- [Sensors and perception](api-perception)\n- [World interaction](api-world)\n- [Inventory and containers](api-inventory)\n- [Files, modules and output](api-files)\n- [Status and automation](api-automation)\n- [GPS, routes and recovery](api-navigation)\n- [Network downloads](api-network)\n\n## Python names\n\n| Name | Purpose |\n|---|---|\n| `move`, `walk_force`, `look`, `looking`, `jump`, `move_to`, `follow_path` | Movement and sight |\n| `jetpack`, `up`, `down`, `fix_position` | Vertical movement and alignment |\n| `hit`, `break_block`, `mine`, `use`, `place_block`, `harvest`, `plant`, `home` | World actions |\n| `detect`, `inspect`, `can_move`, `scan_entities`, `scan_blocks`, `surround`, `coords` | Sensors |\n| `battery`, `ischarging`, `sit`, `dance`, `wander`, `stop_wander` | Status and autonomous behavior |\n| `inv`, `has`, `has_item`, `has_items`, `equip`, `drop`, `transfer`, `craft` | Inventory |\n| `read_file`, `print`, `log`, `say`, `name`, `sleep` | Files and output |\n| `retry_action`, `recover`, `gps_mark`, `gps_get`, `gps_list`, `route_begin`, `route_add`, `route_follow`, `route_clear`, `route_list` | Recovery and navigation data |\n| `wget`, `pastebin` | Bounded public HTTPS text downloads |\n\nNormal Python features are available, including functions, variables, loops, conditionals, lists, dictionaries and imports. `print()` is Python's normal built-in, connected to the robot log.\n\n## Runtime-exported Java signatures\n\nThe API reference section below is appended from methods annotated with `@HostAccess.Export` on the actual `RobotApi` class. Every overload is listed. JSON bridge helpers are included for maintainers; in Python, prefer the wrappers that return native dictionaries and lists.\n\n[Browse the live exported signatures](api-signatures)"
+    },
+    {
+      "id": "api-signatures",
+      "title": "Exported RobotApi signatures",
+      "category": "Python API",
+      "summary": "Signatures generated from @HostAccess.Export methods.",
+      "content": "# Exported RobotApi signatures\n\nThis page is generated when the documentation catalog is loaded. It reflects public methods on `RobotApi` annotated with `@HostAccess.Export`, including overloads.\n\nThe signature list is never maintained as a separate hard-coded API catalogue. If a method is added, removed or changes parameters, the generated reference changes with it.\n\n> [!NOTE] These are Java host signatures. The Python runtime often exposes a snake_case wrapper or alias. See the API group pages for Python usage and return behavior."
+    },
+    {
+      "id": "api-movement",
+      "title": "Movement and navigation",
+      "category": "Python API",
+      "summary": "Walk, turn, jump, move to coordinates and use the jetpack.",
+      "content": "# Movement and navigation\n\n## move(direction=\"forward\")\n\n```python\nmove()\nmove(\"left\")\nmove(\"north\")\n```\n\nMoves one horizontal block and faces that direction. With no argument, direction is `forward`. Relative names include `forward/front/ahead`, `back/backward/behind`, `left` and `right`; cardinal names are `north`, `south`, `east` and `west`. Returns a Boolean.\n\n## walk_force(direction=\"forward\")\n\nRequests a forced horizontal step. It still respects solid collision and cannot move through an impassable block. Returns a Boolean.\n\n## look(direction, vertical_angle=0)\n\nTurns toward a cardinal direction. The vertical angle is clamped from -90 to +90 degrees: -90 looks down, 0 is level and +90 looks up. Unlike `move()`, `look()` accepts cardinal names only.\n\n## jump(direction=None)\n\nJumps in place or toward a cardinal direction. Returns a Boolean.\n\n## move_to(x, y, z, timeout=30)\n\nFinds a collision-aware safe path to a target coordinate. The movement policy is horizontal on the same Y level and bounded to 64 blocks in X/Z. The optional timeout is clamped. Returns false when the route cannot be completed.\n\n## follow_path(points)\n\nAccepts coordinate tuples/lists or dictionaries with `x`, `y`, `z`. Visits waypoints in order and stops at the first failed segment.\n\n```python\nroute = [(10, 64, 10), (11, 64, 10), (11, 64, 11)]\nif not follow_path(route):\n    print(\"A waypoint could not be reached\")\n```\n\n## Vertical movement\n\n`jetpack(True)`, `up()` and `down()` require MINI JETPACK. The jetpack must be enabled and battery must be above 1%. Disable powered flight with `jetpack(False)`.\n\n## Alignment and idle actions\n\n- `fix_position()` attempts to center the robot over its supporting block.\n- `sit()` and `dance()` play idle actions.\n- `wander(seconds=0)` starts autonomous wandering. Zero or negative seconds means no time limit.\n- `stop_wander()` ends autonomous wandering.\n\nUse `sleep(0.2)` or longer inside repeated movement loops. See [Tutorial 02](tutorial-02) and [safe automation](tutorial-08)."
+    },
+    {
+      "id": "api-perception",
+      "title": "Sensors and perception",
+      "category": "Python API",
+      "summary": "Look at targets, inspect blocks, scan entities and read surroundings.",
+      "content": "# Sensors and perception\n\n## looking(distance=5)\n\nReturns the namespaced ID of the first block or living entity in line of sight, such as `minecraft:stone` or `minecraft:zombie`. Normal reach is up to 32 blocks; LONG ARM raises it to 64.\n\n## detect(direction)\n\nReads the adjacent block ID in a relative or cardinal direction. Accepts `front/forward/ahead`, `back/behind`, `left`, `right`, `up`, `down` and cardinal directions. Invalid directions return `minecraft:air`.\n\n## inspect(direction=\"front\")\n\nReturns block details: ID, coordinates, air/solid state, hardness, fluid, light and block-entity information. Python receives a dictionary.\n\n```python\ndetails = inspect(\"front\")\nprint(details[\"block\"], details[\"hardness\"], details[\"light\"])\n```\n\n## surround()\n\nReturns six adjacent block readings and a short forward reading. Use keys such as `north`, `up`, `down` and `forward`.\n\n## can_move(direction)\n\nChecks whether a safe horizontal step is possible.\n\n## scan_entities(radius=5)\n\nReturns nearby entities with available IDs, names, coordinates, distance and health. Without SCANNER the maximum radius is 32 blocks and result limit is 64. SCANNER raises this to 64 blocks and 256 results.\n\n## scan_blocks(block_id, radius=32)\n\nRequires SCANNER. Searches loaded chunks for an exact namespaced block ID. Radius is bounded to 1–32 and results are limited to 32. Missing chunks are not loaded.\n\n## coords()\n\nReturns a dictionary with the robot's current `x`, `y` and `z`.\n\n```python\nposition = coords()\nprint(position[\"x\"], position[\"y\"], position[\"z\"])\n```\n\nSee [Tutorial 03](tutorial-03) and [Example 05](example-05)."
+    },
+    {
+      "id": "api-world",
+      "title": "World interaction",
+      "category": "Python API",
+      "summary": "Mine, attack, use items, place blocks and work with crops.",
+      "content": "# World interaction\n\n## break_block() / mine()\n\nMines the block in line of sight using the held tool. Normal reach is 6 blocks; LONG ARM raises it to 12. `mine()` aliases `break_block()`. Returns a Boolean.\n\n## hit()\n\nAttacks a living entity in front of the robot. Normal reach is 5 blocks; LONG ARM raises it to 10. A solid block between robot and target prevents the hit.\n\n## use(item_name=None)\n\nInteracts with the first valid entity or block target in the sight line. With no argument, uses the held item. With an item ID, uses a matching item from hand or inventory and leaves the stack in its original slot. Returns a short result message.\n\n```python\nuse()\nuse(\"minecraft:bone_meal\")\n```\n\n## place_block()\n\nAttempts to place the BlockItem in the robot's hand. Returns true or false.\n\n## harvest()\n\nRequires FARMING MODULE. Harvests a mature supported crop in sight: wheat, carrots, potatoes or beetroot. A matching crop may be replanted automatically.\n\n## plant(item_name)\n\nRequires FARMING MODULE. Uses the selected seed/item on farmland. Target must be farmland with air above it.\n\n## Safe interaction checklist\n\n1. Face the intended target with `look()`.\n2. Check it with `looking()` or `inspect()`.\n3. Equip a suitable tool and keep inventory space available.\n4. Check the action result and inspect `logs/latest.log`.\n\nSee [Tutorial 04](tutorial-04), [mining example](example-02) and [farming example](example-03)."
+    },
+    {
+      "id": "api-inventory",
+      "title": "Inventory and containers",
+      "category": "Python API",
+      "summary": "Inspect, equip, drop, transfer and craft items.",
+      "content": "# Inventory and containers\n\n## inv(item=None)\n\nWithout an argument, returns a list of occupied slots and the held stack. With an item name, returns total count in hand and inventory.\n\n## has(item=None), has_item(item), has_items()\n\n`has(item)` / `has_item(item)` test for a matching item. `has()` / `has_items()` report whether the hand or inventory contains anything.\n\n## equip(item_name)\n\nSwaps a matching inventory stack with the held stack. Returns a Boolean.\n\n## drop(item_name=None, amount=64)\n\n- `drop()` drops the whole held stack.\n- `drop(\"minecraft:cobblestone\", 16)` drops up to the requested amount (clamped to 1–64).\n\nReturns the amount dropped.\n\n## transfer(item_name, direction, amount)\n\nTransfers items to/from the container directly ahead:\n- `\"r\"`: container → robot.\n- `\"s\"`: robot → container.\n\n```python\nreceived = transfer(\"minecraft:iron_ingot\", \"r\", 16)\nstored = transfer(\"minecraft:cobblestone\", \"s\", 32)\nprint(received, stored)\n```\n\n## craft(recipe_id, amount)\n\nUses registered 3×3 crafting recipes and ingredients from the robot's inventory/hand. A call performs at most 16 craft operations. Each attempt simulates ingredient use, remainders and output insertion before committing. If output cannot fit, the attempt is not committed and ingredients remain untouched. Returns number of successful craft operations, not output item count.\n\nFurnaces, smokers, blast furnaces, smithing and custom workstations are not handled as ordinary 3×3 recipes.\n\nSee [Tutorial 05](tutorial-05) and [storage example](example-04)."
+    },
+    {
+      "id": "api-files",
+      "title": "Files, modules and output",
+      "category": "Python API",
+      "summary": "Read robot-owned files, import modules and distinguish logs from chat.",
+      "content": "# Files, modules and output\n\n## read_file(path)\n\nReads a text file from the robot's own workspace. Paths are relative to the robot folder; leading slash and traversal paths are rejected. Returns contents or `None` when unavailable.\n\nComputer-owned desktop files and bundled documentation are separate from robot program files.\n\n## Python imports\n\n`import routes` searches for `modules/routes.py`, then root-level `routes.py`. Save the module before importing it. Flow modules use `.rflow` and are invoked through the Subworkflow node.\n\n## Output functions\n\n- `print(*values)` writes Python output to `logs/latest.log`.\n- `log(message)` adds an informational log entry.\n- `say(message)` broadcasts to server chat and records it in the log.\n- `name()` reads the robot's name; `name(\"Scout\")` changes it and the Explorer label.\n- `sleep(seconds)` pauses for 0–30 seconds.\n\n```python\nprint(\"Local details:\", battery())\nlog(\"Reached the storage room\")\nsay(\"Task complete\")\n```\n\nUse `print()` for debugging. Use `say()` only when a public chat message is intended. See [Tutorial 06](tutorial-06)."
+    },
+    {
+      "id": "api-automation",
+      "title": "Status and automation",
+      "category": "Python API",
+      "summary": "Read battery state and build safe repeated programs.",
+      "content": "# Status and automation\n\n## battery() and ischarging()\n\n`battery()` returns current battery points. Normal capacity is 100; EXTENDED BATTERY raises it to 250. `ischarging()` reports charging at a powered station or Solar Panel.\n\n## wander(seconds=0) and stop_wander()\n\nStarts/stops autonomous wandering. Zero or negative seconds means no time limit.\n\n## Safe repeated programs\n\nUse bounded loops, check action results and pause between repeated actions:\n\n```python\nfor step in range(10):\n    if not move(\"forward\"):\n        print(\"Path blocked; stopping\")\n        break\n    sleep(0.2)\n```\n\nAvoid tight infinite loops. Stop requests are handled at safe action/node boundaries, not halfway through an already-issued world action.\n\n## Event automation\n\nEach robot can store event settings in `config/automation.json`. Automation is disabled by default and supports startup, interval, low battery, charging changes, redstone and bounded sensor triggers. The saved main entry-point policy applies: root `main.rflow` takes priority when present; otherwise `main.py` runs.\n\nPer-robot cooldown, hourly quota and a queue prevent unbounded launches. Invalid JSON disables automation instead of partially applying settings. See [automation configuration](automation-guide) and [Tutorial 08](tutorial-08)."
+    },
+    {
+      "id": "api-navigation",
+      "title": "GPS, routes and recovery",
+      "category": "Python API",
+      "summary": "Save dimension-aware markers, follow routes and retry bounded actions.",
+      "content": "# GPS markers, routes and recovery\n\nNavigation data is stored in the robot's `config/navigation.json`.\n\n## GPS markers\n\n- `gps_mark(\"base\")` saves the current block position and dimension.\n- `gps_get(\"base\")` returns JSON text for the marker, or null.\n- `gps_list()` returns marker names.\n\nUp to 16 markers are stored per robot. Names are case-sensitive and limited to 1–32 letters, digits, underscore or hyphen. Markers can exist in different dimensions; they do not teleport the robot.\n\n## Saved routes\n\n- `route_begin(\"patrol\")` starts a route at the current position.\n- Move to each waypoint, then call `route_add(\"patrol\")`.\n- `route_list()` lists route names.\n- `route_follow(\"patrol\", 30)` follows segments.\n- `route_clear(\"patrol\")` deletes a route.\n\nThere are at most eight routes with up to 32 points each. Points must stay in the original dimension and same Y level. Each segment uses safe pathfinding, is limited to 64 blocks and stops at the first unreachable point. Timeout is clamped to 1–60 seconds.\n\n## Retry and recovery\n\n`retry_action(action, argument, attempts, timeout)` accepts only `move`, `move_to`, `break`, `place`, `harvest`, `home`, `fix` and `use`. Attempts are clamped to 1–5; timeout to 1–60 seconds.\n\n- `recover(\"stop\")`: cancels the current action, stops wandering and disables active jetpack.\n- `recover(\"fix\")`: attempts to center the robot on its supporting block.\n- `recover(\"home\")`: uses Charging Station search and requires HOME BEACON.\n\nThese helpers do not execute arbitrary Python strings or shell commands."
+    },
+    {
+      "id": "api-network",
+      "title": "Network downloads",
+      "category": "Python API",
+      "summary": "Download bounded public HTTPS text with Network Module.",
+      "content": "# Network downloads\n\nBoth functions require NETWORK MODULE.\n\n## wget(url, path=\"main.py\")\n\nDownloads a public HTTPS text resource into the robot's own program workspace.\n\n```python\nresult = wget(\"https://example.org/robot_tools.py\", \"modules/robot_tools.py\")\nprint(result)\n```\n\n## pastebin(paste_id_or_url, path=\"main.py\")\n\nDownloads a Pastebin raw paste by ID or a `pastebin.com` URL.\n\n## Restrictions\n\n- Only public HTTPS addresses are accepted.\n- Private and local network addresses are blocked.\n- Only text content is accepted.\n- Downloads are limited to 32 KiB.\n- Files are saved in the robot's own workspace.\n\nThis is not a general web browser and cannot access the host machine filesystem or local endpoints."
+    },
+    {
+      "id": "upgrades",
+      "title": "Robot upgrade database",
+      "category": "Upgrades",
+      "summary": "All 15 modules, effects and the six-socket limit.",
+      "content": "# Robot upgrade database\n\nA robot has **six upgrade sockets**. Install upgrades in the robot menu. The ability activates automatically; removing a module disables it.\n\n| Upgrade | Effect / unlock |\n|---|---|\n| ANTENNA | Computer range 3 → 35 blocks; Stasis Pod control 40 → 120 blocks. |\n| MINI JETPACK | Powered vertical movement/hover; enables `jetpack()`, `up()`, `down()`. |\n| EXTENDED BATTERY | Capacity 100 → 250 points. |\n| SOLAR PANEL | Recharges 1 point every 60 seconds in daylight with sky access, when not charging at a station. |\n| TURBO SERVOS | Movement about 50% faster; active drain 1 point every 30 seconds instead of 60. |\n| SCANNER | Entity scans reach 64 blocks and return up to 256; unlocks `scan_blocks()`. |\n| NETWORK MODULE | Unlocks bounded public HTTPS text downloads through `wget()` and `pastebin()`. |\n| ARMOR PLATING | Reduces incoming damage by 30%. |\n| MAGNET | Pickup radius 0.65 → 3 blocks when inventory has room. |\n| SECURITY LOCK | First player to interact becomes owner; only owner may access. |\n| THERMAL VISOR | While piloting from a Stasis Pod, outlines living entities within 32 blocks (up to 128 targets). |\n| FARMING MODULE | Unlocks `harvest()` and `plant()` for supported crops. |\n| CHUNK ANCHOR | Keeps a 3×3 chunk area around the robot loaded; follows the robot and releases when removed. |\n| LONG ARM | Sight reach 32 → 64; attack 5 → 10; mining 6 → 12 blocks. |\n| HOME BEACON | Unlocks `home()`, searching a Charging Station within 64 blocks for a safe same-level route. |\n\n## Install a module\n\n1. Open the robot menu.\n2. Place the upgrade item in one of six sockets.\n3. Verify it in the installed-upgrade list.\n4. Test the ability in a safe place.\n\nExact shaped 3×3 layouts are available in the in-game recipe book. Ingredient notes are not substitutes for the recipe layout."
+    },
+    {
+      "id": "tutorial-index",
+      "title": "Tutorial learning path",
+      "category": "Tutorials",
+      "summary": "Ten lessons from first Python program to Flow entry points.",
+      "content": "# Tutorial learning path\n\nFollow these lessons in order. Their tasks and examples were migrated from the original RTF tutorials.\n\n## Start here\n- [01 — Your first program](tutorial-01)\n- [02 — Move and turn](tutorial-02)\n- [03 — Sense the world](tutorial-03)\n\n## Work with the world\n- [04 — Mine, use and place](tutorial-04)\n- [05 — Inventory and chests](tutorial-05)\n- [06 — Files and Python modules](tutorial-06)\n\n## Advanced systems\n- [07 — Choose and install upgrades](tutorial-07)\n- [08 — Safe automation](tutorial-08)\n- [09 — Stasis Pod and Mini Jetpack](tutorial-09)\n- [10 — Main workflow and Python entry points](tutorial-10)\n\nRecommended route: finish lessons 01–03, study [movement](api-movement) and [perception](api-perception), then try the [patrol example](example-01)."
+    },
+    {
+      "id": "tutorial-01",
+      "title": "Tutorial 01 — Your first program",
+      "category": "Tutorials",
+      "summary": "Connect a robot, edit main.py and confirm it runs.",
+      "content": "# Tutorial 01 — Your first program\n\n**Goal:** connect a robot, edit `main.py` and confirm it runs.\n\n## Step 1 — Place the computer\nPlace the Computer block and open it with right-click.\n\n## Step 2 — Add a robot\nPlace a robot within 3 blocks, or summon one:\n\n```mcfunction\n/summon programmable_robot:robot\n```\n\nA robot folder appears in the Explorer under its current name.\n\n## Step 3 — Open main.py\nSelect the robot folder and open `main.py`. Replace the starter line:\n\n```python\nname(\"Mochi\")\nprint(\"Hello! I am\", name())\nprint(\"My battery is\", battery())\n```\n\n## Step 4 — Save and run\nPress SAVE, then RUN. Output appears in `ROBOT_NAME/logs/latest.log`.\n\n## Step 5 — Stop and edit\nPress STOP to request the script to stop. Change the greeting and run again.\n\n> [!SUCCESS] If latest.log contains your greeting, your first program worked.\n\nNext: [Tutorial 02](tutorial-02)."
+    },
+    {
+      "id": "tutorial-02",
+      "title": "Tutorial 02 — Move and turn",
+      "category": "Tutorials",
+      "summary": "Understand directions and detect blocked movement.",
+      "content": "# Tutorial 02 — Move and turn\n\n## Step 1 — Face a direction\n```python\nlook(\"north\")\n```\n`look()` accepts north, south, east and west.\n\n## Step 2 — Move one block\n```python\nmove()\nmove(\"left\")\nmove(\"forward\")\n```\n`move()` defaults to forward. Relative directions include left/right/back; cardinal directions include north/south/east/west.\n\n## Step 3 — Check the result\n```python\nif can_move(\"east\"):\n    move(\"east\")\nelse:\n    print(\"East is blocked\")\n```\n\n## Step 4 — Walk to a coordinate\n```python\nposition = coords()\nmove_to(position[\"x\"] + 3, position[\"y\"], position[\"z\"])\n```\n`move_to()` needs a safe route on the same Y level.\n\n## Step 5 — Follow a short path\n```python\nfollow_path([(10, 64, 10), (11, 64, 10), (12, 64, 10)])\n```\n\n> [!TIP] Use `sleep(0.2)` between repeated movement commands.\n\nSee [movement reference](api-movement)."
+    },
+    {
+      "id": "tutorial-03",
+      "title": "Tutorial 03 — Sense the world",
+      "category": "Tutorials",
+      "summary": "Inspect blocks and entities before acting.",
+      "content": "# Tutorial 03 — Sense the world\n\n## Step 1 — Look\n```python\nlook(\"north\")\nprint(looking())\n```\n`looking()` returns the first target ID in the sight line.\n\n## Step 2 — Inspect a block\n```python\ndetails = inspect(\"front\")\nprint(details[\"block\"])\nprint(\"Hardness:\", details[\"hardness\"])\nprint(\"Light:\", details[\"light\"])\n```\n\n## Step 3 — Check nearby blocks\n```python\nview = surround()\nprint(view[\"up\"], view[\"down\"])\nprint(view[\"forward\"])\n```\n\n## Step 4 — Find entities\n```python\nentities = scan_entities(10)\nfor entity in entities:\n    print(entity[\"name\"], entity[\"x\"], entity[\"y\"], entity[\"z\"])\n```\n\n## Step 5 — Scan a block type\nWith SCANNER:\n```python\nore_list = scan_blocks(\"minecraft:diamond_ore\", 24)\nprint(ore_list)\n```\n\n> [!NOTE] scan_blocks checks loaded chunks and returns up to 32 hits.\n\nSee [sensors reference](api-perception)."
+    },
+    {
+      "id": "tutorial-04",
+      "title": "Tutorial 04 — Mine, use and place",
+      "category": "Tutorials",
+      "summary": "Perform safe actions on a visible target.",
+      "content": "# Tutorial 04 — Mine, use and place\n\n## Step 1 — Equip a tool\n```python\nif has(\"minecraft:iron_pickaxe\"):\n    equip(\"minecraft:iron_pickaxe\")\n```\n\n## Step 2 — Aim\n```python\nlook(\"north\")\nprint(\"Target:\", looking(6))\n```\n\n## Step 3 — Mine\n```python\nif break_block():\n    print(\"Block mined\")\nelse:\n    print(\"Mining did not succeed\")\n```\n\n## Step 4 — Use an item\n```python\nuse(\"minecraft:bone_meal\")\n```\nThe item may be in the hand or robot inventory.\n\n## Step 5 — Place a block\n```python\nif place_block():\n    print(\"Block placed\")\n```\n\n> [!WARNING] Check target and inventory before mining or placing. LONG ARM raises mining reach from 6 to 12 blocks.\n\nSee [world interaction](api-world)."
+    },
+    {
+      "id": "tutorial-05",
+      "title": "Tutorial 05 — Inventory and chests",
+      "category": "Tutorials",
+      "summary": "Equip items and transfer materials to or from containers.",
+      "content": "# Tutorial 05 — Inventory and chests\n\n## Step 1 — Inspect inventory\n```python\nprint(inv())\nprint(\"Iron:\", inv(\"minecraft:iron_ingot\"))\n```\n\n## Step 2 — Equip an item\n```python\nequip(\"minecraft:iron_pickaxe\")\n```\nThe selected stack swaps with the held stack.\n\n## Step 3 — Face a chest\n```python\nlook(\"north\")\n```\nThe container must be directly ahead along the sight line.\n\n## Step 4 — Take items\n```python\nreceived = transfer(\"minecraft:iron_ingot\", \"r\", 16)\nprint(\"Received:\", received)\n```\n\n## Step 5 — Store items\n```python\nsent = transfer(\"minecraft:cobblestone\", \"s\", 32)\nprint(\"Stored:\", sent)\n```\n\n- `\"r\"`: chest to robot.\n- `\"s\"`: robot to chest.\n\nSee [inventory reference](api-inventory)."
+    },
+    {
+      "id": "tutorial-06",
+      "title": "Tutorial 06 — Files and Python modules",
+      "category": "Tutorials",
+      "summary": "Split a program into reusable files.",
+      "content": "# Tutorial 06 — Files and Python modules\n\n## Step 1 — Create a module\n\nCreate `modules/routes.py` in the robot workspace:\n\n```python\ndef step_forward():\n    if can_move(\"forward\"):\n        return move(\"forward\")\n    return False\n```\n\n## Step 2 — Import it\nIn main.py:\n```python\nimport routes\nif routes.step_forward():\n    print(\"Step completed\")\n```\n\n## Step 3 — Read a text file\n```python\nsettings = read_file(\"config/settings.rtf\")\nif settings is not None:\n    print(settings)\n```\nread_file reads robot-owned text files; it does not edit them.\n\n## Step 4 — Save and check\nSave both files, then RUN main.py. Review logs/latest.log for output or import errors.\n\n> [!NOTE] Module loader searches modules/name.py, then root name.py. Do not include .py in import statements.\n\nSee [files and modules reference](api-files)."
+    },
+    {
+      "id": "tutorial-07",
+      "title": "Tutorial 07 — Choose and install upgrades",
+      "category": "Tutorials",
+      "summary": "Add optional abilities to a robot.",
+      "content": "# Tutorial 07 — Choose and install upgrades\n\n## Step 1 — Open the robot menu\nInteract with the robot. There are six upgrade sockets.\n\n## Step 2 — Craft a module\nUse its shaped recipe at a crafting table. Read [Upgrade database](upgrades) for effects and ingredients.\n\n## Step 3 — Install it\nPlace the upgrade item in one of six sockets. Its ability becomes active automatically.\n\n## Step 4 — Try its command\n\n- `scan_blocks(\"minecraft:iron_ore\", 20)` requires SCANNER.\n- `harvest()` requires FARMING MODULE.\n- `wget(\"https://example.org/a.txt\", \"a.txt\")` requires NETWORK MODULE.\n- `home()` requires HOME BEACON.\n- `jetpack(True)` requires MINI JETPACK.\n\nPassive modules include ANTENNA, EXTENDED BATTERY, SOLAR PANEL, TURBO SERVOS, ARMOR PLATING, MAGNET, SECURITY LOCK, THERMAL VISOR and CHUNK ANCHOR.\n\n> [!NOTE] A robot has six sockets. Choose a combination for its job."
+    },
+    {
+      "id": "tutorial-08",
+      "title": "Tutorial 08 — Safe automation",
+      "category": "Tutorials",
+      "summary": "Build loops that remain responsive and easy to stop.",
+      "content": "# Tutorial 08 — Safe automation\n\n## Use bounded loops\n```python\nfor step in range(10):\n    if not move(\"forward\"):\n        break\n    sleep(0.2)\n```\n\n## Check results\n```python\nif break_block():\n    print(\"Mined\")\nelse:\n    print(\"Could not mine; stopping\")\n```\n\n## Keep battery in mind\n```python\nprint(\"Battery:\", battery())\nif ischarging():\n    print(\"Charging now\")\n```\n\n## Log milestones\n```python\nlog(\"Started route\")\nlog(\"Finished route\")\n```\n\nAvoid huge loops with no pauses. Use sleep(0.2) or longer, run one task at a time and keep STOP available.\n\n## When a script fails\n1. Read logs/latest.log.\n2. Check command spelling and Python indentation.\n3. Verify the required upgrade and item.\n4. Test the action by itself before adding it to a loop.\n\nSee [status and automation](api-automation)."
+    },
+    {
+      "id": "tutorial-09",
+      "title": "Tutorial 09 — Stasis Pod and Mini Jetpack",
+      "category": "Tutorials",
+      "summary": "Pilot a robot remotely and use vertical controls.",
+      "content": "# Tutorial 09 — Stasis Pod and Mini Jetpack\n\n## Step 1 — Prepare the robot\nInstall MINI JETPACK and charge battery above 1%. Install ANTENNA if extended range is needed.\n\n## Step 2 — Enter a Stasis Pod\nUse the pod and select a robot. Normal link range is 40 blocks; ANTENNA extends it to 120.\n\n## Step 3 — Toggle the jetpack\nDefault key: J (configurable in Controls). Python can also toggle it:\n\n```python\njetpack(True)\njetpack(False)\n```\n\n## Step 4 — Move vertically\n```python\nup()\ndown()\n```\nVertical movement requires the jetpack to be enabled and uses battery more quickly.\n\n## Step 5 — Thermal vision\nTHERMAL VISOR outlines living entities within 32 blocks while piloting.\n\n> [!TIP] Return to the pod when finished and recharge the robot."
+    },
+    {
+      "id": "tutorial-10",
+      "title": "Tutorial 10 — Main workflow and Python entry points",
+      "category": "Tutorials",
+      "summary": "Choose a visual workflow without losing main.py.",
+      "content": "# Tutorial 10 — Main workflow and Python entry points\n\n## Step 1 — Create the default workflow\nOpen the robot Files window and right-click the robot root. Choose **New workflow from template…** and enter exactly `main.rflow`. You can also create the graph from scratch.\n\n## Step 2 — Understand Run actions\n- When `main.rflow` exists, normal Run selects Flow as the default main program.\n- Explicit **Run .py** launches `main.py`.\n- When `main.rflow` is absent, normal Run falls back to `main.py`.\n\n## Step 3 — Keep both module systems\nPython imports load `modules/routes.py` or root `routes.py`. Flow Subworkflow loads `modules/routes.rflow` and checks its typed interface. Both files can coexist and neither rewrites the other.\n\n## Step 4 — Debug and stop safely\nOpen main.rflow in RobOS Flow to watch active and failed nodes. Read logs/latest.log. Stop the program before connecting through a Stasis Pod.\n\n> [!WARNING] An existing root main.rflow selects Flow even if empty or invalid. Fix or remove it to restore Python fallback. **Run .py** always explicitly runs Python.\n\nSee [RobOS Flow](flow-guide)."
+    },
+    {
+      "id": "examples-index",
+      "title": "Complete example programs",
+      "category": "Examples",
+      "summary": "Seven starting points with requirements and safety notes.",
+      "content": "# Complete example programs\n\nThese are starting points, not automatic tasks. Study each, then adapt it in your robot's `main.py`.\n\n## Basic\n- [01 — Short patrol](example-01)\n- [02 — Mine a visible block](example-02)\n- [03 — Harvest and plant](example-03)\n\n## Workflows\n- [04 — Storage transfer](example-04)\n- [05 — Area survey](example-05)\n- [06 — Network module](example-06)\n- [07 — Return to charging](example-07)\n\n## Use an example\n1. Read the requirements.\n2. Open your robot's main.py.\n3. Copy useful code and adapt names, directions and amounts.\n4. SAVE, then RUN.\n5. Review logs/latest.log.\n\nSome examples require an upgrade, tool, inventory item or target in front of the robot. Check first; use one example at a time while learning."
+    },
+    {
+      "id": "example-01",
+      "title": "Example 01 — Short patrol",
+      "category": "Examples",
+      "summary": "Walk a short patrol and report progress.",
+      "content": "# Example 01 — Short patrol\n\n**Requires:** no upgrades; robot needs open space.\n\n```python\nname(\"Scout\")\nprint(\"Starting patrol:\", name())\n\nfor step in range(4):\n    moved = move(\"forward\")\n    print(\"Step\", step + 1, \"success:\", moved)\n    if not moved:\n        print(\"Path blocked; stopping patrol\")\n        break\n    sleep(0.3)\n\nlook(\"east\")\nprint(\"Ahead:\", looking(8))\nlog(\"Patrol finished\")\n```\n\n## What to notice\n- move() returns a Boolean, so the loop stops on failure.\n- sleep() gives the server time between actions.\n- print() and log() appear in logs/latest.log."
+    },
+    {
+      "id": "example-02",
+      "title": "Example 02 — Mine a visible block",
+      "category": "Examples",
+      "summary": "Mine a visible block and inspect inventory.",
+      "content": "# Example 02 — Mine a visible block\n\n**Requires:** suitable tool in the robot's hand or inventory.\n\n```python\nname(\"Miner\")\nlook(\"north\")\nprint(\"Target:\", looking(6))\n\nif has(\"minecraft:iron_pickaxe\"):\n    equip(\"minecraft:iron_pickaxe\")\n\nmined = break_block()\nprint(\"Mining successful:\", mined)\nprint(\"Inventory:\", inv())\n\nif mined:\n    log(\"Mining task completed\")\nelse:\n    log(\"Mining failed; check target, tool and reach\")\n```\n\nLONG ARM increases mining reach to 12 blocks. Clear inventory space before collecting drops."
+    },
+    {
+      "id": "example-03",
+      "title": "Example 03 — Harvest and plant",
+      "category": "Examples",
+      "summary": "Harvest and plant crops with Farming Module.",
+      "content": "# Example 03 — Harvest and plant\n\n**Requires:** FARMING MODULE and mature supported crops.\n\n```python\nname(\"Farmer\")\nlook(\"north\")\nif harvest():\n    print(\"Harvested a crop\")\nelse:\n    print(\"No mature supported crop in sight\")\n\nif has(\"minecraft:wheat_seeds\"):\n    planted = plant(\"minecraft:wheat_seeds\")\n    print(\"Plant attempt:\", planted)\nelse:\n    print(\"No wheat seeds available\")\n\nlog(\"Farm pass completed\")\n```\n\nSupported: wheat, carrots, potatoes and beetroot. Harvest may replant the matching crop when possible."
+    },
+    {
+      "id": "example-04",
+      "title": "Example 04 — Storage transfer",
+      "category": "Examples",
+      "summary": "Move items between the robot and a chest.",
+      "content": "# Example 04 — Move items from a chest\n\n**Requires:** chest/container directly in front of robot.\n\n```python\nname(\"Quartermaster\")\nlook(\"north\")\nprint(\"Before:\", inv(\"minecraft:iron_ingot\"))\n\nreceived = transfer(\"minecraft:iron_ingot\", \"r\", 16)\nprint(\"Moved from chest to robot:\", received)\nprint(\"After:\", inv(\"minecraft:iron_ingot\"))\n\nlook(\"east\")\nsent = transfer(\"minecraft:cobblestone\", \"s\", 32)\nprint(\"Moved from robot to chest:\", sent)\n```\n\n- \"r\": container → robot.\n- \"s\": robot → container."
+    },
+    {
+      "id": "example-05",
+      "title": "Example 05 — Survey the area",
+      "category": "Examples",
+      "summary": "Survey entities and blocks with Scanner.",
+      "content": "# Example 05 — Survey the area\n\n**Requires:** SCANNER for scan_blocks(); scan_entities works without it.\n\n```python\nname(\"Surveyor\")\nnearby = scan_entities(12)\nprint(\"Entity count:\", len(nearby))\nfor entity in nearby:\n    print(entity[\"type\"], entity[\"name\"], entity[\"distance\"])\n\nprint(\"Blocks around me:\", surround())\n\n# Use after installing SCANNER:\n# ores = scan_blocks(\"minecraft:diamond_ore\", 24)\n# print(\"Ore matches:\", len(ores))\n```\n\nscan_blocks() checks loaded chunks and returns up to 32 matches. Use exact namespaced block IDs."
+    },
+    {
+      "id": "example-06",
+      "title": "Example 06 — Download and import a module",
+      "category": "Examples",
+      "summary": "Download a module with Network Module.",
+      "content": "# Example 06 — Download and import a module\n\n**Requires:** NETWORK MODULE and a public HTTPS text file.\n\n```python\nresult = wget(\n    \"https://example.org/robot_tools.py\",\n    \"modules/robot_tools.py\"\n)\nprint(result)\n\n# After a successful download:\n# import robot_tools\n# print(robot_tools)\n```\n\nPastebin alternative:\n```python\n# pastebin(\"PASTE_ID\", \"modules/robot_tools.py\")\n```\n\nOnly public HTTPS addresses are accepted; private/local addresses are blocked. Text files are limited to 32 KiB."
+    },
+    {
+      "id": "example-07",
+      "title": "Example 07 — Return to charging",
+      "category": "Examples",
+      "summary": "Return to a charging station with Home Beacon.",
+      "content": "# Example 07 — Return to a Charging Station\n\n**Requires:** HOME BEACON and a reachable Charging Station.\n\n```python\nname(\"Returner\")\nprint(\"Battery points:\", battery())\n\nif home():\n    print(\"Home route completed\")\n    log(\"Reached the station route destination\")\nelse:\n    print(\"No safe station route was found\")\n    log(\"Home route failed\")\n```\n\nhome() searches within 64 blocks. Its route is horizontal and must stay on the current Y level. It does not create a station or guarantee charging."
+    },
+    {
+      "id": "flow-guide",
+      "title": "RobOS Flow",
+      "category": "RobOS Flow",
+      "summary": "Visual programs, modules, main.rflow, debugger and generated node registry.",
+      "content": "# RobOS Flow\n\nRobOS Flow is the visual workflow editor. It uses a typed node registry and a server-side compiler. A client graph is not trusted as executable code until the server validates and compiles it.\n\n## Create and edit\nCreate a `.rflow` in the robot Files window or choose **New workflow from template…**. Save before running or assigning with Fleet. Failed save acknowledgements leave local changes dirty.\n\n## Nodes and parameters\nThe node palette is driven by `FlowNodeRegistry`. Definitions contain stable IDs, categories, ports, typed parameters, required upgrades and compiler keys. The [generated node catalog](flow-nodes) is rendered from the live registry, not manually copied.\n\n## Reusable subworkflows\nStore a module under `modules/`, for example `modules/repair.rflow`. Public inputs are `in_<name>`; outputs are `out_<name>`. Interface variables need concrete types. The Subworkflow node checks bindings and types.\n\nNested modules are supported. The server rejects missing files, traversal, circular dependencies and oversized dependency graphs before robot actions start.\n\n## Entry point policy\n- Root `main.rflow` is the default when present.\n- If it is absent, normal Run falls back to `main.py`.\n- **Run .py** explicitly runs Python even when main.rflow exists.\n- An invalid existing main.rflow does not silently fall back to Python.\n\n## Live debugger\nThe debugger supports breakpoints, pause at node boundaries, resume, step, stop, watch values and bounded history. Breakpoints are stored in each robot's `config/debug.json`, separately from the workflow document. Stop, disconnect, unload and shutdown release the runtime context.\n\nSee [generated Flow node catalog](flow-nodes), [automation](automation-guide) and [Tutorial 10](tutorial-10)."
+    },
+    {
+      "id": "automation-guide",
+      "title": "Robot event automation",
+      "category": "RobOS Flow",
+      "summary": "Startup, timer, battery, charging, redstone and sensor triggers.",
+      "content": "# Robot event automation\n\nEach robot stores event settings in `config/automation.json`. It is independent of main.py, main.rflow and their modules. Automation is disabled by default.\n\n## Example configuration\n\n```json\n{\n  \"version\": 1,\n  \"enabled\": true,\n  \"on_startup\": true,\n  \"interval_seconds\": 300,\n  \"low_battery_percent\": 20,\n  \"on_charging_start\": false,\n  \"on_charging_stop\": true,\n  \"redstone\": \"rising\",\n  \"sensor\": {\n    \"interval_seconds\": 5,\n    \"radius\": 4,\n    \"entity_id\": \"minecraft:zombie\",\n    \"block_id\": \"\",\n    \"mode\": \"enter\"\n  },\n  \"cooldown_seconds\": 10,\n  \"max_runs_per_hour\": 12\n}\n```\n\n## Trigger settings\n- enabled: master switch.\n- on_startup: once per server session; chunk reloads do not repeat it.\n- interval_seconds: repeating timer; zero disables it.\n- low_battery_percent: downward edge trigger; zero disables it.\n- on_charging_start / on_charging_stop: charging transitions.\n- redstone: off, rising or falling.\n- sensor.entity_id / block_id: optional exact IDs.\n- sensor.radius: 1–8 blocks.\n- sensor.interval_seconds: 5–300 seconds.\n- sensor.mode: enter or exit.\n\n## Execution safeguards\nMissed timer intervals are not replayed as a burst. Sensor first scan establishes a baseline. One robot runs one program at a time; events during an active program or remote piloting are coalesced into up to four distinct types. Cooldown and hourly quota are enforced. Excess events are dropped and logged. Invalid JSON disables automation rather than partially applying settings.\n\nKeep max_runs_per_hour low for first use and test manually before enabling triggers."
+    },
+    {
+      "id": "fleet-guide",
+      "title": "Robot Fleet management",
+      "category": "Fleet & Operations",
+      "summary": "Saved groups, eligibility roles, transactional assignments and coordination leases.",
+      "content": "# RobOS Fleet management\n\nFleet extends Task Manager with saved robot groups, eligibility roles and server-authoritative batch workflow assignments.\n\n## Open Fleet\n1. Open the RobOS desktop.\n2. Open Task Manager.\n3. Select **FLEET** in the header.\n4. Select members from robots currently accessible to this computer.\n\nThe computer stores groups and roles in its own Block Entity data. Each group holds up to 24 robot UUIDs; a computer stores up to 16 groups and 16 roles. Display names are never identity.\n\n## Groups and roles\nCreate a group by selecting robots and choosing **NEW GROUP**. Use **SAVE MEMBERS** to edit membership. The server rechecks every UUID against viewer permissions, range and antenna rules.\n\nCreate a role using:\n```text\nRoleName|minimumBattery|upgrade1,upgrade2\nScout|35|scanner\nMiner|60|scanner,long_arm\nGeneral|0|\n```\nBattery is 0–100%; eligibility floors the actual percentage instead of rounding up. Upgrade IDs must match registered IDs. A role can require up to six upgrades. Fleet currently requires robots to be idle.\n\n## Assign a workflow\n1. Open a Flow .rflow file in the normal editor.\n2. Save and wait for successful acknowledgement.\n3. Return to Task Manager → FLEET.\n4. Select a group and role, then **ASSIGN FLOW**.\n\nIf the graph has unsaved changes, the first click requests a save and does not assign. The server loads, validates and compiles the saved graph independently for each eligible robot.\n\nResults report STARTED, SKIPPED, DUPLICATE and FAILED. One target failure does not block others. Loaded accessible targets receive the reason in logs/latest.log.\n\n## Coordination and recovery\nEach accepted task gets an exclusive lease scoped to robot UUID, requesting player UUID and task UUID. Active tasks renew only their exact lease. The computer retains the latest 64 delivery IDs. Each target delivery is transactional: marker persisted before workflow modification; failed save/admission restores the previous workflow and marker history. Active leases are transient and cleared at shutdown.\n\nFleet does not load chunks, teleport robots or bypass Security Lock."
+    },
+    {
+      "id": "mcp-guide",
+      "title": "RobOS Model Context Protocol",
+      "category": "Fleet & Operations",
+      "summary": "Optional in-process MCP endpoint, authentication scopes, tools and safety boundaries.",
+      "content": "# RobOS Model Context Protocol (MCP)\n\nMCP is integrated in the Fabric server, optional and disabled by default. No companion JVM, extracted JAR or external bridge is required.\n\n## Enable MCP\nAfter one server start, edit `config/programmable_robot/mcp/mcp.json`:\n\n```json\n{\n  \"enabled\": false,\n  \"httpPort\": 39371,\n  \"requestsPerMinute\": 60,\n  \"allowWorkflowRuns\": false,\n  \"allowWorkflowStops\": false,\n  \"tokens\": []\n}\n```\n\nAdd token entries, then enable and restart. Workflow runs and stops remain separately disabled unless opted in.\n\nEndpoint: `http://127.0.0.1:39371/mcp`. It binds only to IPv4 loopback; it is not a LAN/Internet listener.\n\n## Token security\nUse repository helper `tools/create_mcp_token.py` with a Minecraft player UUID, explicit robot UUID allowlist and least-privilege scopes. Plaintext token is printed once; the server stores SHA-256 hash. There is no wildcard robot permission.\n\nScopes include robots.list, robots.status, robot.inventory, robot.logs, program.list, program.read, flow.validate, workflow.run, workflow.status and workflow.stop. Every operation checks the configured player UUID against existing Security Lock ownership, explicit robot allowlist and required scope.\n\n## Connect a client\n- Modern stateless MCP revision 2026-07-28 over Streamable HTTP.\n- URL: `http://127.0.0.1:39371/mcp`\n- Header: `Authorization: Bearer YOUR_TOKEN`\n- Client must support custom bearer headers; legacy initialize-handshake clients are incompatible.\n\nFor a remote client, use SSH local port forwarding. Do not expose port 39371 directly or bind to 0.0.0.0.\n\n## Tools\nRead-only: list_robots, get_robot_status, get_robot_inventory, get_robot_logs, list_program_files, read_program_file, validate_workflow.\nWorkflow control: run_saved_workflow, get_workflow_status, stop_workflow. Runs need server opt-in, scope, confirm=true and an eight-character reason. Stops need their own opt-in and a handle owned by the same credential.\n\n## Resources and prompts\nRead-only Resources include `robos://docs/flow/nodes`, `robos://robots` and per-robot status, inventory, logs and permitted program metadata. Prompts include safe patrol, mining, farming, return-to-charge and storage-transfer plans; prompts are planning templates, not actions.\n\n## Security boundaries\n- Disabled by default; workflow runs/stops separately disabled.\n- Loopback-only listener with Host/Origin checks.\n- Hashed bearer tokens, explicit UUID allowlists and scopes.\n- Server-thread permission and Security Lock checks.\n- Bounded request/response sizes, concurrency and rate limits.\n- Program reads exclude config, secrets, tokens and logs.\n- No arbitrary Python execution, shell, host filesystem access, generic file writes/deletes, inventory mutation or generic world editing.\n- Workflow runs accept only saved server-validated .rflow files and require explicit opt-in and confirmation."
+    },
+    {
+      "id": "administration",
+      "title": "Administration, permissions and Security Lock",
+      "category": "Administration",
+      "summary": "Computer access, robot ownership, server configuration and safe administration.",
+      "content": "# Administration, permissions and Security Lock\n\n## Computer access\nComputer actions are server-authoritative. The computer must be loaded and nearby; server validates player access before reading/modifying computer-owned files. Both physical halves route to one lower-half Block Entity and one filesystem.\n\n## Robot discovery and access\nDiscovery lists are viewer-specific. The server checks robot alive/loaded state, viewer access under Security Lock, and computer range. Normal computer range is 3 blocks; ANTENNA raises it to 35. Snapshots are bounded and do not load chunks.\n\n## Security Lock\nWhen SECURITY LOCK is installed, the first player to interact becomes owner. Only that owner may access the robot. Names and folder labels are not authorization identities; UUIDs are used.\n\nMCP uses a configured Minecraft player UUID and still checks actual Security Lock ownership on every operation. Fleet rechecks the initiating player's permission for each target.\n\n## Configuration locations\n- MCP: `config/programmable_robot/mcp/mcp.json`.\n- Per-robot automation: `config/automation.json` in that robot's workspace.\n- Per-robot navigation: `config/navigation.json`.\n- Per-robot Flow debug profile: `config/debug.json`.\n- Theme/accent/scale/density: client-side RobOS settings; these do not change server execution.\n\n## Safe administration checklist\n1. Keep server configuration under administrator control.\n2. Issue least-privilege MCP tokens and explicit UUID allowlists.\n3. Keep MCP disabled unless required.\n4. Enable workflow run/stop only after reviewing scopes and use case.\n5. Preserve server and robot logs when investigating rejected commands.\n6. Never treat proximity, display name or folder label as authorization.\n\nThe docs browser is bundled read-only content and never fetches remote pages."
+    },
+    {
+      "id": "troubleshooting",
+      "title": "Troubleshooting",
+      "category": "Administration",
+      "summary": "Diagnose startup, movement, permission, files, Fleet, Flow and MCP issues.",
+      "content": "# Troubleshooting\n\n## Program does not start\n- Confirm entry point: main.rflow takes priority when it exists.\n- Use **Run .py** to explicitly launch main.py.\n- Save a Flow graph before assigning it through Fleet.\n- Read logs/latest.log for server-side validation or runtime errors.\n\n## Robot does not move\n- Check path and supporting block.\n- Use can_move(direction) or inspect(direction) first.\n- Confirm the robot is not busy, piloting or low on battery.\n- Vertical movement requires MINI JETPACK and enabled jetpack.\n\n## Command returns False\nPossible causes: missing upgrade, invalid direction, blocked path, target out of reach, unsuitable item/tool or low battery. Check the relevant API page.\n\n## Scan finds nothing\nscan_blocks() requires SCANNER and only searches loaded chunks. It uses exact namespaced block IDs and returns at most 32 matches.\n\n## Files or imports fail\n- Use paths relative to the robot workspace.\n- Python modules use .py; Flow modules use .rflow.\n- Save a module before importing it.\n- Computer desktop files and bundled read-only docs are not robot program files.\n\n## Fleet skips a robot\nCheck target loaded state, range, access, idle status, battery and upgrade role requirements. Loaded accessible targets receive the reason in logs/latest.log.\n\n## MCP does not connect\nCheck enabled, valid token, restart, available port and Streamable HTTP with Bearer Authorization header. Listener is loopback-only.\n\n## Find help\nSearch the top bar for exact function, upgrade, node, error or subsystem name. The handbook is bundled and works offline."
+    }
+  ]
+}
