@@ -63,11 +63,11 @@ final class ComputerModelAssetsTest {
     }
 
     @Test
-    void screenTextureHasAnExplicitThirtySixFrameStripAnimation() throws Exception {
+    void screenTextureUsesEighteenSquareFramesAndKeepsTheMonitorCropCentered() throws Exception {
         JsonObject metadata = json("/assets/programmable_robot/textures/block/computer_screen.png.mcmeta");
         JsonObject animation = metadata.getAsJsonObject("animation");
         assertEquals(32, animation.get("width").getAsInt());
-        assertEquals(16, animation.get("height").getAsInt());
+        assertEquals(32, animation.get("height").getAsInt());
         assertEquals(6, animation.get("frametime").getAsInt());
 
         BufferedImage main = image("/assets/programmable_robot/textures/block/computer.png");
@@ -76,7 +76,32 @@ final class ComputerModelAssetsTest {
         assertEquals(128, main.getHeight());
         assertEquals(32, screen.getWidth());
         assertEquals(576, screen.getHeight());
-        assertEquals(36, screen.getHeight() / animation.get("height").getAsInt());
+        assertEquals(18, screen.getHeight() / animation.get("height").getAsInt());
+
+        JsonObject upper = json("/assets/programmable_robot/models/block/computer_upper.json");
+        JsonArray uv = screenFrontUv(upper.getAsJsonArray("elements"));
+        // Minecraft model UVs use a 0..16 sprite coordinate space. At 32 px/frame,
+        // [2, 4, 14, 12] samples the centered 24x16 screen image from each square frame.
+        assertEquals(2.0, uv.get(0).getAsDouble());
+        assertEquals(4.0, uv.get(1).getAsDouble());
+        assertEquals(14.0, uv.get(2).getAsDouble());
+        assertEquals(12.0, uv.get(3).getAsDouble());
+        assertEquals(4.0, uv.get(0).getAsDouble() * 2.0);
+        assertEquals(8.0, uv.get(1).getAsDouble() * 2.0);
+        assertEquals(28.0, uv.get(2).getAsDouble() * 2.0);
+        assertEquals(24.0, uv.get(3).getAsDouble() * 2.0);
+    }
+
+    private static JsonArray screenFrontUv(JsonArray elements) {
+        for (var element : elements) {
+            JsonObject faces = element.getAsJsonObject().getAsJsonObject("faces");
+            if (faces == null || !faces.has("north")) continue;
+            JsonObject north = faces.getAsJsonObject("north");
+            if (north.has("texture") && "#screen".equals(north.get("texture").getAsString())) {
+                return north.getAsJsonArray("uv");
+            }
+        }
+        throw new AssertionError("Computer upper model has no north-facing screen texture");
     }
 
     private static double minY(JsonArray elements) {
