@@ -135,23 +135,39 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 
 ## Phase 5 — Computer model, collision and interaction
 
-**Goal:** Replace the temporary computer model and make the world interaction match the complete model.
+**Goal:** Replace the simplified computer block with the complete RobOS workstation model and make its physical and interactive footprint match what players see.
 
-- [ ] Migrate `robos_pc.bbmodel`, `robos_pc.png` and `robos_pc_screen.png` from `Temporal_file/new computer model and textures` into permanent project/resource locations.
-- [ ] Use the permanent Blockbench model and texture paths from code and resource definitions.
-- [ ] Update model, blockstate, item model, render layers and texture references to match the new model.
-- [ ] Verify orientation and appearance for every supported horizontal facing direction.
-- [ ] Remove all code, build, resource and documentation references to `Temporal_file`.
-- [ ] Replace the current simplified collision/selection geometry with shapes matching the new computer's physical footprint.
-- [ ] Ensure both halves of the computer have correct collision and selection behavior.
-- [ ] Allow interaction with any intended clickable part of the computer to open the same RobOS instance and target the same Block Entity.
-- [ ] Preserve correct placement checks, neighbor updates, removal/drop behavior and cleanup when either half is broken.
-- [ ] Add tests or an in-game verification checklist for placement, collision, selection, interaction and chunk unload/reload.
+- [x] Migrate the supplied `robos_pc.bbmodel` and both texture atlases into permanent Blockbench/resource locations.
+- [x] Point the blockstate, full item model and section-local block models at permanent model and texture resources.
+- [x] Split the 32-block-tall visual into lower and upper 16-block section-local models so rendering stays inside each chunk section; preserve the complete model for the held/inventory item.
+- [x] Map the workstation body and animated display to separate texture sprites. The display atlas is 32×576 and is packaged as a 36-frame, 32×16 animation.
+- [x] Keep render-layer selection per assigned texture sprite. Minecraft 26.1+ selects the terrain layer automatically for each quad from the sprite's alpha properties, so the two-texture model deliberately avoids a block-wide render-layer override ([Fabric 26.1 rendering changes](https://fabricmc.net/2026/03/14/261.html)).
+- [x] Add north/east/south/west blockstate variants and rotate the paired model together.
+- [x] Remove the temporary staged model and texture files; the permanent Blockbench project is the retained editable source.
+- [x] Replace the oversized simplified collision/selection geometry with a full lower workstation footprint and an upper monitor/rear-chassis footprint rotated for each facing.
+- [x] Apply the same intended shape to collision and selection on both halves, leaving the front screen/keyboard approach clear where the model has no upper-half geometry.
+- [x] Normalize clicks on either block half to the lower-half Block Entity, preserving the existing RobOS open-payload route and single computer-owned filesystem.
+- [x] Preserve paired placement, matching-half/facing neighbor validation, pair removal and single-drop handling when either half is broken.
+- [x] Add JUnit regressions for all four upper-half shapes, lower footprint, placement facing, click-to-Block-Entity position, model variants, local model bounds, textures and display animation.
+- [x] Add the following in-game acceptance checklist for the remaining visual/world lifecycle checks.
+
+**Manual in-game verification — pending**
+
+- [ ] Place the computer in all four horizontal orientations and confirm the monitor faces the player and both halves align with no gap or seam.
+- [ ] Walk against the lower case and upper monitor; confirm collision follows the visible workstation while selection reaches the keyboard, body and monitor surfaces.
+- [ ] Right-click the keyboard/body and the monitor; confirm both open the same RobOS instance and retain the same computer files/Fleet profile.
+- [ ] Break the upper half, then repeat with the lower half in a separate placement; confirm no orphan half remains and the computer drops exactly once.
+- [ ] Unload and reload the containing chunk; confirm both halves, facing, Block Entity data and RobOS access are restored.
 
 **Acceptance criteria**
-- The new computer model loads only from permanent resource locations.
-- Players can collide with and interact with the intended surfaces of the complete computer.
-- Breaking either half cannot leave an invalid or inaccessible computer.
+
+- The workstation uses only permanent model/texture resource locations, with no remaining temporary staging paths in the project.
+- All four horizontal facings render from matching two-half models; the sprite layer choice is per texture.
+- The lower and upper halves have matching collision/selection bounds and both intended surfaces route to one Block Entity.
+- Breaking either half cannot leave an invalid or inaccessible workstation.
+
+**Implementation status:** Code, resources, geometry/interaction regressions, the full Gradle build, Fabric GameTests, shaded JAR packaging, in-process MCP verification and embedded GraalPy/regex smoke tests passed in CI [run 50729001739](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50729001739). Manual world/render verification above remains pending; the phase is not considered fully accepted until those checks are exercised in-game.
+
 
 ## Phase 6 — Interactive Documentation Browser
 
