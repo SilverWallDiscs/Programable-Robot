@@ -1,0 +1,68 @@
+package dev.silverwall.programmablerobot.client.robos;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+final class DocumentationBrowserLayoutTest {
+    private RobOSWindow window(int x, int y) {
+        return new RobOSWindow("docs", RobOSWindow.Type.DOCUMENTATION,
+                "Documentation", x, y, 820, 520, 1, "desktop");
+    }
+
+    @Test
+    void everyDocumentationPanelIsAnchoredToItsWindowAndMovesWithIt() {
+        DocumentationBrowserLayout.Layout first =
+                DocumentationBrowserLayout.calculate(window(40, 55));
+        DocumentationBrowserLayout.Layout moved =
+                DocumentationBrowserLayout.calculate(window(190, 115));
+
+        assertTrue(first.windowClip().contains(first.header()));
+        assertTrue(first.windowClip().contains(first.sidebar()));
+        assertTrue(first.windowClip().contains(first.content()));
+        assertTrue(first.windowClip().contains(first.toc()));
+        assertTrue(first.windowClip().contains(first.search()));
+
+        assertEquals(150, moved.browser().left() - first.browser().left());
+        assertEquals(60, moved.browser().top() - first.browser().top());
+        assertEquals(150, moved.contentViewport().left() - first.contentViewport().left());
+        assertEquals(60, moved.contentViewport().top() - first.contentViewport().top());
+        assertEquals(150, moved.search().left() - first.search().left());
+        assertEquals(60, moved.search().top() - first.search().top());
+    }
+
+    @Test
+    void scrollRangeUsesTheActualScrollableContentAndClampsBothDirections() {
+        int max = DocumentationBrowserLayout.maxScroll(1_600, 420);
+        assertEquals(1_180, max);
+        assertEquals(36, DocumentationBrowserLayout.scrollBy(0, -1.0, 36, max));
+        assertEquals(0, DocumentationBrowserLayout.scrollBy(36, 1.0, 36, max));
+        assertEquals(max, DocumentationBrowserLayout.scrollBy(max, -100.0, 36, max));
+        assertEquals(0, DocumentationBrowserLayout.scrollBy(0, 100.0, 36, max));
+        assertEquals(0, DocumentationBrowserLayout.maxScroll(300, 420));
+    }
+
+    @Test
+    void partiallyVisibleHitTargetsAreClippedToTheCurrentViewport() {
+        DocumentationBrowserLayout.Rect viewport =
+                new DocumentationBrowserLayout.Rect(100, 140, 500, 440);
+        DocumentationBrowserLayout.Rect target =
+                new DocumentationBrowserLayout.Rect(80, 420, 160, 460);
+        DocumentationBrowserLayout.Rect clipped =
+                DocumentationBrowserLayout.clip(target, viewport);
+
+        assertEquals(new DocumentationBrowserLayout.Rect(100, 420, 160, 440), clipped);
+        assertTrue(viewport.contains(clipped));
+        assertFalse(clipped.contains(99, 430));
+        assertTrue(clipped.contains(120, 430));
+    }
+
+    @Test
+    void narrowWindowsDoNotCreateAnOffWindowTocColumn() {
+        RobOSWindow narrow = new RobOSWindow("docs", RobOSWindow.Type.DOCUMENTATION,
+                "Documentation", 12, 20, 640, 400, 1, "desktop");
+        DocumentationBrowserLayout.Layout layout = DocumentationBrowserLayout.calculate(narrow);
+        assertTrue(layout.toc().isEmpty());
+        assertTrue(layout.windowClip().contains(layout.content()));
+    }
+}

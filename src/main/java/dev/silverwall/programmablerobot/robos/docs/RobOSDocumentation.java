@@ -51,13 +51,13 @@ public final class RobOSDocumentation {
     }
 
     public static List<Page> search(String query) {
-        String needle = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
+        String needle = normalizeSearchText(query);
         if (needle.isEmpty()) return List.of();
         String[] terms = needle.split("\\s+");
         List<Page> matches = new ArrayList<>();
         for (Page page : PAGES) {
-            String searchable = (page.title() + " " + page.category() + " " + page.summary()
-                    + " " + page.content()).toLowerCase(Locale.ROOT);
+            String searchable = normalizeSearchText(page.title() + " " + page.category()
+                    + " " + page.summary() + " " + page.content());
             boolean containsAll = true;
             for (String term : terms) {
                 if (!searchable.contains(term)) {
@@ -68,6 +68,15 @@ public final class RobOSDocumentation {
             if (containsAll) matches.add(page);
         }
         return List.copyOf(matches.subList(0, Math.min(24, matches.size())));
+    }
+
+    static String normalizeSearchText(String value) {
+        if (value == null || value.isBlank()) return "";
+        return java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}_]+", " ")
+                .strip();
     }
 
     public static int validate() {

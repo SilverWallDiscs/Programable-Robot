@@ -43,64 +43,66 @@ final class DocumentationBrowser {
 
     static void draw(GuiGraphicsExtractor graphics, Font font, RobOSWindow window) {
         Page page = currentPage(window);
-        int x = window.x + 8;
-        int y = window.y + 31;
-        int w = Math.max(1, window.width - 16);
-        int h = Math.max(1, window.height - 39);
-        int headerH = 34;
-        int sidebarX = x;
-        int sidebarY = y + headerH;
-        int sidebarW = Math.min(SIDEBAR_WIDTH, Math.max(112, w / 4));
-        int tocW = w >= 720 ? TOC_WIDTH : 0;
-        int contentX = sidebarX + sidebarW + 1;
-        int contentW = Math.max(1, w - sidebarW - tocW - 2);
-        int tocX = contentX + contentW + 1;
-        int bodyY = sidebarY;
-        int bodyH = Math.max(1, h - headerH);
+        DocumentationBrowserLayout.Layout layout = DocumentationBrowserLayout.calculate(window);
+        int x = layout.browser().left();
+        int y = layout.browser().top();
+        int w = layout.browser().width();
+        int headerH = DocumentationBrowserLayout.HEADER_HEIGHT;
+        DocumentationBrowserLayout.Rect search = layout.search();
 
         window.docsHitTargets.clear();
         window.docsHeadingOffsets.clear();
         window.docsPageContentHeight = 0;
-        window.docsSidebarMaxScroll = Math.max(0, navigationRows().size() * ROW - bodyH + 20);
 
-        // Browser header.
+        // The parent RobOS window clips the entire app. These fills also ensure
+        // no old desktop/tutorial pixels can show through the documentation panes.
+        graphics.fill(x, y, x + w, y + layout.browser().height(), 0xFF0E1114);
         graphics.fill(x, y, x + w, y + headerH, 0xFF202631);
         graphics.fill(x, y + headerH - 1, x + w, y + headerH, RobOSTheme.BORDER);
+
         graphics.text(font, "●", x + 9, y + 9, RobOSTheme.CYAN, false);
         graphics.text(font, "RobOS Docs", x + 21, y + 8, RobOSTheme.TEXT, false);
+
         int backX = x + 102;
         navButton(graphics, font, window, backX, y + 6, "‹", "back", "", canGoBack(window));
         navButton(graphics, font, window, backX + 23, y + 6, "›", "forward", "", canGoForward(window));
         int addressX = backX + 51;
-        int searchW = Math.min(212, Math.max(144, w / 3));
-        int addressW = Math.max(70, w - (addressX - x) - searchW - 18);
+        int addressW = Math.max(70, search.left() - addressX - 10);
         graphics.fill(addressX, y + 5, addressX + addressW, y + 28, 0xFF111820);
         graphics.text(font, "robos://docs/" + page.id(), addressX + 7, y + 12,
                 RobOSTheme.MUTED, false);
-        int searchX = x + w - searchW - 8;
-        graphics.fill(searchX, y + 5, searchX + searchW, y + 28,
-                window.docsSearchFocused ? 0xFF263847 : 0xFF111820);
-        graphics.text(font, "⌕", searchX + 7, y + 10, RobOSTheme.CYAN, false);
-        String query = window.docsSearchQuery.isBlank() ? "Search documentation…"
-                : window.docsSearchQuery;
-        graphics.text(font, shorten(font, query, searchW - 46), searchX + 24, y + 12,
-                window.docsSearchQuery.isBlank() ? RobOSTheme.MUTED : RobOSTheme.TEXT, false);
-        graphics.text(font, "Ctrl K", searchX + searchW - 35, y + 12, RobOSTheme.MUTED, false);
-        window.docsHitTargets.add(new HitTarget(backX, y + 4, 21, 25, "back", ""));
-        window.docsHitTargets.add(new HitTarget(backX + 23, y + 4, 21, 25, "forward", ""));
-        window.docsHitTargets.add(new HitTarget(searchX, y + 4, searchW, 25, "search-focus", ""));
 
-        // Main columns.
-        graphics.fill(sidebarX, sidebarY, sidebarX + sidebarW, sidebarY + bodyH, 0xFF191E25);
-        graphics.fill(contentX, bodyY, contentX + contentW, bodyY + bodyH, 0xFF0E1114);
-        if (tocW > 0) graphics.fill(tocX, bodyY, tocX + tocW, bodyY + bodyH, 0xFF191E25);
-        drawSidebar(graphics, font, window, sidebarX, sidebarY, sidebarW, bodyH);
-        drawContent(graphics, font, window, page, contentX, bodyY, contentW, bodyH);
-        if (tocW > 0) drawToc(graphics, font, window, tocX, bodyY, tocW, bodyH);
+        graphics.fill(search.left(), search.top(), search.right(), search.bottom(),
+                window.docsSearchFocused ? 0xFF263847 : 0xFF111820);
+        graphics.text(font, "⌕", search.left() + 7, search.top() + 7, RobOSTheme.CYAN, false);
+        String query = window.docsSearchQuery.isBlank()
+                ? "Search documentation…" : window.docsSearchQuery;
+        int queryWidth = Math.max(24, search.width() - (window.docsSearchQuery.isBlank() ? 48 : 62));
+        String shownQuery = shorten(font, query, queryWidth);
+        graphics.text(font, shownQuery + (window.docsSearchFocused ? "▏" : ""),
+                search.left() + 24, search.top() + 7,
+                window.docsSearchQuery.isBlank() ? RobOSTheme.MUTED : RobOSTheme.TEXT, false);
+        graphics.text(font, "Ctrl K", search.right() - 38, search.top() + 7, RobOSTheme.MUTED, false);
+        if (!window.docsSearchQuery.isBlank()) {
+            graphics.fill(search.right() - 18, search.top() + 4,
+                    search.right() - 4, search.bottom() - 4, 0xFF34434C);
+            graphics.text(font, "×", search.right() - 14, search.top() + 6, RobOSTheme.TEXT, false);
+            addHitTarget(window, search, search.right() - 20, search.top() + 2,
+                    18, search.height() - 4, "search-clear", "");
+        }
+
+        addHitTarget(window, layout.header(), backX, y + 4, 21, 25, "back", "");
+        addHitTarget(window, layout.header(), backX + 23, y + 4, 21, 25, "forward", "");
+        int focusWidth = window.docsSearchQuery.isBlank() ? search.width() : search.width() - 22;
+        addHitTarget(window, layout.header(), search.left(), search.top(), focusWidth,
+                search.height(), "search-focus", "");
+
+        drawSidebar(graphics, font, window, layout);
+        drawContent(graphics, font, window, page, layout);
+        if (!layout.toc().isEmpty()) drawToc(graphics, font, window, page, layout);
 
         if (window.docsSearchFocused) {
-            drawSearchResults(graphics, font, window, searchX, y + headerH - 1,
-                    Math.max(128, Math.min(searchW, x + w - searchX - 8)), bodyH);
+            drawSearchResults(graphics, font, window, layout);
         }
     }
 
@@ -121,21 +123,24 @@ final class DocumentationBrowser {
     }
 
     private static void drawSidebar(GuiGraphicsExtractor graphics, Font font, RobOSWindow window,
-                                    int x, int y, int width, int height) {
+                                    DocumentationBrowserLayout.Layout layout) {
+        DocumentationBrowserLayout.Rect panel = layout.sidebar();
+        DocumentationBrowserLayout.Rect clip = layout.sidebarViewport();
+        int x = panel.left();
+        int y = panel.top();
+        int width = panel.width();
+        int height = panel.height();
+
         graphics.text(font, "GUIDES", x + 10, y + 10, RobOSTheme.MUTED, false);
-        List<Page> pages = RobOSDocumentation.all();
-        Map<String, List<Page>> categories = new LinkedHashMap<>();
-        for (Page page : pages) categories.computeIfAbsent(page.category(), ignored -> new ArrayList<>()).add(page);
-        List<NavigationRow> rows = new ArrayList<>();
-        for (Map.Entry<String, List<Page>> entry : categories.entrySet()) {
-            rows.add(new NavigationRow(entry.getKey(), null));
-            for (Page page : entry.getValue()) rows.add(new NavigationRow(page.title(), page));
-        }
-        window.docsSidebarMaxScroll = Math.max(0, rows.size() * ROW - (height - 34));
+        List<NavigationRow> rows = navigationRows();
+        window.docsSidebarMaxScroll = DocumentationBrowserLayout.maxScroll(rows.size() * ROW,
+                clip.height());
+        window.docsSidebarScroll = clamp(window.docsSidebarScroll, 0, window.docsSidebarMaxScroll);
         int startY = y + 28 - window.docsSidebarScroll;
-        graphics.enableScissor(x + 2, y + 26, x + width - 2, y + height - 2);
-        int index = 0;
-        for (NavigationRow row : rows) {
+
+        graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
+        for (int index = 0; index < rows.size(); index++) {
+            NavigationRow row = rows.get(index);
             int rowY = startY + index * ROW;
             if (row.page() == null) {
                 graphics.text(font, shorten(font, row.label().toUpperCase(Locale.ROOT), width - 20),
@@ -148,10 +153,9 @@ final class DocumentationBrowser {
                 }
                 graphics.text(font, shorten(font, row.label(), width - 23), x + 13, rowY + 4,
                         selected ? RobOSTheme.CYAN : RobOSTheme.TEXT, false);
-                window.docsHitTargets.add(new HitTarget(x + 4, rowY, width - 8, 16,
-                        "page", row.page().id()));
+                addHitTarget(window, clip, x + 4, rowY, width - 8, 16,
+                        "page", row.page().id());
             }
-            index++;
         }
         graphics.disableScissor();
     }
@@ -170,21 +174,29 @@ final class DocumentationBrowser {
     }
 
     private static void drawContent(GuiGraphicsExtractor graphics, Font font, RobOSWindow window,
-                                    Page page, int x, int y, int width, int height) {
+                                    Page page, DocumentationBrowserLayout.Layout layout) {
+        DocumentationBrowserLayout.Rect panel = layout.content();
+        DocumentationBrowserLayout.Rect clip = layout.contentViewport();
+        int x = panel.left();
+        int y = panel.top();
+        int width = panel.width();
+        int height = panel.height();
         int pad = 18;
         int innerX = x + pad;
         int innerW = Math.max(1, width - pad * 2);
         List<Block> blocks = parseBlocks(page.content());
-        int totalHeight = 0;
-        for (Block block : blocks) totalHeight += estimatedHeight(font, block, innerW);
-        window.docsPageContentHeight = totalHeight + 28;
-        int maxScroll = Math.max(0, window.docsPageContentHeight - height);
-        window.docsContentScroll = clamp(window.docsContentScroll, 0, maxScroll);
 
-        graphics.enableScissor(x + 1, y + 1, x + width - 1, y + height - 1);
+        // Measure from the same wrapping/layout rules used by the renderer.
+        // This prevents tables and paragraphs from drifting into the next block.
+        window.docsPageContentHeight = measurePageHeight(font, page, blocks, innerW);
+        int maxScroll = DocumentationBrowserLayout.maxScroll(window.docsPageContentHeight, clip.height());
+        window.docsContentScroll = clamp(window.docsContentScroll, 0, maxScroll);
+        int scroll = window.docsContentScroll;
+
+        graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
         graphics.text(font, page.category().toUpperCase(Locale.ROOT), innerX,
-                y + 14 - window.docsContentScroll, RobOSTheme.CYAN, false);
-        int cursorY = y + 34 - window.docsContentScroll;
+                y + 14 - scroll, RobOSTheme.CYAN, false);
+        int cursorY = y + 34 - scroll;
         graphics.text(font, shorten(font, page.title(), innerW), innerX, cursorY,
                 RobOSTheme.TEXT, false);
         cursorY += 23;
@@ -196,14 +208,15 @@ final class DocumentationBrowser {
             int blockStart = cursorY;
             if (block.kind().equals("heading")) {
                 String headingText = cleanInline(block.text());
-                String slug = slug(headingText);
-                window.docsHeadingOffsets.put(headingText, Math.max(0, blockStart - y + window.docsContentScroll));
+                window.docsHeadingOffsets.put(headingText,
+                        Math.max(0, blockStart - y + scroll));
                 int size = block.level() == 2 ? 16 : 13;
                 graphics.text(font, shorten(font, headingText, innerW), innerX, cursorY,
                         block.level() == 2 ? RobOSTheme.TEXT : RobOSTheme.CYAN, false);
                 cursorY += size + 8;
             } else if (block.kind().equals("code")) {
-                int codeHeight = Math.max(46, block.text().split("\\R", -1).length * 10 + 29);
+                int lineCount = block.text().split("\\R", -1).length;
+                int codeHeight = Math.max(46, lineCount * 10 + 29);
                 graphics.fill(innerX, cursorY, innerX + innerW, cursorY + codeHeight, 0xFF09110F);
                 graphics.fill(innerX, cursorY, innerX + innerW, cursorY + 19, 0xFF202A28);
                 String language = block.extra().isBlank() ? "code" : block.extra();
@@ -211,10 +224,9 @@ final class DocumentationBrowser {
                 int copyX = innerX + innerW - 43;
                 graphics.fill(copyX, cursorY + 2, copyX + 37, cursorY + 17, 0xFF30423D);
                 graphics.text(font, "COPY", copyX + 7, cursorY + 6, RobOSTheme.CYAN, false);
-                window.docsHitTargets.add(new HitTarget(copyX, cursorY + 1, 39, 18, "copy", block.text()));
+                addHitTarget(window, clip, copyX, cursorY + 1, 39, 18, "copy", block.text());
                 int codeY = cursorY + 25;
-                String[] codeLines = block.text().split("\\R", -1);
-                for (String codeLine : codeLines) {
+                for (String codeLine : block.text().split("\\R", -1)) {
                     graphics.text(font, shorten(font, codeLine, innerW - 16),
                             innerX + 8, codeY, 0xFFBFDCCF, false);
                     codeY += 10;
@@ -224,7 +236,7 @@ final class DocumentationBrowser {
                 cursorY = drawTable(graphics, font, block.rows(), innerX, cursorY, innerW);
                 cursorY += 10;
             } else if (block.kind().equals("callout")) {
-                int lineCount = Math.max(1, wrap(font, block.extra(), innerW - 28).size());
+                int lineCount = Math.max(1, wrap(font, block.extra(), innerW - 24).size());
                 int calloutH = 30 + lineCount * 11;
                 int accent = calloutColor(block.text());
                 graphics.fill(innerX, cursorY, innerX + innerW, cursorY + calloutH, 0xFF17242A);
@@ -232,7 +244,7 @@ final class DocumentationBrowser {
                 graphics.text(font, block.text().toUpperCase(Locale.ROOT), innerX + 11,
                         cursorY + 7, accent, false);
                 drawWrappedText(graphics, font, block.extra(), innerX + 11, cursorY + 20,
-                        innerW - 24, RobOSTheme.TEXT, 10, null, window);
+                        innerW - 24, RobOSTheme.TEXT, 11, null, window);
                 cursorY += calloutH + 10;
             } else if (block.kind().equals("list")) {
                 String text = cleanInline(block.text());
@@ -243,21 +255,47 @@ final class DocumentationBrowser {
                 cursorY += 14;
             } else {
                 cursorY += drawWrappedMarkdown(graphics, font, block.text(), innerX, cursorY,
-                        innerW, window) + 7;
+                        innerW, window, clip) + 7;
             }
         }
+        drawContentScrollbar(graphics, window, clip);
         graphics.disableScissor();
     }
 
-    private static int estimatedHeight(Font font, Block block, int width) {
+    private static void drawContentScrollbar(GuiGraphicsExtractor graphics, RobOSWindow window,
+                                             DocumentationBrowserLayout.Rect viewport) {
+        int maxScroll = DocumentationBrowserLayout.maxScroll(
+                window.docsPageContentHeight, viewport.height());
+        if (maxScroll <= 0 || viewport.height() <= 0) return;
+        int trackLeft = viewport.right() - 4;
+        int trackTop = viewport.top() + 5;
+        int trackBottom = viewport.bottom() - 5;
+        int trackHeight = Math.max(1, trackBottom - trackTop);
+        int thumbHeight = Math.max(18, (int) Math.round(
+                (double) trackHeight * viewport.height() / window.docsPageContentHeight));
+        thumbHeight = Math.min(trackHeight, thumbHeight);
+        int travel = Math.max(0, trackHeight - thumbHeight);
+        int thumbTop = trackTop + (int) Math.round(
+                (double) travel * window.docsContentScroll / maxScroll);
+        graphics.fill(trackLeft, trackTop, trackLeft + 2, trackBottom, 0xFF27333A);
+        graphics.fill(trackLeft, thumbTop, trackLeft + 2, thumbTop + thumbHeight, RobOSTheme.CYAN_DIM);
+    }
+
+    private static int measurePageHeight(Font font, Page page, List<Block> blocks, int width) {
+        int height = 67 + wrap(font, page.summary(), width).size() * 11 + 12;
+        for (Block block : blocks) height += measureBlockHeight(font, block, width);
+        return height;
+    }
+
+    private static int measureBlockHeight(Font font, Block block, int width) {
         return switch (block.kind()) {
-            case "heading" -> block.level() == 2 ? 24 : 22;
-            case "code" -> Math.max(57, block.text().split("\\R", -1).length * 10 + 40);
-            case "table" -> Math.max(25, block.rows().size() * 21 + 8);
-            case "callout" -> 55 + wrap(font, block.extra(), width - 28).size() * 11;
-            case "list" -> Math.max(15, wrap(font, cleanInline(block.text()), width - 22).size() * 10 + 4);
+            case "heading" -> block.level() == 2 ? 24 : 21;
+            case "code" -> Math.max(46, block.text().split("\\R", -1).length * 10 + 29) + 11;
+            case "table" -> block.rows().size() * 22 + 10;
+            case "callout" -> 40 + Math.max(1, wrap(font, block.extra(), width - 24).size()) * 11;
+            case "list" -> Math.max(1, wrap(font, "• " + cleanInline(block.text()), width - 4).size()) * 10 + 3;
             case "rule" -> 14;
-            default -> Math.max(15, wrap(font, cleanInline(block.text()), width).size() * 11 + 7);
+            default -> wrapMarkdown(font, block.text(), width).size() * 11 + 7;
         };
     }
 
@@ -295,30 +333,58 @@ final class DocumentationBrowser {
     }
 
     private static int drawWrappedMarkdown(GuiGraphicsExtractor graphics, Font font, String markdown,
-                                           int x, int y, int width, RobOSWindow window) {
-        List<Segment> segments = parseSegments(markdown);
-        int cursorX = x;
-        int cursorY = y;
-        int lineHeight = 11;
-        for (Segment segment : segments) {
-            for (String word : segment.text().split("\\s+")) {
-                if (word.isEmpty()) continue;
-                String token = word + " ";
-                int tokenWidth = font.width(token);
-                if (cursorX > x && cursorX + tokenWidth > x + width) {
-                    cursorX = x;
-                    cursorY += lineHeight;
-                }
-                graphics.text(font, token, cursorX, cursorY,
+                                           int x, int y, int width, RobOSWindow window,
+                                           DocumentationBrowserLayout.Rect clip) {
+        List<List<Segment>> lines = wrapMarkdown(font, markdown, width);
+        for (int row = 0; row < lines.size(); row++) {
+            int cursorX = x;
+            int cursorY = y + row * 11;
+            for (Segment segment : lines.get(row)) {
+                int tokenWidth = font.width(segment.text());
+                graphics.text(font, segment.text(), cursorX, cursorY,
                         segment.link() == null ? RobOSTheme.TEXT : RobOSTheme.CYAN, false);
                 if (segment.link() != null) {
-                    window.docsHitTargets.add(new HitTarget(cursorX, cursorY - 2,
-                            Math.max(4, tokenWidth), lineHeight + 3, "page", segment.link()));
+                    addHitTarget(window, clip, cursorX, cursorY - 2,
+                            Math.max(4, tokenWidth), 14, "page", segment.link());
                 }
                 cursorX += tokenWidth;
             }
         }
-        return cursorY - y + lineHeight;
+        return lines.size() * 11;
+    }
+
+    private static List<List<Segment>> wrapMarkdown(Font font, String markdown, int width) {
+        List<List<Segment>> lines = new ArrayList<>();
+        List<Segment> current = new ArrayList<>();
+        int lineWidth = 0;
+        for (Segment segment : parseSegments(markdown)) {
+            for (String word : segment.text().split("\\s+")) {
+                if (word.isEmpty()) continue;
+                String token = word + " ";
+                int tokenWidth = font.width(token);
+                if (lineWidth > 0 && lineWidth + tokenWidth > width) {
+                    lines.add(List.copyOf(current));
+                    current.clear();
+                    lineWidth = 0;
+                }
+                current.add(new Segment(token, segment.link()));
+                lineWidth += tokenWidth;
+            }
+        }
+        if (!current.isEmpty()) lines.add(List.copyOf(current));
+        if (lines.isEmpty()) lines.add(List.of(new Segment("", null)));
+        return List.copyOf(lines);
+    }
+
+    private static void addHitTarget(RobOSWindow window, DocumentationBrowserLayout.Rect clip,
+                                     int x, int y, int width, int height,
+                                     String action, String value) {
+        DocumentationBrowserLayout.Rect clipped = DocumentationBrowserLayout.clip(
+                new DocumentationBrowserLayout.Rect(x, y, x + width, y + height), clip);
+        if (!clipped.isEmpty()) {
+            window.docsHitTargets.add(new HitTarget(clipped.left(), clipped.top(),
+                    clipped.width(), clipped.height(), action, value));
+        }
     }
 
     private static int drawWrappedText(GuiGraphicsExtractor graphics, Font font, String value,
@@ -445,45 +511,61 @@ final class DocumentationBrowser {
     }
 
     private static void drawToc(GuiGraphicsExtractor graphics, Font font, RobOSWindow window,
-                                int x, int y, int width, int height) {
-        graphics.fill(x, y, x + 1, y + height, RobOSTheme.BORDER);
-        graphics.text(font, "ON THIS PAGE", x + 9, y + 10, RobOSTheme.MUTED, false);
-        Page page = currentPage(window);
+                                Page page, DocumentationBrowserLayout.Layout layout) {
+        DocumentationBrowserLayout.Rect panel = layout.toc();
+        DocumentationBrowserLayout.Rect clip = layout.tocViewport();
+        graphics.fill(panel.left(), panel.top(), panel.left() + 1, panel.bottom(), RobOSTheme.BORDER);
+        graphics.text(font, "ON THIS PAGE", panel.left() + 9, panel.top() + 10,
+                RobOSTheme.MUTED, false);
         List<String> headings = parseBlocks(page.content()).stream()
                 .filter(block -> block.kind().equals("heading") && block.level() >= 2)
                 .map(block -> cleanInline(block.text())).toList();
-        int maxScroll = Math.max(0, headings.size() - Math.max(1, (height - 36) / 19));
+        int visibleRows = Math.max(1, (clip.height() - 4) / 19);
+        int maxScroll = Math.max(0, headings.size() - visibleRows);
         window.docsTocScroll = clamp(window.docsTocScroll, 0, maxScroll);
-        graphics.enableScissor(x + 2, y + 30, x + width - 2, y + height - 2);
+
+        graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
         for (int i = window.docsTocScroll; i < headings.size(); i++) {
             String heading = headings.get(i);
-            int rowY = y + 34 + (i - window.docsTocScroll) * 19;
-            graphics.fill(x + 7, rowY - 1, x + 9, rowY + 13, 0xFF394C51);
-            graphics.text(font, shorten(font, heading, width - 23), x + 14, rowY + 2,
-                    RobOSTheme.TEXT, false);
-            window.docsHitTargets.add(new HitTarget(x + 7, rowY - 2, width - 12, 17,
-                    "toc", heading));
+            int rowY = panel.top() + 34 + (i - window.docsTocScroll) * 19;
+            graphics.fill(panel.left() + 7, rowY - 1, panel.left() + 9, rowY + 13, 0xFF394C51);
+            graphics.text(font, shorten(font, heading, panel.width() - 23),
+                    panel.left() + 14, rowY + 2, RobOSTheme.TEXT, false);
+            addHitTarget(window, clip, panel.left() + 7, rowY - 2,
+                    panel.width() - 12, 17, "toc", heading);
         }
         graphics.disableScissor();
     }
 
     private static void drawSearchResults(GuiGraphicsExtractor graphics, Font font, RobOSWindow window,
-                                          int x, int y, int width, int height) {
+                                          DocumentationBrowserLayout.Layout layout) {
         List<Page> results = RobOSDocumentation.search(window.docsSearchQuery);
+        DocumentationBrowserLayout.Rect search = layout.search();
+        DocumentationBrowserLayout.Rect clip = layout.searchResultsClip();
+        int x = search.left();
+        int y = layout.header().bottom() - 1;
+        int width = search.width();
+
+        int rows = Math.min(8, results.size());
+        int boxHeight = Math.max(38, rows * 31 + 8);
+        DocumentationBrowserLayout.Rect popup = DocumentationBrowserLayout.clip(
+                new DocumentationBrowserLayout.Rect(x, y + 2, x + width, y + boxHeight), clip);
         if (window.docsSearchQuery.isBlank()) {
-            graphics.fill(x, y + 2, x + width, y + 40, 0xFF1E2A33);
-            graphics.text(font, "Type to search the offline handbook", x + 10, y + 15,
+            graphics.fill(popup.left(), popup.top(), popup.right(), popup.bottom(), 0xFF1E2A33);
+            graphics.text(font, "Type to search the offline handbook",
+                    popup.left() + 10, popup.top() + 13, RobOSTheme.MUTED, false);
+            return;
+        }
+
+        graphics.fill(popup.left(), popup.top(), popup.right(), popup.bottom(), 0xFF1E2A33);
+        graphics.fill(popup.left(), popup.top(), popup.right(), popup.top() + 1, RobOSTheme.CYAN);
+        if (results.isEmpty()) {
+            graphics.text(font, "No matching pages", popup.left() + 10, popup.top() + 14,
                     RobOSTheme.MUTED, false);
             return;
         }
-        int rows = Math.min(8, results.size());
-        int boxHeight = Math.max(34, rows * 31 + 8);
-        graphics.fill(x, y + 2, x + width, y + boxHeight, 0xFF1E2A33);
-        graphics.fill(x, y + 2, x + width, y + 3, RobOSTheme.CYAN);
-        if (results.isEmpty()) {
-            graphics.text(font, "No matching pages", x + 10, y + 16, RobOSTheme.MUTED, false);
-            return;
-        }
+
+        window.docsSearchSelection = clamp(window.docsSearchSelection, 0, results.size() - 1);
         for (int i = 0; i < rows; i++) {
             Page result = results.get(i);
             int rowY = y + 8 + i * 31;
@@ -494,8 +576,8 @@ final class DocumentationBrowser {
                     x + 10, rowY + 1, RobOSTheme.TEXT, false);
             graphics.text(font, shorten(font, result.category() + " · " + result.summary(), width - 20),
                     x + 10, rowY + 14, RobOSTheme.MUTED, false);
-            window.docsHitTargets.add(new HitTarget(x + 4, rowY - 2, width - 8, 29,
-                    "search-result", result.id()));
+            addHitTarget(window, clip, x + 4, rowY - 2, width - 8, 29,
+                    "search-result", result.id());
         }
     }
 
@@ -503,7 +585,8 @@ final class DocumentationBrowser {
         for (int i = window.docsHitTargets.size() - 1; i >= 0; i--) {
             HitTarget target = window.docsHitTargets.get(i);
             if (mouseX < target.x() || mouseY < target.y()
-                    || mouseX >= target.x() + target.width() || mouseY >= target.y() + target.height()) continue;
+                    || mouseX >= target.x() + target.width()
+                    || mouseY >= target.y() + target.height()) continue;
             switch (target.action()) {
                 case "back" -> goBack(window);
                 case "forward" -> goForward(window);
@@ -512,12 +595,18 @@ final class DocumentationBrowser {
                     window.docsSearchFocused = true;
                     window.docsSearchSelection = 0;
                 }
-                case "copy" -> {
-                    Minecraft.getInstance().keyboardHandler.setClipboard(target.value());
+                case "search-clear" -> {
+                    window.docsSearchQuery = "";
+                    window.docsSearchFocused = true;
+                    window.docsSearchSelection = 0;
                 }
+                case "copy" -> Minecraft.getInstance().keyboardHandler.setClipboard(target.value());
                 case "toc" -> {
+                    DocumentationBrowserLayout.Layout layout = DocumentationBrowserLayout.calculate(window);
+                    int max = DocumentationBrowserLayout.maxScroll(
+                            window.docsPageContentHeight, layout.contentViewport().height());
                     int offset = window.docsHeadingOffsets.getOrDefault(target.value(), 0);
-                    window.docsContentScroll = Math.max(0, offset - 34);
+                    window.docsContentScroll = clamp(offset - 8, 0, max);
                     window.docsSearchFocused = false;
                 }
                 default -> { }
@@ -529,46 +618,76 @@ final class DocumentationBrowser {
     }
 
     static boolean mouseScrolled(RobOSWindow window, double mouseX, double mouseY, double deltaY) {
-        int x = window.x + 8;
-        int y = window.y + 31;
-        int h = window.height - 39;
-        int w = window.width - 16;
-        int sidebarW = Math.min(SIDEBAR_WIDTH, Math.max(112, w / 4));
-        int bodyY = y + 34;
-        int tocW = w >= 720 ? TOC_WIDTH : 0;
-        int contentX = x + sidebarW + 1;
-        int contentW = Math.max(1, w - sidebarW - tocW - 2);
-        int tocX = contentX + contentW + 1;
-        if (mouseY >= bodyY && mouseY <= y + h) {
-            if (mouseX <= x + sidebarW) {
-                window.docsSidebarScroll = clamp(window.docsSidebarScroll
-                        - (int) Math.signum(deltaY) * ROW * 3, 0, window.docsSidebarMaxScroll);
-            } else if (tocW > 0 && mouseX >= tocX) {
-                window.docsTocScroll = Math.max(0, window.docsTocScroll - (int) Math.signum(deltaY) * 2);
-            } else {
-                int max = Math.max(0, window.docsPageContentHeight - (h - 34));
-                window.docsContentScroll = clamp(window.docsContentScroll
-                        - (int) Math.signum(deltaY) * 36, 0, max);
-            }
+        DocumentationBrowserLayout.Layout layout = DocumentationBrowserLayout.calculate(window);
+        if (!layout.browser().contains(mouseX, mouseY)) return false;
+
+        if (layout.sidebarViewport().contains(mouseX, mouseY)) {
+            window.docsSidebarScroll = DocumentationBrowserLayout.scrollBy(
+                    window.docsSidebarScroll, deltaY, ROW * 3, window.docsSidebarMaxScroll);
+            return true;
         }
+        if (!layout.tocViewport().isEmpty() && layout.tocViewport().contains(mouseX, mouseY)) {
+            int visibleRows = Math.max(1, (layout.tocViewport().height() - 4) / 19);
+            int headingCount = (int) parseBlocks(currentPage(window).content()).stream()
+                    .filter(block -> block.kind().equals("heading") && block.level() >= 2).count();
+            int max = Math.max(0, headingCount - visibleRows);
+            window.docsTocScroll = DocumentationBrowserLayout.scrollBy(
+                    window.docsTocScroll, deltaY, 2, max);
+            return true;
+        }
+        if (layout.contentViewport().contains(mouseX, mouseY)) {
+            int max = DocumentationBrowserLayout.maxScroll(
+                    window.docsPageContentHeight, layout.contentViewport().height());
+            window.docsContentScroll = DocumentationBrowserLayout.scrollBy(
+                    window.docsContentScroll, deltaY, 36, max);
+            return true;
+        }
+        // The wheel was used over this app's header or an unused panel margin.
         return true;
     }
 
     static boolean keyPressed(RobOSWindow window, KeyEvent event) {
-        if (event.hasControlDown() && event.key() == InputConstants.KEY_K) {
+        if (event.hasControlDown()
+                && (event.key() == InputConstants.KEY_K || event.key() == InputConstants.KEY_F)) {
             window.docsSearchFocused = true;
             window.docsSearchSelection = 0;
             return true;
         }
+
         if (window.docsSearchFocused) {
             if (event.isEscape()) {
                 window.docsSearchFocused = false;
                 return true;
             }
+            if (event.hasControlDown() && event.key() == InputConstants.KEY_A) {
+                window.docsSearchQuery = "";
+                window.docsSearchSelection = 0;
+                return true;
+            }
+            if (event.hasControlDown() && event.key() == InputConstants.KEY_V) {
+                String clipboard = Minecraft.getInstance().keyboardHandler.getClipboard();
+                if (clipboard != null && !clipboard.isEmpty()) {
+                    String paste = clipboard.replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", " ")
+                            .replaceAll("[\\r\\n\\t]+", " ").strip();
+                    window.docsSearchQuery = (window.docsSearchQuery + paste);
+                    if (window.docsSearchQuery.length() > 80) {
+                        window.docsSearchQuery = window.docsSearchQuery.substring(0, 80);
+                    }
+                    window.docsSearchSelection = 0;
+                }
+                return true;
+            }
             if (event.key() == InputConstants.KEY_BACKSPACE) {
                 if (!window.docsSearchQuery.isEmpty()) {
-                    window.docsSearchQuery = window.docsSearchQuery.substring(0, window.docsSearchQuery.length() - 1);
+                    int last = window.docsSearchQuery.offsetByCodePoints(
+                            window.docsSearchQuery.length(), -1);
+                    window.docsSearchQuery = window.docsSearchQuery.substring(0, last);
                 }
+                window.docsSearchSelection = 0;
+                return true;
+            }
+            if (event.key() == InputConstants.KEY_DELETE) {
+                window.docsSearchQuery = "";
                 window.docsSearchSelection = 0;
                 return true;
             }
@@ -577,7 +696,9 @@ final class DocumentationBrowser {
                 return true;
             }
             if (event.key() == InputConstants.KEY_DOWN) {
-                window.docsSearchSelection = Math.min(23, window.docsSearchSelection + 1);
+                int count = RobOSDocumentation.search(window.docsSearchQuery).size();
+                window.docsSearchSelection = Math.min(Math.max(0, count - 1),
+                        window.docsSearchSelection + 1);
                 return true;
             }
             if (event.key() == InputConstants.KEY_RETURN) {
@@ -589,6 +710,7 @@ final class DocumentationBrowser {
                 return true;
             }
         }
+
         if (event.hasAltDown() && event.key() == InputConstants.KEY_LEFT) {
             goBack(window);
             return true;
@@ -597,15 +719,29 @@ final class DocumentationBrowser {
             goForward(window);
             return true;
         }
+        if (!window.docsSearchFocused) {
+            DocumentationBrowserLayout.Layout layout = DocumentationBrowserLayout.calculate(window);
+            int max = DocumentationBrowserLayout.maxScroll(
+                    window.docsPageContentHeight, layout.contentViewport().height());
+            if (event.key() == InputConstants.KEY_HOME) {
+                window.docsContentScroll = 0;
+                return true;
+            }
+            if (event.key() == InputConstants.KEY_END) {
+                window.docsContentScroll = max;
+                return true;
+            }
+        }
         return false;
     }
 
     static boolean charTyped(RobOSWindow window, CharacterEvent event) {
         if (!window.docsSearchFocused) return false;
         String value = event.codepointAsString();
-        if (value.isEmpty() || window.docsSearchQuery.length() >= 80) return true;
+        if (value.isEmpty()) return true;
         int codePoint = value.codePointAt(0);
-        if (!Character.isISOControl(codePoint)) {
+        if (!Character.isISOControl(codePoint)
+                && window.docsSearchQuery.codePointCount(0, window.docsSearchQuery.length()) < 80) {
             window.docsSearchQuery += value;
             window.docsSearchSelection = 0;
         }

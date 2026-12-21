@@ -52,6 +52,18 @@ final class RobOSDocumentationTest {
     }
 
     @Test
+    void searchNormalizesCasePunctuationUnderscoresAndAccents() {
+        assertTrue(RobOSDocumentation.search("MOVE()").stream()
+                .anyMatch(page -> page.id().equals("api-movement")));
+        assertTrue(RobOSDocumentation.search("move_to").stream()
+                .anyMatch(page -> page.id().equals("api-reference")));
+        assertTrue(RobOSDocumentation.search("security-lock").stream()
+                .anyMatch(page -> page.id().equals("administration")));
+        assertEquals("programacion robot",
+                RobOSDocumentation.normalizeSearchText("Programación ROBOT!"));
+    }
+
+    @Test
     void bundledDocumentationIsReadOnlyCatalogContent() {
         assertTrue(RobOSDocumentation.find("overview").summary().toLowerCase().contains("offline handbook"));
         assertTrue(RobOSDocumentation.find("overview").content().contains("read-only"));
