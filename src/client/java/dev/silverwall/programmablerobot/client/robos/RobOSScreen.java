@@ -33,6 +33,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.components.MultilineTextField;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
@@ -964,6 +965,7 @@ public final class RobOSScreen extends Screen {
             case WORKSPACE -> drawWorkspace(graphics, window);
             case EDITOR -> drawEditorFrame(graphics, window);
             case FLOW -> drawFlowEditor(graphics, window);
+            case DOCUMENTATION -> DocumentationBrowser.draw(graphics, font, window);
             case SETTINGS -> drawSettings(graphics, window);
             case LOGS -> drawLogs(graphics, window);
             case FILE_VIEWER -> drawFileViewer(graphics, window);
@@ -2846,6 +2848,7 @@ public final class RobOSScreen extends Screen {
             case FLOW -> 460;
             case TASK_MANAGER -> 470;
             case SETTINGS -> 520;
+            case DOCUMENTATION -> 600;
             case EDITOR -> 260;
             default -> 230;
         };
@@ -2856,6 +2859,7 @@ public final class RobOSScreen extends Screen {
             case FLOW -> 320;
             case TASK_MANAGER -> 280;
             case SETTINGS -> 390;
+            case DOCUMENTATION -> 360;
             case EDITOR -> 220;
             default -> 180;
         };
@@ -3745,10 +3749,18 @@ public final class RobOSScreen extends Screen {
     }
 
     private void requestHelp() {
-        if (pendingOpenFile != null) return;
-        pendingRobotRoot = null;
-        pendingOpenFile = "help/info.rtf";
-        ClientPlayNetworking.send(new ComputerActionPayload(computerPos, "open", pendingOpenFile, ""));
+        openDocumentation();
+    }
+
+    private void openDocumentation() {
+        RobOSWindow documentation = windows.stream()
+                .filter(window -> window.type == RobOSWindow.Type.DOCUMENTATION)
+                .findFirst().orElse(null);
+        if (documentation == null) {
+            documentation = createWindow(RobOSWindow.Type.DOCUMENTATION, "Documentation", null);
+            DocumentationBrowser.open(documentation);
+        }
+        focusWindow(documentation);
     }
 
     private void openWindow(RobOSWindow.Type type, String title, String robotRoot) {
@@ -3759,9 +3771,13 @@ public final class RobOSScreen extends Screen {
     private RobOSWindow createWindow(RobOSWindow.Type type, String title, String robotRoot) {
         double density = RobOSClientSettings.windowScale();
         int baseWidth = (int) Math.round((type == RobOSWindow.Type.FLOW ? 760
-                : type == RobOSWindow.Type.EDITOR ? 530 : type == RobOSWindow.Type.SETTINGS ? 620 : 460) * density);
+                : type == RobOSWindow.Type.EDITOR ? 530
+                : type == RobOSWindow.Type.SETTINGS ? 620
+                : type == RobOSWindow.Type.DOCUMENTATION ? 820 : 460) * density);
         int baseHeight = (int) Math.round((type == RobOSWindow.Type.FLOW ? 520
-                : type == RobOSWindow.Type.EDITOR ? 360 : type == RobOSWindow.Type.SETTINGS ? 470 : 300) * density);
+                : type == RobOSWindow.Type.EDITOR ? 360
+                : type == RobOSWindow.Type.SETTINGS ? 470
+                : type == RobOSWindow.Type.DOCUMENTATION ? 520 : 300) * density);
         int w;
         int h;
         if (type == RobOSWindow.Type.FLOW) {
@@ -3776,6 +3792,10 @@ public final class RobOSScreen extends Screen {
             w = Math.min(width - 26, Math.max(520, (int) Math.round(width * 0.66 * density)));
             h = Math.min(height - TASKBAR_HEIGHT - 30,
                     Math.max(390, (int) Math.round(height * 0.68 * density)));
+        } else if (type == RobOSWindow.Type.DOCUMENTATION) {
+            w = Math.min(width - 20, Math.max(600, (int) Math.round(width * 0.86 * density)));
+            h = Math.min(height - TASKBAR_HEIGHT - 30,
+                    Math.max(360, (int) Math.round(height * 0.84 * density)));
         } else {
             w = Math.min(baseWidth, Math.max(210,
                     Math.min(width - 26, (int) Math.round(width * 0.28 * density))));
@@ -4092,6 +4112,10 @@ public final class RobOSScreen extends Screen {
                 if (inside(mx, my, window.x + 8, window.y + 52, window.width - 16, window.height - 88)) {
                     return super.mouseClicked(uiEvent, doubleClick);
                 }
+            }
+
+            if (window.type == RobOSWindow.Type.DOCUMENTATION) {
+                return DocumentationBrowser.mouseClicked(window, mx, my);
             }
 
             if (window.type == RobOSWindow.Type.FLOW) {
@@ -4489,6 +4513,9 @@ public final class RobOSScreen extends Screen {
                 window.flowPanY = zoomed.panY();
                 return true;
             }
+            if (window.type == RobOSWindow.Type.DOCUMENTATION) {
+                return DocumentationBrowser.mouseScrolled(window, mouseX, mouseY, scrollY);
+            }
             if (window.type == RobOSWindow.Type.TASK_MANAGER) {
                 if (fleetManagerMode) {
                     // Fleet renders compact 18px robot rows below the groups/roles and action bar.
@@ -4529,6 +4556,9 @@ public final class RobOSScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (isBooting()) return true;
+        RobOSWindow documentation = focusedWindow();
+        if (documentation != null && documentation.type == RobOSWindow.Type.DOCUMENTATION
+                && DocumentationBrowser.keyPressed(documentation, event)) return true;
         if (event.isEscape()) {
             if (nameDialogOpen) {
                 closeNameDialog();
@@ -4593,6 +4623,14 @@ public final class RobOSScreen extends Screen {
             }
         }
         return super.keyPressed(event);
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent event) {
+        RobOSWindow documentation = focusedWindow();
+        if (documentation != null && documentation.type == RobOSWindow.Type.DOCUMENTATION
+                && DocumentationBrowser.charTyped(documentation, event)) return true;
+        return super.charTyped(event);
     }
 
     private void drawStartMenu(GuiGraphicsExtractor graphics) {

@@ -207,8 +207,17 @@ tasks.register("verifyFlowNodeDocs", JavaExec) {
     args "--check", file("docs/flow/nodes.md").absolutePath
 }
 
+tasks.register("verifyRobOSDocumentation", JavaExec) {
+    group = "verification"
+    description = "Validates bundled RobOS docs links, exported API signatures and live Flow node coverage."
+    dependsOn tasks.named("classes")
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = "dev.silverwall.programmablerobot.robos.docs.RobOSDocumentationCheck"
+}
+
 tasks.named("check") {
     dependsOn tasks.named("verifyFlowNodeDocs")
+    dependsOn tasks.named("verifyRobOSDocumentation")
     dependsOn tasks.named("compileGametestJava")
     // Run the live server GameTests in CI instead of only compiling their source set.
     dependsOn tasks.named("runGameTest")

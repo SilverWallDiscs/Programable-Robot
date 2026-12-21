@@ -3,13 +3,17 @@ package dev.silverwall.programmablerobot.client.robos;
 import dev.silverwall.programmablerobot.flow.registry.FlowNodeCategory;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.Deque;
 
 /** Mutable state for a window managed by the RobOS desktop. */
 final class RobOSWindow {
-    enum Type { WORKSPACE, EDITOR, FLOW, LOGS, FILE_VIEWER, TERMINAL, SYSTEM, HUB, TASK_MANAGER, SETTINGS }
+    enum Type { WORKSPACE, EDITOR, FLOW, LOGS, FILE_VIEWER, TERMINAL, SYSTEM, HUB, TASK_MANAGER, SETTINGS, DOCUMENTATION }
 
     final String id;
     final Type type;
@@ -59,6 +63,21 @@ final class RobOSWindow {
     final Set<String> flowBreakpoints = new LinkedHashSet<>();
     String flowWatchData = "";
     String flowHistoryData = "";
+
+    // Offline RobOS documentation browser state.
+    String docsPageId = "overview";
+    String docsSearchQuery = "";
+    boolean docsSearchFocused;
+    int docsSearchSelection;
+    int docsContentScroll;
+    int docsSidebarScroll;
+    int docsSidebarMaxScroll;
+    int docsTocScroll;
+    int docsPageContentHeight;
+    final List<DocumentationBrowser.HitTarget> docsHitTargets = new ArrayList<>();
+    final List<String> docsHistory = new ArrayList<>();
+    int docsHistoryCursor = -1;
+    final Map<String, Integer> docsHeadingOffsets = new LinkedHashMap<>();
 
     RobOSWindow(String id, Type type, String title, int x, int y, int width, int height,
                 int z, String robotRoot) {
