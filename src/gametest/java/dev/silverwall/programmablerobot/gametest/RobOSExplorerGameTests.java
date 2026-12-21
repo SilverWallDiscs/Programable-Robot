@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import java.util.UUID;
 import java.util.Set;
 import dev.silverwall.programmablerobot.automation.RobotFleetAssignmentService;
+import dev.silverwall.programmablerobot.automation.RobotFleetBatchAssignmentService;
 import dev.silverwall.programmablerobot.automation.RobotFleetMinecraftTargetAdapter;
 import dev.silverwall.programmablerobot.flow.model.Connection;
 import dev.silverwall.programmablerobot.flow.model.Node;
@@ -353,6 +354,171 @@ public final class RobOSExplorerGameTests {
         helper.succeed();
     }
 
+
+    @GameTest(maxTicks = 120)
+    public void fleetBatchAssignmentIntegratesSavedProfileLiveAdaptersAndRecovery(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos computerPos = helper.absolutePos(new BlockPos(1, 1, 1));
+        ComputerBlockEntity computer = placeComputer(level, computerPos);
+        UUID owner = UUID.randomUUID();
+        UUID stranger = UUID.randomUUID();
+
+        RobotEntity rejectedRobot = spawnRobot(level, computerPos, 2.5D, 0.0D, 2.5D,
+                owner, false, "FleetBatchRejected");
+        RobotEntity lockedRobot = spawnRobot(level, computerPos, 1.5D, 0.0D, 2.5D,
+                stranger, true, "FleetBatchLocked");
+        RobotEntity offlineRobot = spawnRobot(level, computerPos, 0.5D, 0.0D, 2.5D,
+                owner, false, "FleetBatchOffline");
+        RobotEntity acceptedRobot = spawnRobot(level, computerPos, 2.5D, 0.0D, 1.5D,
+                owner, false, "FleetBatchAccepted");
+        offlineRobot.discard();
+
+        String rejectedPrevious = "print('rejected robot original')\\n";
+        String acceptedPrevious = "print('accepted robot original')\\n";
+        if (!rejectedRobot.saveProgramFile("main.rflow", rejectedPrevious)
+                || !acceptedRobot.saveProgramFile("main.rflow", acceptedPrevious)) {
+            throw new AssertionError("Could not prepare the Fleet batch workspace fixtures.");
+        }
+
+        String profile = RobotFleetProfile.saveGroup(computer.getFleetProfileJson(), "Batch",
+                List.of(rejectedRobot.getUUID(), lockedRobot.getUUID(),
+                        offlineRobot.getUUID(), acceptedRobot.getUUID()));
+        profile = RobotFleetProfile.saveRole(profile, "General", 0, List.of(), false);
+        if (!computer.setFleetProfileJson(profile)) {
+            throw new AssertionError("Could not persist Fleet batch groups and roles.");
+        }
+
+        RobotFleetProfile.Profile savedProfile = RobotFleetProfile.parse(computer.getFleetProfileJson());
+        RobotFleetProfile.Group group = RobotFleetProfile.findGroup(savedProfile, "Batch");
+        RobotFleetProfile.Role role = RobotFleetProfile.findRole(savedProfile, "General");
+        if (group == null || role == null || group.robotIds().size() != 4) {
+            throw new AssertionError("Persisted Fleet group or role could not be loaded for assignment.");
+        }
+
+        UUID requestId = UUID.randomUUID();
+        String submittedWorkflow = simpleFleetWorkflow();
+        Map<UUID, RobotEntity> targets = Map.of(
+                rejectedRobot.getUUID(), rejectedRobot,
+                lockedRobot.getUUID(), lockedRobot,
+                offlineRobot.getUUID(), offlineRobot,
+                acceptedRobot.getUUID(), acceptedRobot);
+
+        RobotFleetBatchAssignmentService.Summary<RobotEntity> batch;
+        try {
+            batch = RobotFleetBatchAssignmentService.execute(
+                    group.robotIds(),
+                    targetId -> RobotFleetProfile.wasTaskDelivered(
+                            computer.getFleetProfileJson(), requestId, targetId),
+                    targetId -> {
+                        RobotEntity target = targets.get(targetId);
+                        if (target == null || !target.isAlive() || target.isRemoved()
+                                || target.level() != level || !target.canBeAccessedBy(owner)) {
+                            return null;
+                        }
+                        return target;
+                    },
+                    (targetId, target) -> {
+                        UUID taskId = RobotFleetCoordinator.taskId(requestId, targetId);
+                        RobotFleetAssignmentService.ProfileStore profileStore =
+                                new RobotFleetAssignmentService.ProfileStore() {
+                                    @Override public String read() { return computer.getFleetProfileJson(); }
+                                    @Override public boolean persist(String value) {
+                                        return computer.setFleetProfileJson(value);
+                                    }
+                                };
+                        RobotFleetAssignmentService.LeaseAccess lease =
+                                new RobotFleetAssignmentService.LeaseAccess() {
+                                    @Override public RobotFleetLeaseRegistry.Claim claim() {
+                                        return RobotFleetCoordinator.claim(level, target, owner, requestId);
+                                    }
+                                    @Override public void release() {
+                                        RobotFleetCoordinator.release(level, target, owner, requestId);
+                                    }
+                                };
+                        RobotFleetMinecraftTargetAdapter adapter = new RobotFleetMinecraftTargetAdapter(
+                                level, computer, computerPos, target, owner, "Batch",
+                                "main.rflow", submittedWorkflow,
+                                (runtimeRobot, source, sourceMap, flowFile, breakpoints, ownerId, fleetTaskId) -> {
+                                    if (source == null || source.isBlank() || sourceMap.isEmpty()
+                                            || !"main.rflow".equals(flowFile) || !owner.equals(ownerId)
+                                            || !taskId.equals(fleetTaskId)) {
+                                        throw new AssertionError("Fleet batch lost its compiled workflow or lease identity.");
+                                    }
+                                    if (runtimeRobot == rejectedRobot) return false;
+                                    return RobotPythonRuntime.tryStart(runtimeRobot,
+                                            "import time\\ntime.sleep(30)\\n" + source,
+                                            sourceMap, flowFile, breakpoints, ownerId, fleetTaskId);
+                                });
+                        return RobotFleetAssignmentService.assign(
+                                targetId, owner, requestId, taskId, role, profileStore, lease, adapter);
+                    });
+            if (batch.started() != 1 || batch.skipped() != 2 || batch.duplicates() != 0 || batch.failed() != 1
+                    || batch.outcomes().size() != 4) {
+                throw new AssertionError("Fleet batch summary did not isolate rejected, locked and offline targets: "
+                        + batch);
+            }
+            if (batch.outcomes().get(0).status() != RobotFleetBatchAssignmentService.Status.FAILED
+                    || batch.outcomes().get(1).status() != RobotFleetBatchAssignmentService.Status.SKIPPED
+                    || batch.outcomes().get(2).status() != RobotFleetBatchAssignmentService.Status.SKIPPED
+                    || batch.outcomes().get(3).status() != RobotFleetBatchAssignmentService.Status.STARTED) {
+                throw new AssertionError("Fleet batch outcomes changed target order or status.");
+            }
+            if (!rejectedPrevious.equals(rejectedRobot.getProgramFile("main.rflow"))
+                    || RobotFleetProfile.wasTaskDelivered(
+                            computer.getFleetProfileJson(), requestId, rejectedRobot.getUUID())) {
+                throw new AssertionError("Rejected target did not restore its workflow and delivery marker.");
+            }
+            if (!RobotFleetProfile.wasTaskDelivered(
+                    computer.getFleetProfileJson(), requestId, acceptedRobot.getUUID())
+                    || acceptedPrevious.equals(acceptedRobot.getProgramFile("main.rflow"))) {
+                throw new AssertionError("Accepted target did not persist its workflow and delivery marker.");
+            }
+            if (RobotFleetProfile.wasTaskDelivered(computer.getFleetProfileJson(), requestId, lockedRobot.getUUID())
+                    || RobotFleetProfile.wasTaskDelivered(computer.getFleetProfileJson(), requestId, offlineRobot.getUUID())) {
+                throw new AssertionError("Skipped targets must not receive a delivery marker.");
+            }
+
+            UUID rejectedRetry = UUID.randomUUID();
+            if (RobotFleetCoordinator.claim(level, rejectedRobot, owner, rejectedRetry)
+                    != RobotFleetLeaseRegistry.Claim.ACQUIRED) {
+                throw new AssertionError("Rejected target retained its Fleet lease.");
+            }
+            RobotFleetCoordinator.release(level, rejectedRobot, owner, rejectedRetry);
+
+            UUID acceptedTaskId = RobotFleetCoordinator.taskId(requestId, acceptedRobot.getUUID());
+            if (!RobotPythonRuntime.isFleetTaskActive(acceptedRobot, owner, acceptedTaskId)) {
+                throw new AssertionError("Accepted batch target is not running under its exact Fleet task identity.");
+            }
+            if (RobotFleetCoordinator.claim(level, acceptedRobot, stranger, UUID.randomUUID())
+                    != RobotFleetLeaseRegistry.Claim.BUSY) {
+                throw new AssertionError("Accepted batch target did not retain its coordination lease.");
+            }
+
+            JsonObject snapshot = JsonParser.parseString(
+                    ComputerTaskManagerSnapshot.build(owner, level, computer)).getAsJsonObject();
+            if (snapshot.getAsJsonArray("groups").size() != 1
+                    || snapshot.getAsJsonArray("roles").size() != 1) {
+                throw new AssertionError("Task Manager did not expose the persisted Fleet group and role.");
+            }
+            JsonObject activeEntry = findTaskRobot(snapshot.getAsJsonArray("robots"), acceptedRobot.getUUID());
+            if (activeEntry == null || !Set.of("QUEUED", "STARTING", "RUNNING")
+                    .contains(activeEntry.get("state").getAsString())) {
+                throw new AssertionError("Task Manager did not expose the accepted Fleet runtime state.");
+            }
+        } finally {
+            RobotPythonRuntime.stop(acceptedRobot);
+            RobotFleetCoordinator.release(level, acceptedRobot, owner, requestId);
+        }
+
+        JsonObject stoppedSnapshot = JsonParser.parseString(
+                ComputerTaskManagerSnapshot.build(owner, level, computer)).getAsJsonObject();
+        JsonObject stoppedEntry = findTaskRobot(
+                stoppedSnapshot.getAsJsonArray("robots"), acceptedRobot.getUUID());
+        if (stoppedEntry == null || !"STOPPED".equals(stoppedEntry.get("state").getAsString())) {
+            throw new AssertionError("Task Manager did not reflect Fleet runtime termination.");
+        }
+        helper.succeed();
+    }
 
     @GameTest(maxTicks = 80)
     public void taskManagerSnapshotReportsSavedFleetAndViewerAuthorizedLiveStatus(GameTestHelper helper) {
