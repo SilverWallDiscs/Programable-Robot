@@ -2,20 +2,17 @@ package dev.silverwall.programmablerobot.network;
 
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.automation.RobotFleetProfile;
-import dev.silverwall.programmablerobot.automation.RobotFleetAssignmentPolicy;
 import dev.silverwall.programmablerobot.automation.RobotFleetAssignmentService;
+import dev.silverwall.programmablerobot.automation.RobotFleetMinecraftTargetAdapter;
 import dev.silverwall.programmablerobot.automation.RobotFleetCoordinator;
 import dev.silverwall.programmablerobot.automation.RobotFleetLeaseRegistry;
 import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.flow.compiler.FlowCompilationException;
 import dev.silverwall.programmablerobot.flow.validation.FlowDiagnostic;
-import dev.silverwall.programmablerobot.flow.runtime.FlowExecutionService;
-import dev.silverwall.programmablerobot.flow.runtime.FlowDebugProfile;
 import dev.silverwall.programmablerobot.flow.runtime.FlowDiagnosticAdvisor;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.python.RobotMainProgramPolicy;
-import dev.silverwall.programmablerobot.python.RobotExecutionConfig;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -568,67 +565,10 @@ public final class RobotNetworking {
                                 RobotFleetCoordinator.release(level, target, player.getUUID(), requestId);
                             }
                         },
-                        new RobotFleetAssignmentService.TargetAdapter<FlowExecutionService.PreparedFlow>() {
-                            @Override
-                            public RobotFleetAssignmentPolicy.Candidate candidate() {
-                                int batteryPercent = RobotFleetAssignmentPolicy.batteryPercentFloor(
-                                        target.getBatteryLevel(), target.getBatteryCapacity());
-                                Set<String> installedUpgrades = new LinkedHashSet<>();
-                                for (RobotUpgrade upgrade : RobotUpgrade.values()) {
-                                    if (target.hasUpgrade(upgrade)) installedUpgrades.add(upgrade.id());
-                                }
-                                return new RobotFleetAssignmentPolicy.Candidate(true, true,
-                                        target.isRunning(), target.isRemoteControlled(),
-                                        target.isPerformingAction(), batteryPercent, installedUpgrades);
-                            }
-
-                            @Override
-                            public FlowExecutionService.PreparedFlow prepare() {
-                                return FlowExecutionService.prepare(document,
-                                        RobotExecutionConfig.flowLimits(),
-                                        RobotExecutionConfig.flowCompilerOptions(),
-                                        target::getProgramFile);
-                            }
-
-                            @Override
-                            public String previousWorkflow() {
-                                // Keep the legacy migration and computer link at the same point
-                                // as the former packet implementation: only after validation.
-                                computer.migrateLegacyProgramTo(target);
-                                target.setLinkedComputerPos(computerPos);
-                                target.setLogs("");
-                                target.appendLog("[FLEET] Preparing validated workflow " + sourceRoute.path()
-                                        + " for fleet group '" + safeTaskText(groupName, 32) + "'.");
-                                return target.getProgramFile(sourceRoute.path());
-                            }
-
-                            @Override
-                            public String storedWorkflow(FlowExecutionService.PreparedFlow prepared) {
-                                return prepared.storedDocument();
-                            }
-
-                            @Override
-                            public boolean saveWorkflow(String documentToSave) {
-                                return target.saveProgramFile(sourceRoute.path(), documentToSave);
-                            }
-
-                            @Override
-                            public boolean restoreWorkflow(String previousDocument) {
-                                return previousDocument == null
-                                        ? target.deleteProgramPath(sourceRoute.path())
-                                        : target.saveProgramFile(sourceRoute.path(), previousDocument);
-                            }
-
-                            @Override
-                            public boolean start(FlowExecutionService.PreparedFlow prepared, UUID taskId) {
-                                Set<String> breakpoints = FlowDebugProfile.breakpointsFor(
-                                        target.getProgramFile(FlowDebugProfile.FILE_PATH), sourceRoute.path());
-                                return RobotPythonRuntime.tryStart(target,
-                                        prepared.compilation().source(),
-                                        prepared.compilation().lineToNodeId(),
-                                        sourceRoute.path(), breakpoints, player.getUUID(), taskId);
-                            }
-                        });
+                        new RobotFleetMinecraftTargetAdapter(
+                                level, computer, computerPos, target, player.getUUID(),
+                                safeTaskText(groupName, 32), sourceRoute.path(), document,
+                                RobotPythonRuntime::tryStart)
 
                 switch (assignment.status()) {
                     case STARTED -> {

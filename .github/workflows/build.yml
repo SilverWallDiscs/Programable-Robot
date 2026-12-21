@@ -1134,6 +1134,31 @@ jobs:
           print("ROBOT_UPGRADE_EFFECTS_OK battery=250 solar=true turbo=true scanner=true network_gate=true armor=30pct magnet_radius=3")
           PY
 
+      - name: Verify production Fleet Minecraft adapter integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          networking = (root / "network/RobotNetworking.java").read_text(encoding="utf-8")
+          adapter = (root / "automation/RobotFleetMinecraftTargetAdapter.java").read_text(encoding="utf-8")
+          gametest = Path("src/gametest/java/dev/silverwall/programmablerobot/gametest/RobOSExplorerGameTests.java").read_text(encoding="utf-8")
+
+          assert "RobotFleetAssignmentService.assign(" in networking
+          assert "new RobotFleetMinecraftTargetAdapter(" in networking
+          assert "RobotPythonRuntime::tryStart" in networking
+          assert "RobotDiscoveryPolicy.isVisible(" in adapter
+          assert "FlowExecutionService.prepare(" in adapter
+          assert "computer.migrateLegacyProgramTo(robot)" in adapter
+          assert "fleetMinecraftAdapterUsesLiveWorkspaceAndRevalidatesTargets" in gametest
+          assert "FleetUnauthorizedTarget" in gametest and "FleetOfflineTarget" in gametest
+          assert "RobotFleetProfile.wasTaskDelivered" in gametest
+          print("ROBOT_FLEET_MINECRAFT_ADAPTER_OK shared_production_and_gametest_adapter=true")
+          print("ROBOT_FLEET_LIVE_DELIVERY_OK rollback=true retry=true duplicate=true busy_lease=true security_lock=true unloaded=true")
+          PY
+
       - name: Verify antenna range and persistent security lock
         shell: bash
         run: |

@@ -22,6 +22,18 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 import java.util.UUID;
 import java.util.Set;
+import dev.silverwall.programmablerobot.automation.RobotFleetAssignmentService;
+import dev.silverwall.programmablerobot.automation.RobotFleetMinecraftTargetAdapter;
+import dev.silverwall.programmablerobot.flow.model.Connection;
+import dev.silverwall.programmablerobot.flow.model.Node;
+import dev.silverwall.programmablerobot.flow.model.Workflow;
+import dev.silverwall.programmablerobot.flow.registry.FlowNodeRegistry;
+import dev.silverwall.programmablerobot.flow.registry.FlowNodeType;
+import dev.silverwall.programmablerobot.flow.serialization.FlowSerializer;
+import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Live server-world regressions for RobOS explorer discovery and Security Lock filtering. */
 public final class RobOSExplorerGameTests {
@@ -185,6 +197,167 @@ public final class RobOSExplorerGameTests {
                 helper.succeed();
             });
         });
+    }
+
+
+    @GameTest(maxTicks = 80)
+    public void fleetMinecraftAdapterUsesLiveWorkspaceAndRevalidatesTargets(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos computerPos = helper.absolutePos(new BlockPos(1, 1, 1));
+        ComputerBlockEntity computer = placeComputer(level, computerPos);
+        UUID owner = UUID.randomUUID();
+        RobotEntity robot = spawnRobot(level, computerPos, 2.5D, 0.0D, 2.5D,
+                owner, false, "FleetAdapterTarget");
+
+        String previousWorkflow = "ROBOS_FLOW|2\\n";
+        String submittedWorkflow = simpleFleetWorkflow();
+        if (!robot.saveProgramFile("main.rflow", previousWorkflow)) {
+            throw new AssertionError("Could not prepare the previous Fleet workflow.");
+        }
+
+        UUID requestId = UUID.randomUUID();
+        UUID taskId = RobotFleetCoordinator.taskId(requestId, robot.getUUID());
+        RobotFleetProfile.Role role = new RobotFleetProfile.Role("General", 0, List.of(), false);
+        AtomicInteger runtimeAttempts = new AtomicInteger();
+
+        RobotFleetMinecraftTargetAdapter.RuntimeStarter runtimeStarter =
+                (target, source, sourceMap, flowFile, breakpoints, ownerId, fleetTaskId) -> {
+                    if (source == null || source.isBlank() || !sourceMap.containsValue("log")
+                            || !"main.rflow".equals(flowFile) || !owner.equals(ownerId)
+                            || !taskId.equals(fleetTaskId)) {
+                        throw new AssertionError("Prepared Fleet runtime lost its source or task identity.");
+                    }
+                    return runtimeAttempts.incrementAndGet() > 1;
+                };
+
+        RobotFleetAssignmentService.ProfileStore profileStore =
+                new RobotFleetAssignmentService.ProfileStore() {
+                    @Override public String read() { return computer.getFleetProfileJson(); }
+                    @Override public boolean persist(String profileJson) {
+                        return computer.setFleetProfileJson(profileJson);
+                    }
+                };
+        RobotFleetAssignmentService.LeaseAccess leaseAccess =
+                new RobotFleetAssignmentService.LeaseAccess() {
+                    @Override public RobotFleetLeaseRegistry.Claim claim() {
+                        return RobotFleetCoordinator.claim(level, robot, owner, requestId);
+                    }
+                    @Override public void release() {
+                        RobotFleetCoordinator.release(level, robot, owner, requestId);
+                    }
+                };
+
+        RobotFleetMinecraftTargetAdapter targetAdapter = new RobotFleetMinecraftTargetAdapter(
+                level, computer, computerPos, robot, owner, "Test Group",
+                "main.rflow", submittedWorkflow, runtimeStarter);
+
+        RobotFleetAssignmentService.Result rejected = RobotFleetAssignmentService.assign(
+                robot.getUUID(), owner, requestId, taskId, role,
+                profileStore, leaseAccess, targetAdapter);
+        if (rejected.status() != RobotFleetAssignmentService.Status.FAILED
+                || !previousWorkflow.equals(robot.getProgramFile("main.rflow"))
+                || RobotFleetProfile.wasTaskDelivered(computer.getFleetProfileJson(), requestId, robot.getUUID())) {
+            throw new AssertionError("Live adapter rejection did not restore the previous workflow and marker.");
+        }
+
+        RobotFleetAssignmentService.Result accepted = RobotFleetAssignmentService.assign(
+                robot.getUUID(), owner, requestId, taskId, role,
+                profileStore, leaseAccess, targetAdapter);
+        if (accepted.status() != RobotFleetAssignmentService.Status.STARTED
+                || runtimeAttempts.get() != 2
+                || !RobotFleetProfile.wasTaskDelivered(computer.getFleetProfileJson(), requestId, robot.getUUID())
+                || previousWorkflow.equals(robot.getProgramFile("main.rflow"))) {
+            throw new AssertionError("Live adapter retry was not accepted and persisted.");
+        }
+
+        RobotFleetAssignmentService.Result duplicate = RobotFleetAssignmentService.assign(
+                robot.getUUID(), owner, requestId, taskId, role,
+                profileStore, leaseAccess, targetAdapter);
+        if (duplicate.status() != RobotFleetAssignmentService.Status.DUPLICATE
+                || runtimeAttempts.get() != 2) {
+            throw new AssertionError("Duplicate Fleet delivery touched the live runtime.");
+        }
+
+        UUID competingRequest = UUID.randomUUID();
+        if (RobotFleetCoordinator.claim(level, robot, owner, competingRequest)
+                != RobotFleetLeaseRegistry.Claim.BUSY) {
+            throw new AssertionError("The accepted Fleet task did not retain its exact coordination lease.");
+        }
+        RobotFleetCoordinator.release(level, robot, owner, requestId);
+
+        UUID stranger = UUID.randomUUID();
+        RobotEntity lockedRobot = spawnRobot(level, computerPos, 1.5D, 0.0D, 2.5D,
+                stranger, true, "FleetUnauthorizedTarget");
+        UUID lockedRequest = UUID.randomUUID();
+        RobotFleetMinecraftTargetAdapter lockedAdapter = new RobotFleetMinecraftTargetAdapter(
+                level, computer, computerPos, lockedRobot, owner, "Test Group",
+                "main.rflow", submittedWorkflow, runtimeStarter);
+        RobotFleetAssignmentService.LeaseAccess lockedLease =
+                new RobotFleetAssignmentService.LeaseAccess() {
+                    @Override public RobotFleetLeaseRegistry.Claim claim() {
+                        return RobotFleetCoordinator.claim(level, lockedRobot, owner, lockedRequest);
+                    }
+                    @Override public void release() {
+                        RobotFleetCoordinator.release(level, lockedRobot, owner, lockedRequest);
+                    }
+                };
+        int attemptsBeforeLocked = runtimeAttempts.get();
+        RobotFleetAssignmentService.Result locked = RobotFleetAssignmentService.assign(
+                lockedRobot.getUUID(), owner, lockedRequest,
+                RobotFleetCoordinator.taskId(lockedRequest, lockedRobot.getUUID()),
+                role, profileStore, lockedLease, lockedAdapter);
+        if (locked.status() != RobotFleetAssignmentService.Status.SKIPPED
+                || runtimeAttempts.get() != attemptsBeforeLocked) {
+            throw new AssertionError("Live adapter admitted a Security Lock robot owned by another player.");
+        }
+
+        RobotEntity removedRobot = spawnRobot(level, computerPos, 0.5D, 0.0D, 2.5D,
+                owner, false, "FleetOfflineTarget");
+        removedRobot.discard();
+        UUID offlineRequest = UUID.randomUUID();
+        RobotFleetMinecraftTargetAdapter offlineAdapter = new RobotFleetMinecraftTargetAdapter(
+                level, computer, computerPos, removedRobot, owner, "Test Group",
+                "main.rflow", submittedWorkflow, runtimeStarter);
+        RobotFleetAssignmentService.LeaseAccess offlineLease =
+                new RobotFleetAssignmentService.LeaseAccess() {
+                    @Override public RobotFleetLeaseRegistry.Claim claim() {
+                        return RobotFleetCoordinator.claim(level, removedRobot, owner, offlineRequest);
+                    }
+                    @Override public void release() {
+                        RobotFleetCoordinator.release(level, removedRobot, owner, offlineRequest);
+                    }
+                };
+        int attemptsBeforeOffline = runtimeAttempts.get();
+        RobotFleetAssignmentService.Result offline = RobotFleetAssignmentService.assign(
+                removedRobot.getUUID(), owner, offlineRequest,
+                RobotFleetCoordinator.taskId(offlineRequest, removedRobot.getUUID()),
+                role, profileStore, offlineLease, offlineAdapter);
+        if (offline.status() != RobotFleetAssignmentService.Status.SKIPPED
+                || runtimeAttempts.get() != attemptsBeforeOffline) {
+            throw new AssertionError("Live adapter admitted an unloaded robot.");
+        }
+
+        helper.succeed();
+    }
+
+    private static String simpleFleetWorkflow() {
+        Workflow workflow = new Workflow("fleet-live", "Fleet live adapter test");
+        addFleetNode(workflow, "start", "START", Map.of());
+        Map<String, String> logValues = new LinkedHashMap<>();
+        FlowNodeType logType = FlowNodeRegistry.builtIns().require("LOG");
+        logType.parameters().forEach(parameter -> logValues.put(parameter.id(), parameter.defaultValue()));
+        logValues.put("message", "Fleet adapter GameTest");
+        workflow.addNode(new Node("log", "LOG", 220, 0, logType.ports(), logValues));
+        workflow.addConnection(new Connection("start", "next", "log", "in"));
+        return FlowSerializer.serializeForStorage(workflow);
+    }
+
+    private static void addFleetNode(Workflow workflow, String id, String type, Map<String, String> overrides) {
+        FlowNodeType definition = FlowNodeRegistry.builtIns().require(type);
+        Map<String, String> values = new LinkedHashMap<>();
+        definition.parameters().forEach(parameter -> values.put(parameter.id(), parameter.defaultValue()));
+        values.putAll(overrides);
+        workflow.addNode(new Node(id, type, 0, 0, definition.ports(), values));
     }
 
     private static ComputerBlockEntity placeComputer(ServerLevel level, BlockPos computerPos) {
