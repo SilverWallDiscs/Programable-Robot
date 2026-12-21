@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class RobOSSnakeTest {
     private static final class SequenceRandom extends Random {
-        private final int[] values = {13, 8, 5, 5, 2, 2};
+        private final int[] values = {13, 8, 14, 8, 15, 8, 16, 8, 17, 8, 18, 8};
         private int index;
         @Override
         public int nextInt(int bound) {
@@ -40,11 +40,37 @@ final class RobOSSnakeTest {
     void eatingFoodIncreasesScoreAndProgressivelyRaisesSpeed() {
         RobOSSnake game = new RobOSSnake(new SequenceRandom());
         assertEquals(new RobOSSnake.Cell(13, 8), game.food());
-        for (int i = 0; i < game.movementIntervalTicks(); i++) game.tick();
-        assertEquals(10, game.score());
-        assertEquals(4, game.body().size());
-        assertEquals(1, game.speedLevel());
+        for (int food = 0; food < 5; food++) {
+            int interval = game.movementIntervalTicks();
+            for (int tick = 0; tick < interval; tick++) game.tick();
+        }
+        assertEquals(50, game.score());
+        assertEquals(8, game.body().size());
+        assertEquals(2, game.speedLevel());
+        assertEquals(7, game.movementIntervalTicks());
         assertFalse(game.body().contains(game.food()));
+    }
+
+
+    @Test
+    void selfCollisionEndsTheGameAfterGrowingAroundATurn() {
+        Random pathRandom = new Random() {
+            private final int[] positions = {13, 8, 13, 7, 12, 7, 14, 7};
+            private int position;
+            @Override
+            public int nextInt(int bound) {
+                return Math.floorMod(positions[Math.min(position++, positions.length - 1)], bound);
+            }
+        };
+        RobOSSnake game = new RobOSSnake(pathRandom);
+        for (int i = 0; i < game.movementIntervalTicks(); i++) game.tick();
+        assertTrue(game.changeDirection(RobOSSnake.Direction.UP));
+        for (int i = 0; i < game.movementIntervalTicks(); i++) game.tick();
+        assertTrue(game.changeDirection(RobOSSnake.Direction.LEFT));
+        for (int i = 0; i < game.movementIntervalTicks(); i++) game.tick();
+        assertTrue(game.changeDirection(RobOSSnake.Direction.DOWN));
+        for (int i = 0; i < game.movementIntervalTicks(); i++) game.tick();
+        assertTrue(game.isGameOver());
     }
 
     @Test

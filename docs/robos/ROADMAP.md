@@ -208,6 +208,8 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Integrate both apps with normal window focus, minimize, restore, close and resize behavior.
 - [x] Keep best-score persistence optional; current scores remain session-local so the games do not write computer, robot or server data.
 
+**Implementation status:** Minesweeper and Snake are integrated into desktop icons, Start menu, managed windows, input routing and the client tick loop. The JUnit suites cover game rules, bounded updates, score/speed progression, collision, desktop routing and absence of server packets. Manual visual/gameplay acceptance against the generated JAR is still required before the phase can be considered fully accepted.
+
 **Acceptance criteria**
 - Both games launch from desktop icons and behave correctly while other RobOS windows are open.
 - Game updates remain bounded and independent of server-side robot execution.

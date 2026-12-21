@@ -27,7 +27,18 @@ final class RobOSMinesweeperTest {
         assertTrue(game.toggleFlag(0, 0));
         assertEquals(10, game.remainingMines());
         assertTrue(game.reveal(4, 4));
-        assertTrue(game.toggleFlag(0, 0));
+        int hiddenRow = -1, hiddenColumn = -1;
+        for (int row = 0; row < game.rows() && hiddenRow < 0; row++) {
+            for (int column = 0; column < game.columns(); column++) {
+                if (game.cellState(row, column) == RobOSMinesweeper.CellState.HIDDEN) {
+                    hiddenRow = row;
+                    hiddenColumn = column;
+                    break;
+                }
+            }
+        }
+        assertTrue(hiddenRow >= 0, "The board should still contain hidden cells after the first reveal.");
+        assertTrue(game.toggleFlag(hiddenRow, hiddenColumn));
         assertFalse(game.toggleFlag(4, 4));
         assertEquals(9, game.remainingMines());
     }

@@ -46,8 +46,7 @@ final class RobOSGamesIntegrationTest {
     void gameWindowsHaveExplicitResizeAndMinimumSizeSupport() throws Exception {
         String screen = Files.readString(Path.of(
                 "src/client/java/dev/silverwall/programmablerobot/client/robos/RobOSScreen.java"));
-        assertTrue(screen.contains("case MINESWEEPER -> 420"));
-        assertTrue(screen.contains("case SNAKE -> 420"));
+        assertTrue(screen.contains("case MINESWEEPER, SNAKE -> 420"));
         assertTrue(screen.contains("minesweeperCellSize"));
         assertTrue(screen.contains("snakeCellSize"));
     }
