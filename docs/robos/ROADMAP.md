@@ -39,7 +39,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Add a payload-budget regression test ensuring one robot's large file list cannot hide later authorized robot entries.
 - [ ] Add server integration tests for the initial explorer payload and end-to-end permission-filtered robot visibility.
 - [x] Test initial `computer_open` payload construction with live viewer-filtered explorer entries through the shared payload factory; the actual player network receiver path remains part of the full integration audit.
-- [x] Add a Fabric server GameTest for live ComputerBlockEntity discovery with Security Lock, normal range and antenna range (the `check` task now executes the GameTest server; full CI pass is still required).
+- [x] Add and execute a Fabric server GameTest for live ComputerBlockEntity discovery with Security Lock, normal range and antenna range (verified passing in CI run [50700943283](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50700943283)).
 - [x] Add a lease-renewal regression test covering repeated renewal beyond the original 200-tick expiry.
 - [x] Roll back a persisted Fleet delivery marker when runtime admission rejects a task; test retries and preservation of the full 64-entry history.
 - [x] Bind Fleet lease renewal to the exact admitted runtime owner/task identity; test cancellation, dead-robot cleanup and stale-tick isolation.
@@ -199,7 +199,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [ ] Test Documentation Browser search, navigation, examples and API accuracy.
 - [ ] Test Minesweeper and Snake at different window sizes and while other apps are active.
 - [ ] Run Robot Fleet integration tests with offline, busy, low-battery, unauthorized and partially failing robots.
-- [ ] Run the full Gradle test/build pipeline and confirm GitHub Actions passes.
+- [x] Run the full Gradle test/build pipeline and confirm GitHub Actions passes (CI run [50700943283](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50700943283): GameTests, JUnit tests, shaded JAR, MCP distribution checks and GraalPy smoke tests passed).
 - [ ] Review logs for client exceptions, server exceptions, malformed packets, data migration failures and resource-loading errors.
 - [ ] Update README, changelog, admin documentation and version notes for the completed work.
 
