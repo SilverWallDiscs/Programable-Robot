@@ -105,26 +105,28 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 **Goal:** Give RobOS consistent window management and user-configurable presentation.
 
 ### Window manager
-- [ ] Add resize hit regions for all window edges and corners.
-- [ ] Support dragging edges and corners with the expected horizontal, vertical and diagonal resize behavior.
-- [ ] Enforce sensible minimum dimensions and keep windows reachable within the desktop work area.
-- [ ] Keep maximize, restore, minimize, focus order and editor-widget layout correct after resizing.
-- [ ] Ensure active drag/resize operations do not conflict with text selection, Flow canvas panning or node dragging.
+- [x] Add resize hit regions for all four window edges and corners, with combined edge flags for diagonal resizing.
+- [x] Support horizontal, vertical and diagonal resizing with the pointer edge remaining anchored.
+- [x] Enforce per-window minimum dimensions, clamp resizing to the desktop work area and keep title bars reachable after viewport changes.
+- [x] Preserve maximize/restore state, minimize/focus ordering and editor widget position, dimensions and scrolling as windows resize.
+- [x] Give window resizing its own drag lifecycle, separate from text selection, Flow canvas panning, wire dragging and node movement.
 
 ### Flow editor usability
-- [ ] Expand the zoom-out range so large workflows can be viewed at a useful overview scale.
-- [ ] Keep zoom centered around the cursor and preserve pan behavior.
-- [ ] Add or improve a Fit to View action if needed so the complete graph can be framed quickly.
+- [x] Expand Flow zoom to a 20% overview minimum and 350% detail maximum, including zoom-aware node rendering and hit-testing transforms.
+- [x] Anchor scroll zoom to the world coordinate under the cursor and retain middle-button/empty-canvas pan behavior.
+- [x] Add FIT to the Flow toolbar; frame bounds include nodes, comments and frames and center the graph in the current canvas.
 - [ ] Verify node hit-testing, selection, wires, minimap and inspector behavior at extreme zoom levels.
 
 ### Settings application
-- [ ] Add a Settings application to the RobOS desktop.
-- [ ] Add selectable desktop themes and accent colors using the shared RobOS theme system.
-- [ ] Add an overall UI scale setting for text, icons and app controls.
-- [ ] Add window-size and application-density preferences so users can choose a larger or more compact layout.
-- [ ] Apply settings consistently to existing and newly opened windows.
-- [ ] Persist preferences in the appropriate client-side configuration; do not store purely visual preferences in robot program files.
-- [ ] Validate settings and provide safe defaults/reset behavior.
+- [x] Add a Settings desktop shortcut and Start-menu entry with a dedicated managed Settings window.
+- [x] Add Midnight, Graphite and Ocean themes plus Cyan, Blue, Purple, Green, Orange and Pink accents through the shared `RobOSTheme` palette.
+- [x] Add a validated 80–120% UI scale preference and recalculate desktop coordinates, icons, windows and controls when it changes.
+- [x] Add Compact, Balanced and Roomy density presets; use them for new windows and resize existing/restore bounds when the preference changes.
+- [x] Apply palette changes immediately to all open windows and apply density/scale changes to existing windows and future window creation.
+- [x] Persist theme, accent, UI scale and density in `config/programmable-robot-robos.json` on the client only; never write these preferences to robot/computer files.
+- [x] Validate theme/accent/density enums and clamp/round UI scale; recover malformed config to safe defaults and provide Reset Defaults.
+
+**Implementation status:** Window-edge/corner resize, minimum sizing and reachability, editor-widget relayout, Flow zoom and Fit to View, and the client-only Settings app are implemented. JUnit geometry/zoom regression tests, the full Gradle build including Fabric GameTests, in-process MCP verification and the GraalPy/regex smoke test all passed in CI run [50725331346](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50725331346). Manual in-game verification remains pending for resize feel at all edges/corners, Flow hit-testing/wires/minimap/inspector at extreme zoom, and settings persistence after a client restart.
 
 **Acceptance criteria**
 - Windows can be resized from edges and corners without breaking their contents.
