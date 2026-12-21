@@ -110,7 +110,8 @@ final class DocumentationBrowser {
                 drawSearchResults(graphics, font, window, layout);
             }
         } finally {
-            }
+            graphics.disableScissor();
+        }
     }
 
     private static Page currentPage(RobOSWindow window) {
@@ -145,8 +146,10 @@ final class DocumentationBrowser {
         window.docsSidebarScroll = clamp(window.docsSidebarScroll, 0, window.docsSidebarMaxScroll);
         int startY = y + 28 - window.docsSidebarScroll;
 
-        for (int index = 0; index < rows.size(); index++) {
-            NavigationRow row = rows.get(index);
+        graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
+        try {
+            for (int index = 0; index < rows.size(); index++) {
+                NavigationRow row = rows.get(index);
             int rowY = startY + index * ROW;
             if (row.page() == null) {
                 graphics.text(font, shorten(font, row.label().toUpperCase(Locale.ROOT), width - 20),
@@ -162,6 +165,9 @@ final class DocumentationBrowser {
                 addHitTarget(window, clip, x + 4, rowY, width - 8, 16,
                         "page", row.page().id());
             }
+            }
+        } finally {
+            graphics.disableScissor();
         }
     }
 
@@ -198,8 +204,10 @@ final class DocumentationBrowser {
         window.docsContentScroll = clamp(window.docsContentScroll, 0, maxScroll);
         int scroll = window.docsContentScroll;
 
-        graphics.text(font, page.category().toUpperCase(Locale.ROOT), innerX,
-                y + 14 - scroll, RobOSTheme.CYAN, false);
+        graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
+        try {
+            graphics.text(font, page.category().toUpperCase(Locale.ROOT), innerX,
+                    y + 14 - scroll, RobOSTheme.CYAN, false);
         int cursorY = y + 34 - scroll;
         graphics.text(font, shorten(font, page.title(), innerW), innerX, cursorY,
                 RobOSTheme.TEXT, false);
@@ -259,7 +267,10 @@ final class DocumentationBrowser {
                         innerW, window, clip) + 7;
             }
         }
-        drawContentScrollbar(graphics, window, clip);
+            drawContentScrollbar(graphics, window, clip);
+        } finally {
+            graphics.disableScissor();
+        }
     }
 
     private static void drawContentScrollbar(GuiGraphicsExtractor graphics, RobOSWindow window,
@@ -593,16 +604,20 @@ final class DocumentationBrowser {
         int maxScroll = Math.max(0, headings.size() - visibleRows);
         window.docsTocScroll = clamp(window.docsTocScroll, 0, maxScroll);
 
-        for (int i = window.docsTocScroll; i < headings.size(); i++) {
-            String heading = headings.get(i);
+        graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
+        try {
+            for (int i = window.docsTocScroll; i < headings.size(); i++) {
+                String heading = headings.get(i);
             int rowY = panel.top() + 34 + (i - window.docsTocScroll) * 19;
             graphics.fill(panel.left() + 7, rowY - 1, panel.left() + 9, rowY + 13, 0xFF394C51);
             graphics.text(font, shorten(font, heading, panel.width() - 23),
                     panel.left() + 14, rowY + 2, RobOSTheme.TEXT, false);
-            addHitTarget(window, clip, panel.left() + 7, rowY - 2,
-                    panel.width() - 12, 17, "toc", heading);
+                addHitTarget(window, clip, panel.left() + 7, rowY - 2,
+                        panel.width() - 12, 17, "toc", heading);
+            }
+        } finally {
+            graphics.disableScissor();
         }
-        graphics.disableScissor();
     }
 
     private static void drawSearchResults(GuiGraphicsExtractor graphics, Font font, RobOSWindow window,
