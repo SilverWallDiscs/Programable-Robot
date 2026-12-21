@@ -11,6 +11,7 @@ import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModEntities;
 import dev.silverwall.programmablerobot.registry.ModItems;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
+import dev.silverwall.programmablerobot.network.ComputerTaskManagerPayload;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
