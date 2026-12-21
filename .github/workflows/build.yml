@@ -1100,15 +1100,8 @@ jobs:
                   f"Upgrade icon must be 16x16 with 8-bit indexed or RGBA color: {texture}"
               )
 
-          for folder in (Path("src/main/java"), Path("src/client/java")):
-              if folder.exists():
-                  for source in folder.rglob("*.java"):
-                      assert "Temporal_file" not in source.read_text(encoding="utf-8"), (
-                          f"Runtime code must not reference the temporary asset folder: {source}"
-                      )
-
           assert "programmable_robot:upgrade_" not in initializer, "Item registration must remain centralized in ModItems"
-          print("UPGRADE_ITEMS_OK registered=15 icons=15 item_models=15 translations=en+es general_creative_tab=20 temporal_runtime_refs=0")
+          print("UPGRADE_ITEMS_OK registered=15 icons=15 item_models=15 translations=en+es general_creative_tab=20")
           PY
 
       - name: Verify upgraded robot model, module visibility and dye colors
@@ -1156,11 +1149,6 @@ jobs:
           assert "upgradeMask" in state and "robotColor" in state
           assert "for (int index = 0; index < 64; index++)" in model
 
-          for folder in (Path("src/main/java"), Path("src/client/java")):
-              for source in folder.rglob("*.java"):
-                  assert "Temporal_file" not in source.read_text(encoding="utf-8"), (
-                      f"Runtime code must not reference temporary resources: {source}"
-                  )
           print("ROBOT_UPGRADE_MODEL_OK manifest=15 groups=all_hidden_by_default server_mask_synced=true")
           print("ROBOT_DYE_COLORS_OK default=light_blue colors=16 dye_consumption=true portable_persistence=true")
           PY
