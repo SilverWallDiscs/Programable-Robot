@@ -2,8 +2,8 @@ package dev.silverwall.programmablerobot.network;
 
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.automation.RobotFleetProfile;
-import dev.silverwall.programmablerobot.automation.RobotFleetDeliveryTransaction;
 import dev.silverwall.programmablerobot.automation.RobotFleetAssignmentPolicy;
+import dev.silverwall.programmablerobot.automation.RobotFleetAssignmentService;
 import dev.silverwall.programmablerobot.automation.RobotFleetCoordinator;
 import dev.silverwall.programmablerobot.automation.RobotFleetLeaseRegistry;
 import dev.silverwall.programmablerobot.upgrade.RobotUpgrade;
@@ -495,8 +495,8 @@ public final class RobotNetworking {
 
 
     private static void assignFleetWorkflow(ServerPlayer player, ServerLevel level,
-                                            ComputerBlockEntity computer, BlockPos computerPos,
-                                            String sourceVirtualPath, String requestJson) {
+                                             ComputerBlockEntity computer, BlockPos computerPos,
+                                             String sourceVirtualPath, String requestJson) {
         int started = 0;
         int skipped = 0;
         int duplicates = 0;
@@ -523,107 +523,135 @@ public final class RobotNetworking {
 
             for (String robotId : group.robotIds()) {
                 UUID targetId;
-                try { targetId = UUID.fromString(robotId); }
-                catch (IllegalArgumentException ignored) { skipped++; continue; }
+                try {
+                    targetId = UUID.fromString(robotId);
+                } catch (IllegalArgumentException ignored) {
+                    skipped++;
+                    continue;
+                }
 
+                // Preserve the summary semantics for previously delivered targets even when
+                // they are currently offline or outside this computer's discovery range.
                 if (RobotFleetProfile.wasTaskDelivered(computer.getFleetProfileJson(), requestId, targetId)) {
                     duplicates++;
                     continue;
                 }
+
                 RobotEntity target = findAccessibleFleetRobot(player, level, computerPos, targetId);
-                if (target == null) { skipped++; continue; }
-
-                RobotFleetLeaseRegistry.Claim claim =
-                        RobotFleetCoordinator.claim(level, target, player.getUUID(), requestId);
-                if (claim == RobotFleetLeaseRegistry.Claim.DUPLICATE) {
-                    duplicates++;
-                    target.appendLog("[FLEET] Duplicate assignment request ignored.");
-                    continue;
-                }
-                if (claim == RobotFleetLeaseRegistry.Claim.BUSY) {
+                if (target == null) {
                     skipped++;
-                    target.appendLog("[FLEET] Skipped: another Fleet task currently holds this robot.");
                     continue;
                 }
 
-                boolean keepLease = false;
-                try {
-                    int batteryPercent = RobotFleetAssignmentPolicy.batteryPercentFloor(
-                            target.getBatteryLevel(), target.getBatteryCapacity());
-                    Set<String> installedUpgrades = new LinkedHashSet<>();
-                    for (RobotUpgrade upgrade : RobotUpgrade.values()) {
-                        if (target.hasUpgrade(upgrade)) installedUpgrades.add(upgrade.id());
-                    }
-                    RobotFleetAssignmentPolicy.Evaluation eligibility =
-                            RobotFleetAssignmentPolicy.evaluate(role,
-                                    new RobotFleetAssignmentPolicy.Candidate(true, true,
-                                            target.isRunning(), target.isRemoteControlled(),
-                                            target.isPerformingAction(), batteryPercent, installedUpgrades));
-                    if (!eligibility.eligible()) {
-                        skipped++;
-                        String reason = eligibility.rejection().name().toLowerCase(java.util.Locale.ROOT)
-                                .replace('_', ' ');
-                        target.appendLog("[FLEET] Skipped by role '" + safeTaskText(roleName, 32)
-                                + "': " + reason + ".");
-                        continue;
-                    }
+                UUID fleetTaskId = RobotFleetCoordinator.taskId(requestId, targetId);
+                RobotFleetAssignmentService.Result assignment = RobotFleetAssignmentService.assign(
+                        targetId, player.getUUID(), requestId, fleetTaskId, role,
+                        new RobotFleetAssignmentService.ProfileStore() {
+                            @Override
+                            public String read() {
+                                return computer.getFleetProfileJson();
+                            }
 
-                    FlowExecutionService.PreparedFlow prepared;
-                    try {
-                        prepared = FlowExecutionService.prepare(document,
-                                RobotExecutionConfig.flowLimits(),
-                                RobotExecutionConfig.flowCompilerOptions(),
-                                target::getProgramFile);
-                    } catch (RuntimeException validationFailure) {
-                        target.appendLog("[FLEET] Workflow rejected: "
-                                + safeTaskText(validationFailure.getMessage(), 150));
-                        failed++;
-                        continue;
+                            @Override
+                            public boolean persist(String profileJson) {
+                                return computer.setFleetProfileJson(profileJson);
+                            }
+                        },
+                        new RobotFleetAssignmentService.LeaseAccess() {
+                            @Override
+                            public RobotFleetLeaseRegistry.Claim claim() {
+                                return RobotFleetCoordinator.claim(level, target, player.getUUID(), requestId);
+                            }
+
+                            @Override
+                            public void release() {
+                                RobotFleetCoordinator.release(level, target, player.getUUID(), requestId);
+                            }
+                        },
+                        new RobotFleetAssignmentService.TargetAdapter<FlowExecutionService.PreparedFlow>() {
+                            @Override
+                            public RobotFleetAssignmentPolicy.Candidate candidate() {
+                                int batteryPercent = RobotFleetAssignmentPolicy.batteryPercentFloor(
+                                        target.getBatteryLevel(), target.getBatteryCapacity());
+                                Set<String> installedUpgrades = new LinkedHashSet<>();
+                                for (RobotUpgrade upgrade : RobotUpgrade.values()) {
+                                    if (target.hasUpgrade(upgrade)) installedUpgrades.add(upgrade.id());
+                                }
+                                return new RobotFleetAssignmentPolicy.Candidate(true, true,
+                                        target.isRunning(), target.isRemoteControlled(),
+                                        target.isPerformingAction(), batteryPercent, installedUpgrades);
+                            }
+
+                            @Override
+                            public FlowExecutionService.PreparedFlow prepare() {
+                                return FlowExecutionService.prepare(document,
+                                        RobotExecutionConfig.flowLimits(),
+                                        RobotExecutionConfig.flowCompilerOptions(),
+                                        target::getProgramFile);
+                            }
+
+                            @Override
+                            public String previousWorkflow() {
+                                // Keep the legacy migration and computer link at the same point
+                                // as the former packet implementation: only after validation.
+                                computer.migrateLegacyProgramTo(target);
+                                target.setLinkedComputerPos(computerPos);
+                                target.setLogs("");
+                                target.appendLog("[FLEET] Preparing validated workflow " + sourceRoute.path()
+                                        + " for fleet group '" + safeTaskText(groupName, 32) + "'.");
+                                return target.getProgramFile(sourceRoute.path());
+                            }
+
+                            @Override
+                            public String storedWorkflow(FlowExecutionService.PreparedFlow prepared) {
+                                return prepared.storedDocument();
+                            }
+
+                            @Override
+                            public boolean saveWorkflow(String documentToSave) {
+                                return target.saveProgramFile(sourceRoute.path(), documentToSave);
+                            }
+
+                            @Override
+                            public boolean restoreWorkflow(String previousDocument) {
+                                return previousDocument == null
+                                        ? target.deleteProgramPath(sourceRoute.path())
+                                        : target.saveProgramFile(sourceRoute.path(), previousDocument);
+                            }
+
+                            @Override
+                            public boolean start(FlowExecutionService.PreparedFlow prepared, UUID taskId) {
+                                Set<String> breakpoints = FlowDebugProfile.breakpointsFor(
+                                        target.getProgramFile(FlowDebugProfile.FILE_PATH), sourceRoute.path());
+                                return RobotPythonRuntime.tryStart(target,
+                                        prepared.compilation().source(),
+                                        prepared.compilation().lineToNodeId(),
+                                        sourceRoute.path(), breakpoints, player.getUUID(), taskId);
+                            }
+                        });
+
+                switch (assignment.status()) {
+                    case STARTED -> {
+                        started++;
+                        target.appendLog("[FLEET] Assigned validated workflow " + sourceRoute.path()
+                                + " from fleet group '" + safeTaskText(groupName, 32) + "'.");
                     }
-                    computer.migrateLegacyProgramTo(target);
-                    target.setLinkedComputerPos(computerPos);
-                    target.setLogs("");
-                    target.appendLog("[FLEET] Preparing validated workflow " + sourceRoute.path()
-                            + " for fleet group '" + safeTaskText(groupName, 32) + "'.");
-                    Set<String> breakpoints = FlowDebugProfile.breakpointsFor(
-                            target.getProgramFile(FlowDebugProfile.FILE_PATH), sourceRoute.path());
-                    String previousWorkflow = target.getProgramFile(sourceRoute.path());
-                    UUID fleetTaskId = RobotFleetCoordinator.taskId(requestId, targetId);
-                    RobotFleetDeliveryTransaction.Result delivery =
-                            RobotFleetDeliveryTransaction.execute(
-                                    computer.getFleetProfileJson(), requestId, targetId,
-                                    computer::setFleetProfileJson,
-                                    () -> target.saveProgramFile(sourceRoute.path(), prepared.storedDocument()),
-                                    () -> previousWorkflow == null
-                                            ? target.deleteProgramPath(sourceRoute.path())
-                                            : target.saveProgramFile(sourceRoute.path(), previousWorkflow),
-                                    () -> RobotPythonRuntime.tryStart(target,
-                                            prepared.compilation().source(), prepared.compilation().lineToNodeId(),
-                                            sourceRoute.path(), breakpoints, player.getUUID(), fleetTaskId));
-                    if (!delivery.started()) {
-                        if (delivery.status() == RobotFleetDeliveryTransaction.Status.DUPLICATE) {
-                            duplicates++;
-                            target.appendLog("[FLEET] Duplicate assignment request ignored.");
-                            continue;
-                        }
-                        failed++;
-                        target.appendLog("[FLEET] " + safeTaskText(delivery.message(), 180));
-                        if (delivery.status() == RobotFleetDeliveryTransaction.Status.ROLLBACK_FAILED) {
-                            target.appendLog("[FLEET] Critical: workflow or delivery rollback failed; inspect this robot and the computer profile before retrying.");
-                        }
-                        continue;
+                    case DUPLICATE -> {
+                        duplicates++;
+                        target.appendLog("[FLEET] " + safeTaskText(assignment.message(), 180));
                     }
-                    target.appendLog("[FLEET] Assigned validated workflow " + sourceRoute.path()
-                            + " from fleet group '" + safeTaskText(groupName, 32) + "'.");
-                    keepLease = true;
-                    started++;
-                } catch (RuntimeException targetFailure) {
-                    failed++;
-                    target.appendLog("[FLEET] Assignment failed: "
-                            + safeTaskText(targetFailure.getMessage(), 150));
-                } finally {
-                    if (!keepLease) {
-                        RobotFleetCoordinator.release(level, target, player.getUUID(), requestId);
+                    case SKIPPED -> {
+                        skipped++;
+                        target.appendLog("[FLEET] " + safeTaskText(assignment.message(), 180));
+                    }
+                    case FAILED -> {
+                        failed++;
+                        target.appendLog("[FLEET] " + safeTaskText(assignment.message(), 180));
+                    }
+                    case ROLLBACK_FAILED -> {
+                        failed++;
+                        target.appendLog("[FLEET] " + safeTaskText(assignment.message(), 180));
+                        target.appendLog("[FLEET] Critical: workflow or delivery rollback failed; inspect this robot and the computer profile before retrying.");
                     }
                 }
             }
