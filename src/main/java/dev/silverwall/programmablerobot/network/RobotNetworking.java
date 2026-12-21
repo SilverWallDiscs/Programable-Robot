@@ -568,7 +568,7 @@ public final class RobotNetworking {
                         new RobotFleetMinecraftTargetAdapter(
                                 level, computer, computerPos, target, player.getUUID(),
                                 safeTaskText(groupName, 32), sourceRoute.path(), document,
-                                RobotPythonRuntime::tryStart)
+                                RobotPythonRuntime::tryStart));
 
                 switch (assignment.status()) {
                     case STARTED -> {
