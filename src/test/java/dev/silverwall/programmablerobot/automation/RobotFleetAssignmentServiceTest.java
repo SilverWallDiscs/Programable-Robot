@@ -104,6 +104,37 @@ final class RobotFleetAssignmentServiceTest {
         assertEquals(1, h.leaseReleases.get());
     }
 
+
+    @Test
+    void duplicateLeaseIsPreservedWithoutTouchingProfileOrWorkspace() {
+        Harness h = new Harness();
+        h.claim = RobotFleetLeaseRegistry.Claim.DUPLICATE;
+
+        RobotFleetAssignmentService.Result result = h.assign(true, true);
+
+        assertEquals(RobotFleetAssignmentService.Status.DUPLICATE, result.status());
+        assertEquals(1, h.leaseClaims.get());
+        assertEquals(0, h.leaseReleases.get());
+        assertEquals(0, h.profileWrites.get());
+        assertEquals(0, h.workflowSaves.get());
+        assertEquals(0, h.starts.get());
+    }
+
+    @Test
+    void candidateEvaluationFailureReleasesLeaseWithoutPersistingDelivery() {
+        Harness h = new Harness();
+        h.candidateFailure = true;
+
+        RobotFleetAssignmentService.Result result = h.assign(true, true);
+
+        assertEquals(RobotFleetAssignmentService.Status.FAILED, result.status());
+        assertFalse(RobotFleetProfile.wasTaskDelivered(h.profile, h.requestId, h.robotId));
+        assertEquals(0, h.profileWrites.get());
+        assertEquals(0, h.workflowSaves.get());
+        assertEquals(0, h.starts.get());
+        assertEquals(1, h.leaseReleases.get());
+    }
+
     private static final class Harness {
         final UUID robotId = UUID.randomUUID();
         final UUID ownerId = UUID.randomUUID();
@@ -114,6 +145,7 @@ final class RobotFleetAssignmentServiceTest {
         boolean saveWorkflow = true;
         boolean startRuntime = true;
         boolean restoreWorkflowSuccess = true;
+        boolean candidateFailure;
         RobotFleetLeaseRegistry.Claim claim = RobotFleetLeaseRegistry.Claim.ACQUIRED;
         RobotFleetAssignmentPolicy.Candidate candidate = new RobotFleetAssignmentPolicy.Candidate(
                 true, true, false, false, false, 100, Set.of());
@@ -154,7 +186,10 @@ final class RobotFleetAssignmentServiceTest {
                         @Override public void release() { leaseReleases.incrementAndGet(); }
                     },
                     new RobotFleetAssignmentService.TargetAdapter<String>() {
-                        @Override public RobotFleetAssignmentPolicy.Candidate candidate() { return candidate; }
+                        @Override public RobotFleetAssignmentPolicy.Candidate candidate() {
+                            if (candidateFailure) throw new IllegalStateException("simulated candidate failure");
+                            return candidate;
+                        }
                         @Override public String prepare() { return "prepared workflow"; }
                         @Override public String previousWorkflow() { return workflow; }
                         @Override public String storedWorkflow(String prepared) { return prepared; }
