@@ -1,6 +1,7 @@
 package dev.silverwall.programmablerobot.interaction;
 
 import dev.silverwall.programmablerobot.block.ComputerBlock;
+import dev.silverwall.programmablerobot.block.ComputerBlockGeometry;
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
@@ -36,10 +37,7 @@ public final class RobotInteractions {
             BlockPos pos = hit.getBlockPos();
             var computerState = level.getBlockState(pos);
             if (!computerState.is(ModBlocks.COMPUTER)) return InteractionResult.PASS;
-            if (computerState.getValue(ComputerBlock.HALF)
-                    == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER) {
-                pos = pos.below();
-            }
+            pos = ComputerBlockGeometry.basePosition(pos, computerState.getValue(ComputerBlock.HALF));
             if (!(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) {
                 return InteractionResult.PASS;
             }

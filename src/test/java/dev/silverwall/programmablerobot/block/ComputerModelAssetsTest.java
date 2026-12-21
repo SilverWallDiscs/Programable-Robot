@@ -1,0 +1,102 @@
+package dev.silverwall.programmablerobot.block;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+
+import javax.imageio.ImageIO;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.awt.image.BufferedImage;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+final class ComputerModelAssetsTest {
+    @Test
+    void migratedModelUsesBothPermanentTexturesAndFullTwoBlockGeometry() throws Exception {
+        JsonObject model = json("/assets/programmable_robot/models/block/computer.json");
+        JsonObject textures = model.getAsJsonObject("textures");
+        assertEquals("programmable_robot:block/computer", textures.get("main").getAsString());
+        assertEquals("programmable_robot:block/computer_screen", textures.get("screen").getAsString());
+        assertEquals("programmable_robot:block/computer", textures.get("particle").getAsString());
+
+        JsonArray elements = model.getAsJsonArray("elements");
+        assertEquals(25, elements.size());
+        double maxY = elements.asList().stream()
+                .mapToDouble(element -> element.getAsJsonObject().getAsJsonArray("to").get(1).getAsDouble())
+                .max().orElseThrow();
+        double minY = elements.asList().stream()
+                .mapToDouble(element -> element.getAsJsonObject().getAsJsonArray("from").get(1).getAsDouble())
+                .min().orElseThrow();
+        assertEquals(0.0, minY);
+        assertEquals(32.0, maxY);
+
+        boolean hasScreenFace = elements.asList().stream()
+                .map(element -> element.getAsJsonObject().getAsJsonObject("faces"))
+                .filter(faces -> faces != null)
+                .flatMap(faces -> faces.entrySet().stream())
+                .anyMatch(face -> "#screen".equals(face.getValue().getAsJsonObject()
+                        .get("texture").getAsString()));
+        assertTrue(hasScreenFace);
+    }
+
+    @Test
+    void blockstateRendersOneModelWithAllFourHorizontalFacings() throws Exception {
+        JsonObject blockstate = json("/assets/programmable_robot/blockstates/computer.json");
+        JsonObject variants = blockstate.getAsJsonObject("variants");
+        int[] rotations = {0, 90, 180, 270};
+        String[] facings = {"north", "east", "south", "west"};
+        for (int i = 0; i < facings.length; i++) {
+            JsonObject lower = variants.get("facing=" + facings[i] + ",half=lower").getAsJsonObject();
+            JsonObject upper = variants.get("facing=" + facings[i] + ",half=upper").getAsJsonObject();
+            assertEquals("programmable_robot:block/computer", lower.get("model").getAsString());
+            assertEquals(rotations[i], lower.get("y").getAsInt());
+            assertEquals("minecraft:block/air", upper.get("model").getAsString());
+        }
+    }
+
+    @Test
+    void itemModelUsesCompactDisplayTransformsForTheTallComputer() throws Exception {
+        JsonObject item = json("/assets/programmable_robot/models/item/computer.json");
+        assertEquals("programmable_robot:block/computer", item.get("parent").getAsString());
+        assertTrue(item.getAsJsonObject("display").getAsJsonObject("gui")
+                .getAsJsonArray("scale").get(0).getAsDouble() < 0.5);
+    }
+
+    @Test
+    void screenTextureHasAnExplicitThirtySixFrameStripAnimation() throws Exception {
+        JsonObject metadata = json("/assets/programmable_robot/textures/block/computer_screen.png.mcmeta");
+        JsonObject animation = metadata.getAsJsonObject("animation");
+        assertEquals(32, animation.get("width").getAsInt());
+        assertEquals(16, animation.get("height").getAsInt());
+        assertEquals(6, animation.get("frametime").getAsInt());
+
+        BufferedImage main = image("/assets/programmable_robot/textures/block/computer.png");
+        BufferedImage screen = image("/assets/programmable_robot/textures/block/computer_screen.png");
+        assertEquals(128, main.getWidth());
+        assertEquals(128, main.getHeight());
+        assertEquals(32, screen.getWidth());
+        assertEquals(576, screen.getHeight());
+        assertEquals(36, screen.getHeight() / animation.get("height").getAsInt());
+    }
+
+    private static JsonObject json(String path) throws Exception {
+        try (InputStream stream = ComputerModelAssetsTest.class.getResourceAsStream(path)) {
+            assertNotNull(stream, path);
+            try (InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                return JsonParser.parseReader(reader).getAsJsonObject();
+            }
+        }
+    }
+
+    private static BufferedImage image(String path) throws Exception {
+        try (InputStream stream = ComputerModelAssetsTest.class.getResourceAsStream(path)) {
+            assertNotNull(stream, path);
+            BufferedImage image = ImageIO.read(stream);
+            assertNotNull(image, path);
+            return image;
+        }
+    }
+}

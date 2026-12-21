@@ -14,33 +14,37 @@ import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public final class ComputerBlock extends BaseEntityBlock {
-    public static final net.minecraft.world.level.block.state.properties.EnumProperty<DoubleBlockHalf> HALF =
-            BlockStateProperties.DOUBLE_BLOCK_HALF;
-
-    private static final VoxelShape LOWER_SHAPE = Block.box(0, 0, 0, 16, 32, 16);
-    private static final VoxelShape UPPER_SELECTION_SHAPE = Block.box(0, 0, 0, 16, 16, 16);
+    public static final EnumProperty<DoubleBlockHalf> HALF = BlockStateProperties.DOUBLE_BLOCK_HALF;
+    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
     public ComputerBlock(Properties properties) {
         super(properties);
-        registerDefaultState(defaultBlockState().setValue(HALF, DoubleBlockHalf.LOWER));
+        registerDefaultState(defaultBlockState()
+                .setValue(HALF, DoubleBlockHalf.LOWER)
+                .setValue(FACING, Direction.NORTH));
     }
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         BlockPos upperPos = context.getClickedPos().above();
         if (!context.getLevel().getBlockState(upperPos).canBeReplaced(context)) return null;
-        return defaultBlockState().setValue(HALF, DoubleBlockHalf.LOWER);
+        return defaultBlockState()
+                .setValue(HALF, DoubleBlockHalf.LOWER)
+                .setValue(FACING, ComputerBlockGeometry.placementFacing(context.getHorizontalDirection()));
     }
 
     @Override
@@ -67,15 +71,23 @@ public final class ComputerBlock extends BaseEntityBlock {
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level,
                                   BlockPos pos, CollisionContext context) {
-        return state.getValue(HALF) == DoubleBlockHalf.LOWER
-                ? LOWER_SHAPE : UPPER_SELECTION_SHAPE;
+        return ComputerBlockGeometry.shape(state.getValue(HALF), state.getValue(FACING));
     }
 
     @Override
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level,
                                            BlockPos pos, CollisionContext context) {
-        return state.getValue(HALF) == DoubleBlockHalf.LOWER
-                ? LOWER_SHAPE : Shapes.empty();
+        return ComputerBlockGeometry.shape(state.getValue(HALF), state.getValue(FACING));
+    }
+
+    @Override
+    public BlockState rotate(BlockState state, Rotation rotation) {
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+    }
+
+    @Override
+    public BlockState mirror(BlockState state, Mirror mirror) {
+        return rotate(state, mirror.getRotation(state.getValue(FACING)));
     }
 
     @Override
@@ -84,11 +96,21 @@ public final class ComputerBlock extends BaseEntityBlock {
                                      BlockState neighbourState, RandomSource random) {
         DoubleBlockHalf half = state.getValue(HALF);
         if (half == DoubleBlockHalf.LOWER && directionToNeighbour == Direction.UP
-                && !neighbourState.is(this)) return Blocks.AIR.defaultBlockState();
+                && !isMatchingHalf(neighbourState, DoubleBlockHalf.UPPER, state.getValue(FACING))) {
+            return Blocks.AIR.defaultBlockState();
+        }
         if (half == DoubleBlockHalf.UPPER && directionToNeighbour == Direction.DOWN
-                && !neighbourState.is(this)) return Blocks.AIR.defaultBlockState();
+                && !isMatchingHalf(neighbourState, DoubleBlockHalf.LOWER, state.getValue(FACING))) {
+            return Blocks.AIR.defaultBlockState();
+        }
         return super.updateShape(state, level, ticks, pos, directionToNeighbour,
                 neighbourPos, neighbourState, random);
+    }
+
+    private boolean isMatchingHalf(BlockState state, DoubleBlockHalf expectedHalf, Direction facing) {
+        return state.is(this)
+                && state.getValue(HALF) == expectedHalf
+                && state.getValue(FACING) == facing;
     }
 
     @Override
@@ -106,6 +128,6 @@ public final class ComputerBlock extends BaseEntityBlock {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(HALF);
+        builder.add(HALF, FACING);
     }
 }
