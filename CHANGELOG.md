@@ -8,6 +8,7 @@ This MINOR version targets Minecraft 26.4 and consolidates the RobOS desktop, co
 
 ### Added
 
+- Client-only Minesweeper and Snake desktop apps with difficulty/board-size presets, timed play, flags, keyboard movement, scoring, collision handling and resize-aware rendering.
 - Computer-owned desktop files and directories with bounded storage, persistence in the computer block entity, and desktop context menus.
 - A dedicated Python editor with syntax highlighting, indentation, smart Enter, selection-aware editing and Robot API completion.
 - RobOS window resizing, Flow zoom/Fit to View, and client-only Settings for theme, accent, density and UI scale.

@@ -195,18 +195,18 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 **Goal:** Add lightweight apps that make the desktop feel like a complete operating environment.
 
 ### Minesweeper
-- [ ] Add a Minesweeper app with configurable board sizes/difficulty.
-- [ ] Implement mine placement, adjacent-mine counts, reveal, flood reveal, flags, win/loss states and restart.
-- [ ] Add a timer and mine counter.
-- [ ] Keep the game responsive to window resizing and UI scale changes.
+- [x] Add a Minesweeper app with configurable board sizes/difficulty.
+- [x] Implement mine placement, adjacent-mine counts, reveal, flood reveal, flags, win/loss states and restart.
+- [x] Add a timer and mine counter.
+- [x] Keep the game responsive to window resizing and UI scale changes.
 
 ### Snake
-- [ ] Add a Snake app with keyboard controls, food spawning, collision, score and restart.
-- [ ] Add difficulty/speed progression and a game-over state.
-- [ ] Keep movement on a controlled tick/update interval rather than per-frame unbounded work.
-- [ ] Keep both games client-side; they must not consume robot runtime workers or create unnecessary server traffic.
-- [ ] Integrate both apps with normal window focus, minimize, restore, close and resize behavior.
-- [ ] Optionally persist local best scores in client preferences.
+- [x] Add a Snake app with keyboard controls, food spawning, collision, score and restart.
+- [x] Add difficulty/speed progression and a game-over state.
+- [x] Keep movement on a controlled tick/update interval rather than per-frame unbounded work.
+- [x] Keep both games client-side; they must not consume robot runtime workers or create unnecessary server traffic.
+- [x] Integrate both apps with normal window focus, minimize, restore, close and resize behavior.
+- [x] Keep best-score persistence optional; current scores remain session-local so the games do not write computer, robot or server data.
 
 **Acceptance criteria**
 - Both games launch from desktop icons and behave correctly while other RobOS windows are open.

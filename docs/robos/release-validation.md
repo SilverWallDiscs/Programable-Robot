@@ -17,6 +17,7 @@
 | Documentation | `RobOSDocumentationTest`, `DocumentationBrowserLayoutTest`, `verifyRobOSDocumentation` | Bundled offline pages, internal references, generated API/Flow documentation and browser layout logic. It does not prove keyboard typing or scrolling in the live screen. |
 | Robot Fleet | Fleet policy/service/lifecycle/batch JUnit tests and the live `fleetBatchAssignmentIntegratesSavedProfileLiveAdaptersAndRecovery` GameTest | Server-side delivery, skip/failure isolation, rollback, duplicates, leases and Task Manager state transitions. |
 | MCP and packaged runtime | MCP config/security/rate-limit/run-handle tests, `Verify in-process MCP distribution`, `Smoke-test embedded GraalPy and regex language` | Shaded SDK distribution, authentication/security regressions and embedded runtime startup. It does not authorize exposing the endpoint beyond loopback. |
+| Desktop games | `RobOSMinesweeperTest`, `RobOSSnakeTest`, `RobOSGamesIntegrationTest` | Mine generation/flood fill/flags/win-loss/timer, fixed-tick snake movement/food/score/collision/pause, desktop routing, client-only execution and resize-aware cell sizing. |
 
 CI runs the full Gradle test/check/build pipeline, including live Fabric GameTests, documentation verification, shaded JAR creation, in-process MCP packaging checks, embedded GraalPy/regex smoke tests and artifact upload.
 
@@ -33,12 +34,14 @@ Run these against the exact JAR produced by the candidate CI run. Use a disposab
 - [ ] In Flow, test 20% and 350% zoom, cursor-anchored zoom, panning, FIT, node selection/dragging, wire creation, comments/frames, minimap and inspector hit-testing.
 - [ ] Place the computer facing north, east, south and west. Inspect the full two-block model, animated display, screen/keyboard access, rear/side geometry, collision/selection, breaking either half and chunk unload/reload.
 - [ ] Open Documentation. Type into Search (including backspace, select-all and paste), open a result, navigate between categories/pages, use a cross-reference, scroll long content and copy a code example. Confirm the input is visibly editable and actually receives keyboard text.
+- [ ] Play Minesweeper on Beginner, Classic and Expert boards; verify safe first reveal, number counts, flood reveal, right-click flags, win/loss, timer and reset. Resize the window and change UI scale while the board is open.
+- [ ] Play Snake using WASD and arrow keys; verify food, score, speed increase, pause/resume, wall/self collision and restart. Keep another RobOS window active and confirm visible games update without sending server packets; minimize and restore each game.
 - [ ] Exercise Fleet with mixed eligible, locked, unloaded, busy and rejected targets. Confirm per-target summaries/logs, retry behavior and that one failure does not alter another robot's workflow.
 - [ ] Review client and server logs after the session for exceptions, malformed packets, resource-loading failures, persistence/migration warnings and repeated errors. Record the exact artifact SHA-256 and CI run.
 
 ### Phase 7 dependency: desktop games
 
-Minesweeper and Snake are still listed as Phase 7 work, and the current `v3.9.0` source tree does not contain either app. Their launch, gameplay, resize and multi-window acceptance checks are therefore **blocked until Phase 7 is implemented**. Phase 8 must not be marked complete while its two game-app checks remain required and unfulfilled.
+Minesweeper and Snake are now implemented as client-only RobOS applications. Their final visual and multi-window acceptance steps are included in the manual release gates above and remain subject to in-game verification.
 
 ### Explicitly unverified client behavior
 

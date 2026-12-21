@@ -27,7 +27,7 @@ RobOS includes an offline Documentation app with the quick-start guide, Python A
 
 - **Programmable robots:** Python programs with the embedded GraalPy runtime, robot upgrades, files, logs, inventory and world-interaction APIs.
 - **RobOS Flow:** a visual workflow editor with typed nodes, validation, compilation, templates and debugging.
-- **RobOS desktop:** computer-owned files, context menus, a Python editor, Task Manager, Fleet management, Settings and the offline Documentation Browser.
+- **RobOS desktop:** computer-owned files, context menus, a Python editor, Task Manager, Fleet management, Settings, the offline Documentation Browser, Minesweeper and Snake.
 - **Computer workstation:** a two-block model with directional variants, an animated display and matching interaction/collision geometry.
 - **Robot Fleet:** saved groups and roles, server-side eligibility checks, bounded task delivery, rollback and per-robot coordination leases.
 - **Optional MCP server:** runs inside the Minecraft server process, is disabled by default and binds only to `127.0.0.1`.

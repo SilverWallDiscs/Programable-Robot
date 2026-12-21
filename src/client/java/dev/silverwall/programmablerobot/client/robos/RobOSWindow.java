@@ -13,7 +13,7 @@ import java.util.Deque;
 
 /** Mutable state for a window managed by the RobOS desktop. */
 final class RobOSWindow {
-    enum Type { WORKSPACE, EDITOR, FLOW, LOGS, FILE_VIEWER, TERMINAL, SYSTEM, HUB, TASK_MANAGER, SETTINGS, DOCUMENTATION }
+    enum Type { WORKSPACE, EDITOR, FLOW, LOGS, FILE_VIEWER, TERMINAL, SYSTEM, HUB, TASK_MANAGER, SETTINGS, DOCUMENTATION, MINESWEEPER, SNAKE }
 
     final String id;
     final Type type;
@@ -63,6 +63,10 @@ final class RobOSWindow {
     final Set<String> flowBreakpoints = new LinkedHashSet<>();
     String flowWatchData = "";
     String flowHistoryData = "";
+
+    // Local desktop games: no server files, packets or robot runtime workers.
+    RobOSMinesweeper minesweeper;
+    RobOSSnake snake;
 
     // Offline RobOS documentation browser state.
     String docsPageId = "overview";

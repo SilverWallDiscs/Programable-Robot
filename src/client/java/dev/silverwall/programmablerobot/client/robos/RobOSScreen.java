@@ -638,11 +638,14 @@ public final class RobOSScreen extends Screen {
         DesktopIcon.Type[] appTypes = {
                 DesktopIcon.Type.COMPUTER, DesktopIcon.Type.FILES, DesktopIcon.Type.TASK_MANAGER,
                 DesktopIcon.Type.TERMINAL, DesktopIcon.Type.SYSTEM, DesktopIcon.Type.HELP,
-                DesktopIcon.Type.SETTINGS
+                DesktopIcon.Type.SETTINGS, DesktopIcon.Type.MINESWEEPER, DesktopIcon.Type.SNAKE
         };
-        String[] appIds = {"computer", "my-files", "task-manager", "terminal", "system", "help", "settings"};
-        String[] appNames = {"Robot Hub", "My Files", "Task Manager", "Terminal", "System Info", "Documentation", "Settings"};
-        String[] appColors = {"cyan", "amber", "blue", "green", "purple", "amber", "blue"};
+        String[] appIds = {"computer", "my-files", "task-manager", "terminal", "system", "help",
+                "settings", "minesweeper", "snake"};
+        String[] appNames = {"Robot Hub", "My Files", "Task Manager", "Terminal", "System Info",
+                "Documentation", "Settings", "Minesweeper", "Snake"};
+        String[] appColors = {"cyan", "amber", "blue", "green", "purple", "amber",
+                "blue", "green", "cyan"};
         for (int i = 0; i < appTypes.length; i++) {
             int x = 12 + (i % columns) * 88;
             int y = 38 + (i / columns) * 86;
@@ -718,6 +721,14 @@ public final class RobOSScreen extends Screen {
     public void tick() {
         super.tick();
         if (bootTicks < 32) bootTicks++;
+
+        // Fixed 20 Hz client updates; background game windows keep running, minimized
+        // and closed windows do not consume any update work.
+        for (RobOSWindow gameWindow : windows) {
+            if (gameWindow.minimized) continue;
+            if (gameWindow.minesweeper != null) gameWindow.minesweeper.tick();
+            if (gameWindow.snake != null) gameWindow.snake.tick();
+        }
 
         boolean taskManagerOpen = windows.stream().anyMatch(
                 window -> window.type == RobOSWindow.Type.TASK_MANAGER && !window.minimized);
@@ -1046,8 +1057,246 @@ public final class RobOSScreen extends Screen {
                 graphics.fill(x + 6, y + 13, x + 9, y + 16, RobOSTheme.GREEN);
                 graphics.fill(x + 6, y + 22, x + 9, y + 25, RobOSTheme.GREEN);
             }
+            case MINESWEEPER -> {
+                graphics.fill(x + 9, y + 9, x + 33, y + 33, 0xFF25394A);
+                graphics.fill(x + 12, y + 12, x + 19, y + 19, accent);
+                graphics.fill(x + 22, y + 12, x + 29, y + 19, 0xFF4E6B7F);
+                graphics.fill(x + 12, y + 22, x + 19, y + 29, 0xFF4E6B7F);
+                graphics.text(font, "X", x + 22, y + 22, RobOSTheme.RED, false);
+            }
+            case SNAKE -> {
+                graphics.fill(x + 8, y + 9, x + 34, y + 34, 0xFF142A35);
+                graphics.fill(x + 12, y + 13, x + 19, y + 20, accent);
+                graphics.fill(x + 19, y + 20, x + 26, y + 27, accent);
+                graphics.fill(x + 26, y + 20, x + 33, y + 27, accent);
+                graphics.fill(x + 27, y + 11, x + 32, y + 16, RobOSTheme.RED);
+            }
             default -> { }
         }
+    }
+
+    private void drawGameButton(GuiGraphicsExtractor graphics, int x, int y, int width,
+                                 String label, boolean selected) {
+        graphics.fill(x, y, x + width, y + 19, selected ? RobOSTheme.PANEL_HOVER : 0xFF142A3D);
+        graphics.fill(x, y, x + width, y + 1, selected ? RobOSTheme.CYAN : RobOSTheme.BORDER);
+        graphics.text(font, label, x + (width - font.width(label)) / 2, y + 6,
+                selected ? RobOSTheme.CYAN : RobOSTheme.TEXT, false);
+    }
+
+    private int minesweeperCellSize(RobOSWindow window) {
+        RobOSMinesweeper game = window.minesweeper;
+        if (game == null) return 12;
+        int widthFit = Math.max(1, (window.width - 30) / game.columns());
+        int heightFit = Math.max(1, (window.height - 116) / game.rows());
+        return Math.max(10, Math.min(24, Math.min(widthFit, heightFit)));
+    }
+
+    private int minesweeperBoardX(RobOSWindow window, int cellSize) {
+        return window.x + (window.width - window.minesweeper.columns() * cellSize) / 2;
+    }
+
+    private int minesweeperBoardY(RobOSWindow window) { return window.y + 91; }
+
+    private void drawMinesweeper(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        RobOSMinesweeper game = window.minesweeper;
+        if (game == null) return;
+        int controlsY = window.y + 37, controlsX = window.x + 12;
+        drawGameButton(graphics, controlsX, controlsY, 62, "EASY",
+                game.difficulty() == RobOSMinesweeper.Difficulty.BEGINNER);
+        drawGameButton(graphics, controlsX + 67, controlsY, 74, "CLASSIC",
+                game.difficulty() == RobOSMinesweeper.Difficulty.CLASSIC);
+        drawGameButton(graphics, controlsX + 146, controlsY, 66, "EXPERT",
+                game.difficulty() == RobOSMinesweeper.Difficulty.EXPERT);
+        drawGameButton(graphics, controlsX + 220, controlsY, 58, "RESET", false);
+
+        String counters = "MINES " + game.remainingMines() + "    TIME "
+                + String.format(java.util.Locale.ROOT, "%02d:%02d",
+                game.elapsedSeconds() / 60, game.elapsedSeconds() % 60);
+        graphics.text(font, counters, controlsX, window.y + 65, RobOSTheme.MUTED, false);
+        String state = game.isWon() ? "BOARD CLEARED"
+                : game.isGameOver() ? "MINE DETONATED — PRESS RESET"
+                : !game.isGenerated() ? "REVEAL A TILE TO START" : "LEFT: REVEAL   RIGHT: FLAG   R: RESET";
+        graphics.text(font, shorten(state, window.width - 28), controlsX, window.y + 77,
+                game.isWon() ? RobOSTheme.GREEN : game.isGameOver() ? RobOSTheme.RED : RobOSTheme.MUTED, false);
+
+        int cellSize = minesweeperCellSize(window);
+        int boardX = minesweeperBoardX(window, cellSize);
+        int boardY = minesweeperBoardY(window);
+        int columns = game.columns(), rows = game.rows();
+        graphics.fill(boardX - 3, boardY - 3, boardX + columns * cellSize + 3,
+                boardY + rows * cellSize + 3, RobOSTheme.BORDER);
+
+        for (int row = 0; row < rows; row++) {
+            for (int column = 0; column < columns; column++) {
+                int cellX = boardX + column * cellSize, cellY = boardY + row * cellSize;
+                RobOSMinesweeper.CellState cell = game.cellState(row, column);
+                int background = switch (cell) {
+                    case HIDDEN, FLAGGED -> 0xFF29465B;
+                    case REVEALED -> 0xFF132B3D;
+                    case MINE -> 0xFF572C39;
+                    case EXPLODED -> 0xFF8E243B;
+                };
+                graphics.fill(cellX, cellY, cellX + cellSize - 1, cellY + cellSize - 1, background);
+                if (cell == RobOSMinesweeper.CellState.HIDDEN || cell == RobOSMinesweeper.CellState.FLAGGED) {
+                    graphics.fill(cellX, cellY, cellX + cellSize - 1, cellY + 1, 0xFF52758A);
+                    graphics.fill(cellX, cellY, cellX + 1, cellY + cellSize - 1, 0xFF52758A);
+                    graphics.fill(cellX, cellY + cellSize - 2, cellX + cellSize - 1,
+                            cellY + cellSize - 1, 0xFF0A1B28);
+                    graphics.fill(cellX + cellSize - 2, cellY, cellX + cellSize - 1,
+                            cellY + cellSize - 1, 0xFF0A1B28);
+                }
+
+                String symbol = "";
+                int color = RobOSTheme.TEXT;
+                if (cell == RobOSMinesweeper.CellState.FLAGGED) {
+                    symbol = "F";
+                    color = RobOSTheme.AMBER;
+                } else if (cell == RobOSMinesweeper.CellState.MINE
+                        || cell == RobOSMinesweeper.CellState.EXPLODED) {
+                    symbol = "X";
+                    color = cell == RobOSMinesweeper.CellState.EXPLODED ? RobOSTheme.TEXT : RobOSTheme.RED;
+                } else if (cell == RobOSMinesweeper.CellState.REVEALED) {
+                    int adjacent = game.adjacentMines(row, column);
+                    if (adjacent > 0) {
+                        symbol = Integer.toString(adjacent);
+                        color = switch (adjacent) {
+                            case 1 -> 0xFF63B9FF;
+                            case 2 -> 0xFF63E6A9;
+                            case 3 -> 0xFFFF7A88;
+                            case 4 -> 0xFFB99AFF;
+                            case 5 -> 0xFFFFB86B;
+                            case 6 -> 0xFF69DDE5;
+                            case 7 -> 0xFFE4EDF4;
+                            default -> 0xFFB6C4CE;
+                        };
+                    }
+                }
+                if (!symbol.isEmpty()) {
+                    graphics.text(font, symbol, cellX + (cellSize - font.width(symbol)) / 2,
+                            cellY + Math.max(1, (cellSize - 8) / 2), color, false);
+                }
+            }
+        }
+    }
+
+    private int snakeCellSize(RobOSWindow window) {
+        int widthFit = Math.max(1, (window.width - 30) / RobOSSnake.GRID_WIDTH);
+        int heightFit = Math.max(1, (window.height - 108) / RobOSSnake.GRID_HEIGHT);
+        return Math.max(10, Math.min(23, Math.min(widthFit, heightFit)));
+    }
+
+    private int snakeBoardX(RobOSWindow window, int cellSize) {
+        return window.x + (window.width - RobOSSnake.GRID_WIDTH * cellSize) / 2;
+    }
+
+    private int snakeBoardY(RobOSWindow window) { return window.y + 78; }
+
+    private void drawSnake(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        RobOSSnake game = window.snake;
+        if (game == null) return;
+        int controlsY = window.y + 37, controlsX = window.x + 12;
+        drawGameButton(graphics, controlsX, controlsY, 70, "RESTART", false);
+        drawGameButton(graphics, controlsX + 76, controlsY, 70,
+                game.isPaused() ? "RESUME" : "PAUSE", game.isPaused());
+        graphics.text(font, "WASD / ARROWS   SPACE: PAUSE   R: RESTART",
+                controlsX + 157, controlsY + 6, RobOSTheme.MUTED, false);
+        String stats = "SCORE " + game.score() + "    SPEED " + game.speedLevel()
+                + "    TIME " + String.format(java.util.Locale.ROOT, "%02d:%02d",
+                game.elapsedSeconds() / 60, game.elapsedSeconds() % 60);
+        graphics.text(font, stats, controlsX, window.y + 66, RobOSTheme.MUTED, false);
+
+        int cellSize = snakeCellSize(window);
+        int boardX = snakeBoardX(window, cellSize), boardY = snakeBoardY(window);
+        int boardWidth = RobOSSnake.GRID_WIDTH * cellSize;
+        int boardHeight = RobOSSnake.GRID_HEIGHT * cellSize;
+        graphics.fill(boardX - 3, boardY - 3, boardX + boardWidth + 3,
+                boardY + boardHeight + 3, RobOSTheme.BORDER);
+        graphics.fill(boardX, boardY, boardX + boardWidth, boardY + boardHeight, 0xFF081B25);
+        for (int row = 0; row < RobOSSnake.GRID_HEIGHT; row++) {
+            for (int column = 0; column < RobOSSnake.GRID_WIDTH; column++) {
+                if (((row + column) & 1) == 0) {
+                    int cellX = boardX + column * cellSize, cellY = boardY + row * cellSize;
+                    graphics.fill(cellX, cellY, cellX + cellSize, cellY + cellSize, 0xFF0D2430);
+                }
+            }
+        }
+
+        RobOSSnake.Cell food = game.food();
+        if (food != null) {
+            int foodX = boardX + food.x() * cellSize, foodY = boardY + food.y() * cellSize;
+            graphics.fill(foodX + 3, foodY + 3, foodX + cellSize - 3,
+                    foodY + cellSize - 3, RobOSTheme.RED);
+        }
+        List<RobOSSnake.Cell> body = game.body();
+        for (int index = body.size() - 1; index >= 0; index--) {
+            RobOSSnake.Cell segment = body.get(index);
+            int cellX = boardX + segment.x() * cellSize, cellY = boardY + segment.y() * cellSize;
+            boolean head = index == 0;
+            int inset = head ? 1 : 2;
+            graphics.fill(cellX + inset, cellY + inset, cellX + cellSize - inset,
+                    cellY + cellSize - inset, head ? RobOSTheme.CYAN : RobOSTheme.CYAN_DIM);
+            if (head) {
+                graphics.fill(cellX + cellSize / 3, cellY + cellSize / 3,
+                        cellX + cellSize / 3 + 2, cellY + cellSize / 3 + 2, 0xFF07111F);
+                graphics.fill(cellX + (cellSize * 2) / 3, cellY + cellSize / 3,
+                        cellX + (cellSize * 2) / 3 + 2, cellY + cellSize / 3 + 2, 0xFF07111F);
+            }
+        }
+
+        if (game.isFinished() || game.isPaused()) {
+            int bannerY = boardY + boardHeight / 2 - 15;
+            graphics.fill(boardX + 24, bannerY, boardX + boardWidth - 24, bannerY + 30, 0xE9081929);
+            String message = game.isWon() ? "BOARD CLEARED"
+                    : game.isGameOver() ? "GAME OVER — PRESS R" : "PAUSED — PRESS SPACE";
+            graphics.text(font, message, boardX + (boardWidth - font.width(message)) / 2,
+                    bannerY + 10, game.isGameOver() ? RobOSTheme.RED : RobOSTheme.CYAN, false);
+        }
+    }
+
+    private boolean handleMinesweeperClick(RobOSWindow window, double mouseX, double mouseY, int button) {
+        RobOSMinesweeper game = window.minesweeper;
+        if (game == null) return true;
+        int controlsY = window.y + 37, controlsX = window.x + 12;
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && inside(mouseX, mouseY, controlsX, controlsY, 62, 19)) {
+            game.restart(RobOSMinesweeper.Difficulty.BEGINNER);
+            return true;
+        }
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && inside(mouseX, mouseY, controlsX + 67, controlsY, 74, 19)) {
+            game.restart(RobOSMinesweeper.Difficulty.CLASSIC);
+            return true;
+        }
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && inside(mouseX, mouseY, controlsX + 146, controlsY, 66, 19)) {
+            game.restart(RobOSMinesweeper.Difficulty.EXPERT);
+            return true;
+        }
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && inside(mouseX, mouseY, controlsX + 220, controlsY, 58, 19)) {
+            game.restart();
+            return true;
+        }
+        int cellSize = minesweeperCellSize(window);
+        int boardX = minesweeperBoardX(window, cellSize), boardY = minesweeperBoardY(window);
+        int column = (int) ((mouseX - boardX) / cellSize);
+        int row = (int) ((mouseY - boardY) / cellSize);
+        if (row >= 0 && row < game.rows() && column >= 0 && column < game.columns()
+                && inside(mouseX, mouseY, boardX, boardY,
+                game.columns() * cellSize, game.rows() * cellSize)) {
+            if (button == InputConstants.MOUSE_BUTTON_RIGHT) game.toggleFlag(row, column);
+            else if (button == InputConstants.MOUSE_BUTTON_LEFT) game.reveal(row, column);
+        }
+        return true;
+    }
+
+    private boolean handleSnakeClick(RobOSWindow window, double mouseX, double mouseY, int button) {
+        if (button != InputConstants.MOUSE_BUTTON_LEFT || window.snake == null) return true;
+        int controlsY = window.y + 37, controlsX = window.x + 12;
+        if (inside(mouseX, mouseY, controlsX, controlsY, 70, 19)) {
+            window.snake.restart();
+            return true;
+        }
+        if (inside(mouseX, mouseY, controlsX + 76, controlsY, 70, 19)) {
+            window.snake.togglePaused();
+        }
+        return true;
     }
 
     private void drawWindow(GuiGraphicsExtractor graphics, RobOSWindow window) {
@@ -1080,6 +1329,8 @@ public final class RobOSScreen extends Screen {
             case SYSTEM -> drawSystemInfo(graphics, window);
             case HUB -> drawHub(graphics, window);
             case TASK_MANAGER -> drawTaskManager(graphics, window);
+            case MINESWEEPER -> drawMinesweeper(graphics, window);
+            case SNAKE -> drawSnake(graphics, window);
         }
     }
 
@@ -2956,6 +3207,7 @@ public final class RobOSScreen extends Screen {
             case TASK_MANAGER -> 470;
             case SETTINGS -> 520;
             case DOCUMENTATION -> 600;
+            case MINESWEEPER, SNAKE -> 420;
             case EDITOR -> 260;
             default -> 230;
         };
@@ -2967,6 +3219,8 @@ public final class RobOSScreen extends Screen {
             case TASK_MANAGER -> 280;
             case SETTINGS -> 390;
             case DOCUMENTATION -> 360;
+            case MINESWEEPER -> 360;
+            case SNAKE -> 340;
             case EDITOR -> 220;
             default -> 180;
         };
@@ -3827,7 +4081,25 @@ public final class RobOSScreen extends Screen {
             case SYSTEM -> openWindow(RobOSWindow.Type.SYSTEM, "System Monitor", null);
             case HELP -> requestHelp();
             case SETTINGS -> openWindow(RobOSWindow.Type.SETTINGS, "Settings", null);
+            case MINESWEEPER -> openMinesweeper();
+            case SNAKE -> openSnake();
         }
+    }
+
+    private void openMinesweeper() {
+        RobOSWindow existing = windows.stream()
+                .filter(candidate -> candidate.type == RobOSWindow.Type.MINESWEEPER)
+                .findFirst().orElse(null);
+        if (existing == null) existing = createWindow(RobOSWindow.Type.MINESWEEPER, "Minesweeper", null);
+        focusWindow(existing);
+    }
+
+    private void openSnake() {
+        RobOSWindow existing = windows.stream()
+                .filter(candidate -> candidate.type == RobOSWindow.Type.SNAKE)
+                .findFirst().orElse(null);
+        if (existing == null) existing = createWindow(RobOSWindow.Type.SNAKE, "Snake", null);
+        focusWindow(existing);
     }
 
     private void openDesktopWorkspace(String directory) {
@@ -3880,11 +4152,15 @@ public final class RobOSScreen extends Screen {
         int baseWidth = (int) Math.round((type == RobOSWindow.Type.FLOW ? 760
                 : type == RobOSWindow.Type.EDITOR ? 530
                 : type == RobOSWindow.Type.SETTINGS ? 620
-                : type == RobOSWindow.Type.DOCUMENTATION ? 820 : 460) * density);
+                : type == RobOSWindow.Type.DOCUMENTATION ? 820
+                : type == RobOSWindow.Type.MINESWEEPER ? 620
+                : type == RobOSWindow.Type.SNAKE ? 680 : 460) * density);
         int baseHeight = (int) Math.round((type == RobOSWindow.Type.FLOW ? 520
                 : type == RobOSWindow.Type.EDITOR ? 360
                 : type == RobOSWindow.Type.SETTINGS ? 470
-                : type == RobOSWindow.Type.DOCUMENTATION ? 520 : 300) * density);
+                : type == RobOSWindow.Type.DOCUMENTATION ? 520
+                : type == RobOSWindow.Type.MINESWEEPER ? 440
+                : type == RobOSWindow.Type.SNAKE ? 420 : 300) * density);
         int w;
         int h;
         if (type == RobOSWindow.Type.FLOW) {
@@ -3903,6 +4179,12 @@ public final class RobOSScreen extends Screen {
             w = Math.min(width - 20, Math.max(600, (int) Math.round(width * 0.86 * density)));
             h = Math.min(height - TASKBAR_HEIGHT - 30,
                     Math.max(360, (int) Math.round(height * 0.84 * density)));
+        } else if (type == RobOSWindow.Type.MINESWEEPER || type == RobOSWindow.Type.SNAKE) {
+            int preferredWidth = type == RobOSWindow.Type.SNAKE ? 680 : 620;
+            int preferredHeight = type == RobOSWindow.Type.SNAKE ? 420 : 440;
+            w = Math.min(width - 20, Math.max(420, (int) Math.round(preferredWidth * density)));
+            h = Math.min(height - TASKBAR_HEIGHT - 30, Math.max(340,
+                    Math.min(preferredHeight, (int) Math.round(height * 0.72 * density))));
         } else {
             w = Math.min(baseWidth, Math.max(210,
                     Math.min(width - 26, (int) Math.round(width * 0.28 * density))));
@@ -3916,6 +4198,8 @@ public final class RobOSScreen extends Screen {
                 Math.max(8, Math.min(maxX, (width - w) / 2 + offset)),
                 Math.max(30, Math.min(maxY, (height - TASKBAR_HEIGHT - h) / 2 + offset)),
                 w, h, zCounter++, robotRoot);
+        if (type == RobOSWindow.Type.MINESWEEPER) window.minesweeper = new RobOSMinesweeper();
+        if (type == RobOSWindow.Type.SNAKE) window.snake = new RobOSSnake();
         windows.add(window);
         return window;
     }
@@ -4097,9 +4381,10 @@ public final class RobOSScreen extends Screen {
         }
 
         if (startMenuOpen && left) {
-            int menuX = 8, menuY = height - TASKBAR_HEIGHT - 213;
-            if (inside(mx, my, menuX, menuY, 178, 207)) {
-                int item = (int) ((my - menuY - 29) / 29);
+            int menuX = 8, menuHeight = 266, menuWidth = 190;
+            int menuY = height - TASKBAR_HEIGHT - menuHeight - 4;
+            if (inside(mx, my, menuX, menuY, menuWidth, menuHeight)) {
+                int item = (int) ((my - menuY - 27) / 28);
                 startMenuOpen = false;
                 if (item == 0) openWindow(RobOSWindow.Type.HUB, "Robot Hub", null);
                 else if (item == 1) openTaskManager();
@@ -4107,6 +4392,8 @@ public final class RobOSScreen extends Screen {
                 else if (item == 3) openWindow(RobOSWindow.Type.SYSTEM, "System Monitor", null);
                 else if (item == 4) requestHelp();
                 else if (item == 5) openWindow(RobOSWindow.Type.SETTINGS, "Settings", null);
+                else if (item == 6) openMinesweeper();
+                else if (item == 7) openSnake();
                 return true;
             }
             startMenuOpen = false;
@@ -4242,6 +4529,14 @@ public final class RobOSScreen extends Screen {
                     clearDocumentationSearchWidget();
                 }
                 return handled;
+            }
+
+            if (window.type == RobOSWindow.Type.MINESWEEPER) {
+                return handleMinesweeperClick(window, mx, my, button);
+            }
+
+            if (window.type == RobOSWindow.Type.SNAKE) {
+                return handleSnakeClick(window, mx, my, button);
             }
 
             if (window.type == RobOSWindow.Type.FLOW) {
@@ -4682,6 +4977,49 @@ public final class RobOSScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (isBooting()) return true;
+        RobOSWindow activeGame = focusedWindow();
+        if (activeGame != null && activeGame.type == RobOSWindow.Type.SNAKE && activeGame.snake != null) {
+            int key = event.key();
+            if (key == InputConstants.KEY_UP || key == InputConstants.KEY_W) {
+                activeGame.snake.changeDirection(RobOSSnake.Direction.UP);
+                return true;
+            }
+            if (key == InputConstants.KEY_DOWN || key == InputConstants.KEY_S) {
+                activeGame.snake.changeDirection(RobOSSnake.Direction.DOWN);
+                return true;
+            }
+            if (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_A) {
+                activeGame.snake.changeDirection(RobOSSnake.Direction.LEFT);
+                return true;
+            }
+            if (key == InputConstants.KEY_RIGHT || key == InputConstants.KEY_D) {
+                activeGame.snake.changeDirection(RobOSSnake.Direction.RIGHT);
+                return true;
+            }
+            if (key == InputConstants.KEY_SPACE) {
+                activeGame.snake.togglePaused();
+                return true;
+            }
+            if (key == InputConstants.KEY_R) {
+                activeGame.snake.restart();
+                return true;
+            }
+        } else if (activeGame != null && activeGame.type == RobOSWindow.Type.MINESWEEPER
+                && activeGame.minesweeper != null) {
+            int key = event.key();
+            if (key == InputConstants.KEY_R) {
+                activeGame.minesweeper.restart();
+                return true;
+            }
+            if (key == InputConstants.KEY_1 || key == InputConstants.KEY_2 || key == InputConstants.KEY_3) {
+                RobOSMinesweeper.Difficulty difficulty = key == InputConstants.KEY_1
+                        ? RobOSMinesweeper.Difficulty.BEGINNER
+                        : key == InputConstants.KEY_2
+                        ? RobOSMinesweeper.Difficulty.CLASSIC : RobOSMinesweeper.Difficulty.EXPERT;
+                activeGame.minesweeper.restart(difficulty);
+                return true;
+            }
+        }
         RobOSWindow documentation = focusedWindow();
         if (documentation != null && documentation.type == RobOSWindow.Type.DOCUMENTATION) {
             boolean handled = DocumentationBrowser.keyPressed(documentation, event);
@@ -4767,15 +5105,17 @@ public final class RobOSScreen extends Screen {
     }
 
     private void drawStartMenu(GuiGraphicsExtractor graphics) {
-        int x = 8, y = height - TASKBAR_HEIGHT - 213;
-        graphics.fill(x, y, x + 178, y + 207, 0xF00B1C2B);
-        graphics.fill(x, y, x + 178, y + 1, RobOSTheme.CYAN);
+        int x = 8, menuWidth = 190, menuHeight = 266;
+        int y = height - TASKBAR_HEIGHT - menuHeight - 4;
+        graphics.fill(x, y, x + menuWidth, y + menuHeight, 0xF00B1C2B);
+        graphics.fill(x, y, x + menuWidth, y + 1, RobOSTheme.CYAN);
         graphics.text(font, "ROBOS APPLICATIONS", x + 10, y + 10, RobOSTheme.CYAN, false);
-        String[] items = {"Robot Hub", "Task Manager", "Terminal", "System Monitor", "Documentation", "Settings"};
+        String[] items = {"Robot Hub", "Task Manager", "Terminal", "System Monitor",
+                "Documentation", "Settings", "Minesweeper", "Snake"};
         for (int i = 0; i < items.length; i++) {
-            int iy = y + 31 + i * 29;
-            graphics.fill(x + 6, iy - 4, x + 172, iy + 21, 0xFF132B40);
-            graphics.text(font, items[i], x + 14, iy + 3, RobOSTheme.TEXT, false);
+            int itemY = y + 31 + i * 28;
+            graphics.fill(x + 6, itemY - 4, x + menuWidth - 6, itemY + 20, 0xFF132B40);
+            graphics.text(font, items[i], x + 14, itemY + 3, RobOSTheme.TEXT, false);
         }
     }
 
@@ -4802,6 +5142,8 @@ public final class RobOSScreen extends Screen {
             case TERMINAL -> RobOSTheme.GREEN;
             case SYSTEM -> RobOSTheme.accent("purple");
             case HELP -> RobOSTheme.AMBER;
+            case MINESWEEPER -> RobOSTheme.GREEN;
+            case SNAKE -> RobOSTheme.CYAN;
             default -> RobOSTheme.CYAN;
         };
     }
