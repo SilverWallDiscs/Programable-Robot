@@ -1,6 +1,8 @@
 package dev.silverwall.programmablerobot.client.robos;
 
 import dev.silverwall.programmablerobot.client.ProgrammableRobotClient;
+import dev.silverwall.programmablerobot.robos.RobOSFlowZoom;
+import dev.silverwall.programmablerobot.robos.RobOSWindowGeometry;
 import dev.silverwall.programmablerobot.python.RobotMainProgramPolicy;
 import dev.silverwall.programmablerobot.python.RobOSCodeEditor;
 import dev.silverwall.programmablerobot.mixin.client.RobOSMultiLineEditBoxAccessor;

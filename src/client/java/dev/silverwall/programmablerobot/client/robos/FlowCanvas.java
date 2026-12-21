@@ -1,5 +1,6 @@
 package dev.silverwall.programmablerobot.client.robos;
 
+import dev.silverwall.programmablerobot.robos.RobOSFlowZoom;
 import dev.silverwall.programmablerobot.flow.model.Comment;
 import dev.silverwall.programmablerobot.flow.model.Connection;
 import dev.silverwall.programmablerobot.flow.model.Frame;
