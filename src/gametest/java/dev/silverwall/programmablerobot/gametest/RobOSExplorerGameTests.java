@@ -2,6 +2,8 @@ package dev.silverwall.programmablerobot.gametest;
 
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.automation.RobotFleetDeliveryTransaction;
+import dev.silverwall.programmablerobot.automation.RobotFleetCoordinator;
+import dev.silverwall.programmablerobot.automation.RobotFleetLeaseRegistry;
 import dev.silverwall.programmablerobot.automation.RobotFleetProfile;
 import dev.silverwall.programmablerobot.block.ComputerBlock;
 import dev.silverwall.programmablerobot.entity.RobotEntity;
@@ -9,6 +11,7 @@ import dev.silverwall.programmablerobot.registry.ModBlocks;
 import dev.silverwall.programmablerobot.registry.ModEntities;
 import dev.silverwall.programmablerobot.registry.ModItems;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
+import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -18,6 +21,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 import java.util.UUID;
+import java.util.Set;
 
 /** Live server-world regressions for RobOS explorer discovery and Security Lock filtering. */
 public final class RobOSExplorerGameTests {
@@ -125,6 +129,62 @@ public final class RobOSExplorerGameTests {
         }
 
         helper.succeed();
+    }
+
+
+    @GameTest(maxTicks = 240)
+    public void fleetCoordinatorRenewsLiveRuntimeLeaseAndReleasesItOnStop(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos computerPos = helper.absolutePos(new BlockPos(1, 1, 1));
+        placeComputer(level, computerPos);
+        RobotEntity robot = spawnRobot(level, computerPos, 2.5D, 0.0D, 2.5D,
+                UUID.randomUUID(), false, "FleetLeaseTarget");
+
+        UUID owner = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        UUID taskId = RobotFleetCoordinator.taskId(requestId, robot.getUUID());
+        if (RobotFleetCoordinator.claim(level, robot, owner, requestId)
+                != RobotFleetLeaseRegistry.Claim.ACQUIRED) {
+            throw new AssertionError("The initial Fleet lease was not acquired.");
+        }
+
+        boolean admitted = RobotPythonRuntime.tryStart(robot,
+                "import time\\ntime.sleep(30)\\n", null, "main.rflow", Set.of(), owner, taskId);
+        if (!admitted) {
+            RobotFleetCoordinator.release(level, robot, owner, requestId);
+            throw new AssertionError("The live Python runtime rejected the Fleet task.");
+        }
+
+        helper.runAtTick(205, () -> {
+            UUID competingOwner = UUID.randomUUID();
+            UUID competingRequest = UUID.randomUUID();
+            try {
+                RobotFleetLeaseRegistry.Claim competing = RobotFleetCoordinator.claim(
+                        level, robot, competingOwner, competingRequest);
+                if (competing != RobotFleetLeaseRegistry.Claim.BUSY) {
+                    if (competing == RobotFleetLeaseRegistry.Claim.ACQUIRED) {
+                        RobotFleetCoordinator.release(level, robot, competingOwner, competingRequest);
+                    }
+                    throw new AssertionError("The authoritative robot tick did not renew the live Fleet lease.");
+                }
+            } finally {
+                RobotPythonRuntime.stop(robot);
+            }
+
+            helper.runAtTick(207, () -> {
+                try {
+                    RobotFleetLeaseRegistry.Claim reclaimed = RobotFleetCoordinator.claim(
+                            level, robot, competingOwner, competingRequest);
+                    if (reclaimed != RobotFleetLeaseRegistry.Claim.ACQUIRED) {
+                        throw new AssertionError("Stopping the Fleet runtime did not release its exact lease.");
+                    }
+                    RobotFleetCoordinator.release(level, robot, competingOwner, competingRequest);
+                } finally {
+                    RobotFleetCoordinator.release(level, robot, owner, requestId);
+                }
+                helper.succeed();
+            });
+        });
     }
 
     private static ComputerBlockEntity placeComputer(ServerLevel level, BlockPos computerPos) {
