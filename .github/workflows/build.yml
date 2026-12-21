@@ -854,6 +854,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
+          import base64
           import json
           import struct
           import zlib
@@ -861,7 +862,9 @@ jobs:
 
           root = Path("src/main/resources/assets/programmable_robot")
           models = {
-              "computer": root / "models/block/computer.json",
+              "computer_item": root / "models/block/computer.json",
+              "computer_lower": root / "models/block/computer_lower.json",
+              "computer_upper": root / "models/block/computer_upper.json",
               "charging_station": root / "models/block/charging_station.json",
           }
 
@@ -891,31 +894,85 @@ jobs:
               zlib.decompress(b"".join(image_data))
               return width, height
 
+          texture_frames = {}
+
+          def frame_size(texture: Path) -> tuple[int, int]:
+              if texture in texture_frames:
+                  return texture_frames[texture]
+              assert texture.is_file(), f"Missing texture: {texture}"
+              width, height = validate_png(texture)
+              metadata_path = Path(str(texture) + ".mcmeta")
+              if metadata_path.is_file():
+                  metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                  animation = metadata.get("animation", {})
+                  frame_width = animation.get("width", min(width, height))
+                  frame_height = animation.get("height", min(width, height))
+                  assert frame_width > 0 and frame_height > 0
+                  assert width % frame_width == 0 and height % frame_height == 0, (
+                      f"Animation frames do not tile {texture}: {width}x{height} with {frame_width}x{frame_height}"
+                  )
+                  frame_count = (width // frame_width) * (height // frame_height)
+                  assert frame_count > 1, f"Animation metadata has no frame strip: {texture}"
+              else:
+                  assert width == height and width & (width - 1) == 0, (
+                      f"Static texture must be square with power-of-two size: {texture} ({width}x{height})"
+                  )
+                  frame_width, frame_height = width, height
+              texture_frames[texture] = (frame_width, frame_height)
+              return frame_width, frame_height
+
           checked = set()
           total_faces = 0
           for model_name, model_path in models.items():
               model = json.loads(model_path.read_text(encoding="utf-8"))
+              texture_map = model.get("textures", {})
               for element in model.get("elements", []):
                   for face in element.get("faces", {}).values():
                       uv = face.get("uv")
-                      if uv is not None:
-                          assert len(uv) == 4 and all(0 <= value <= 16 for value in uv), (
-                              f"{model_name} has UV outside 0–16: {uv}"
-                          )
-                          total_faces += 1
-              for value in model.get("textures", {}).values():
-                  if not isinstance(value, str) or value.startswith("#"):
-                      continue
-                  namespace, resource = value.split(":", 1) if ":" in value else ("minecraft", value)
-                  if namespace == "programmable_robot":
-                      texture = root / "textures" / (resource + ".png")
-                      assert texture.is_file(), f"{model_name} is missing texture {texture}"
-                      if texture not in checked:
-                          width, height = validate_png(texture)
-                          assert width == height and width & (width - 1) == 0, (
-                              f"Texture must be square with power-of-two size: {texture} ({width}x{height})"
+                      if uv is None:
+                          continue
+                      reference = face.get("texture", "#particle")
+                      assert isinstance(reference, str)
+                      key = reference[1:] if reference.startswith("#") else None
+                      texture_reference = texture_map.get(key) if key else reference
+                      assert isinstance(texture_reference, str), (
+                          f"{model_name} references missing texture variable {reference}"
+                      )
+                      namespace, resource = texture_reference.split(":", 1) if ":" in texture_reference else ("minecraft", texture_reference)
+                      if namespace == "programmable_robot":
+                          texture = root / "textures" / (resource + ".png")
+                          frame_width, frame_height = frame_size(texture)
+                          assert len(uv) == 4 and all(0 <= value <= (frame_width if index % 2 == 0 else frame_height)
+                                                     for index, value in enumerate(uv)), (
+                              f"{model_name} UV exceeds {frame_width}x{frame_height} frame for {texture}: {uv}"
                           )
                           checked.add(texture)
+                      total_faces += 1
+
+          # Confirm both new computer textures are byte-identical to the embedded
+          # Blockbench sources, and that the temporary source folder is gone.
+          computer_bbmodel = json.loads(
+              (root / "blockbench/robos_pc.bbmodel").read_text(encoding="utf-8")
+          )
+          embedded_textures = {
+              "robos_pc.png": root / "textures/block/computer.png",
+              "robos_pc_screen.png": root / "textures/block/computer_screen.png",
+          }
+          for texture in computer_bbmodel["textures"]:
+              destination = embedded_textures.get(texture["name"])
+              assert destination is not None, f"Unexpected RobOS computer texture: {texture['name']}"
+              embedded = base64.b64decode(texture["source"].split(",", 1)[1], validate=True)
+              assert embedded == destination.read_bytes(), (
+                  f"Computer Blockbench texture does not match its packaged resource: {destination}"
+              )
+          assert set(embedded_textures) == {item["name"] for item in computer_bbmodel["textures"]}
+          assert not Path("Temporal_file/new computer model and textures").exists(), (
+              "Temporary computer model folder must be migrated into permanent resources"
+          )
+          print(
+              f"MODEL_TEXTURES_OK models={len(models)} faces={total_faces} "
+              f"block_pngs={len(checked)} animated_strips={sum(1 for path in texture_frames if Path(str(path) + '.mcmeta').is_file())}"
+          )
 
           # Entity texture is also referenced by RobotRenderer.
           robot_texture_dir = root / "textures/entity/robot"
@@ -930,14 +987,13 @@ jobs:
               width, height = validate_png(texture)
               assert (width, height) == (128, 128), f"Robot texture must be 128x128: {texture}"
 
-          import base64
           bbmodel = json.loads((root / "blockbench/industrial_service_robot_vivos_upgrades.bbmodel").read_text(encoding="utf-8"))
           embedded_source = bbmodel["textures"][0]["source"].split(",", 1)[1]
           embedded_texture = base64.b64decode(embedded_source, validate=True)
           assert embedded_texture == (robot_texture_dir / "industrial_service_robot.png").read_bytes(), (
               "Default light-blue texture must match the embedded Blockbench texture"
           )
-          print(f"MODEL_TEXTURES_OK models=2 faces={total_faces} block_pngs={len(checked)} robot_colors={len(robot_colors)}")
+          print(f"ROBOT_TEXTURES_OK colors={len(robot_colors)} default_embedded=true")
           PY
 
       - name: Verify robot remote HUD textures and rendering rules
