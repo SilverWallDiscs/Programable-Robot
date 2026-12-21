@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -44,7 +43,7 @@ final class RobotFleetAssignmentServiceTest {
         h.candidate = new RobotFleetAssignmentPolicy.Candidate(
                 true, true, false, false, false, 0, Set.of());
         RobotFleetProfile.Role batteryRole =
-                new RobotFleetProfile.Role("Charged", 50, Set.of().stream().toList(), false);
+                new RobotFleetProfile.Role("Charged", 50, java.util.List.of(), false);
 
         RobotFleetAssignmentService.Result result = h.assign(batteryRole, true);
 
