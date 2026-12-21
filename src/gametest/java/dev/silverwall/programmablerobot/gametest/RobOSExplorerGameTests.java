@@ -155,7 +155,7 @@ public final class RobOSExplorerGameTests {
             throw new AssertionError("The live Python runtime rejected the Fleet task.");
         }
 
-        helper.runAtTick(205, () -> {
+        helper.runAfterDelay(205, () -> {
             UUID competingOwner = UUID.randomUUID();
             UUID competingRequest = UUID.randomUUID();
             try {
@@ -171,7 +171,7 @@ public final class RobOSExplorerGameTests {
                 RobotPythonRuntime.stop(robot);
             }
 
-            helper.runAtTick(207, () -> {
+            helper.runAfterDelay(2, () -> {
                 try {
                     RobotFleetLeaseRegistry.Claim reclaimed = RobotFleetCoordinator.claim(
                             level, robot, competingOwner, competingRequest);
