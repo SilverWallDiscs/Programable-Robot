@@ -15,7 +15,8 @@ public final class RobotFleetAssignmentService {
         STARTED,
         DUPLICATE,
         SKIPPED,
-        FAILED
+        FAILED,
+        ROLLBACK_FAILED
     }
 
     public record Result(Status status, String message) {
@@ -75,6 +76,9 @@ public final class RobotFleetAssignmentService {
         } catch (RuntimeException exception) {
             return failed("Could not claim Fleet coordination lease: " + safeMessage(exception));
         }
+        if (claim == null) {
+            return failed("Fleet lease adapter returned no claim result.");
+        }
         if (claim == RobotFleetLeaseRegistry.Claim.DUPLICATE) {
             return new Result(Status.DUPLICATE, "Duplicate assignment request ignored; this robot already holds the task.");
         }
@@ -122,6 +126,9 @@ public final class RobotFleetAssignmentService {
             }
             if (delivery.status() == RobotFleetDeliveryTransaction.Status.DUPLICATE) {
                 return new Result(Status.DUPLICATE, delivery.message());
+            }
+            if (delivery.status() == RobotFleetDeliveryTransaction.Status.ROLLBACK_FAILED) {
+                return new Result(Status.ROLLBACK_FAILED, delivery.message());
             }
             return failed(delivery.message());
         } catch (RuntimeException exception) {
