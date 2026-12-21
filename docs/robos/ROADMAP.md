@@ -83,15 +83,17 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 
 **Goal:** Make editing Python comfortable and predictable.
 
-- [ ] Extract or build a dedicated `RobOSCodeEditor` component so editor behavior is not scattered through the screen implementation.
-- [ ] Add syntax highlighting for Python keywords, strings, comments, numbers, operators, built-ins and known Robot API functions.
-- [ ] Implement Tab indentation and Shift+Tab dedentation for selected lines and the current line.
-- [ ] Implement smart Enter behavior: preserve the current indentation and add one indentation level after block headers such as `if`, `for`, `while`, `def`, `class`, `try` and `with`.
-- [ ] Handle block indentation and dedentation without corrupting the cursor, selection or line endings.
-- [ ] Add Tab-based completion for recognized keywords and common prefixes (for example, `whi` → `while` and `pri` → `print`).
-- [ ] Provide completion suggestions for available Robot API functions and their signatures where possible.
-- [ ] Define predictable completion behavior: accept a suggestion when one is selected; otherwise use a deterministic best match and preserve normal Tab indentation when no completion applies.
-- [ ] Preserve editing, selection, scrolling, save, autosave and run behavior for large files within existing limits.
+- [x] Extract a dedicated, Minecraft-UI-independent `RobOSCodeEditor` component for Python tokenization, completion, indentation and smart Enter.
+- [x] Add Python syntax highlighting for keywords, strings (including prefixed and triple-quoted strings), comments, numbers, operators, built-ins and the Robot API names exposed by the runtime.
+- [x] Implement Tab indentation and Shift+Tab dedentation for selected lines and the current line.
+- [x] Implement smart Enter: preserve indentation and add one four-space level after block headers such as `if`, `for`, `while`, `def`, `class`, `try` and `with`; preserve LF/CRLF line endings.
+- [x] Map cursor and selection offsets through multi-line indent/dedent edits, with JUnit regression coverage for forward/reverse selections, current-line edits and mixed indentation.
+- [x] Add deterministic Tab completion for recognized keywords and built-ins, including `whi` → `while` and `pri` → `print`.
+- [x] Provide Robot API completions with signatures based on the runtime's exposed names.
+- [x] Define predictable completion input: Ctrl+Space activates suggestion selection, Up/Down changes the highlighted item, Tab accepts it; otherwise Tab indents selected lines or accepts the best prefix match, and indents normally when no completion applies.
+- [x] Preserve the existing MultiLineEditBox edit model, cursor, selection, scroll, Save, autosave and Run behavior; Python highlighting tokenizes on edits and renders only visible wrapped lines.
+
+**Implementation status:** The dedicated editor logic, syntax highlighting, Tab/Shift+Tab indentation, smart Enter and keyword/builtin/Robot API completion are implemented. JUnit regression coverage and the full Gradle build (including Fabric GameTests), MCP packaging verification and GraalPy/regex smoke test all passed in CI run [50721915183](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50721915183). In-game visual and keyboard acceptance remains pending user validation with the generated JAR.
 
 **Acceptance criteria**
 - Indentation works for nested blocks and selected lines.
