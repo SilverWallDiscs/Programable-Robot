@@ -1174,7 +1174,7 @@ jobs:
           assert "ComputerTaskManagerSnapshot.build(player.getUUID(), level, computer)" in networking
           assert "RobotDiscoveryPolicy.isVisible(" in snapshot
           assert "RobotPythonRuntime.processSnapshot(robot)" in snapshot
-          assert "fleetManagerSnapshotReportsSavedFleetAndViewerAuthorizedLiveStatus" in gametest
+          assert "taskManagerSnapshotReportsSavedFleetAndViewerAuthorizedLiveStatus" in gametest
           assert "TaskManager did not report the live runtime state" in gametest
           assert "Task Manager leaked a foreign Security Lock robot" in gametest
           print("TASK_MANAGER_SHARED_SNAPSHOT_OK production_and_gametest_use_same_builder=true")
