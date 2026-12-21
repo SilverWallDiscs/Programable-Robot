@@ -115,7 +115,6 @@ public final class RobOSScreen extends Screen {
     private String selectedFlowTemplateId;
     private String selectedIconId;
     private String focusedWindowId;
-    private String documentationInputWindowId;
     private int nextWindowId = 1;
     private int zCounter = 1;
     private int bootTicks;
@@ -3848,7 +3847,6 @@ public final class RobOSScreen extends Screen {
             previousFocused.docsSearchFocused = false;
         }
         focusedWindowId = window.id;
-        if (window.type != RobOSWindow.Type.DOCUMENTATION) documentationInputWindowId = null;
         startMenuOpen = false;
         if (!wasFocused) refreshEditorWidget();
         clearForeignWidgetsForDocumentation();
@@ -3925,7 +3923,6 @@ public final class RobOSScreen extends Screen {
 
     private void closeWindow(RobOSWindow window) {
         if (window == null) return;
-        if (window.id.equals(documentationInputWindowId)) documentationInputWindowId = null;
         if (editorWidget != null && window.id.equals(editorWidgetWindowId)) {
             saveFocusedEditorIfDirty();
             window.editorCode = editorWidget.getValue();
@@ -3941,7 +3938,6 @@ public final class RobOSScreen extends Screen {
 
     private void minimizeWindow(RobOSWindow window) {
         if (window == null) return;
-        if (window.id.equals(documentationInputWindowId)) documentationInputWindowId = null;
         if (editorWidget != null && window.id.equals(editorWidgetWindowId)) {
             saveFocusedEditorIfDirty();
             window.editorCode = editorWidget.getValue();
@@ -4144,10 +4140,9 @@ public final class RobOSScreen extends Screen {
             }
 
             if (window.type == RobOSWindow.Type.DOCUMENTATION) {
-                boolean handled = DocumentationBrowser.mouseClicked(window, mx, my);
-                documentationInputWindowId = window.docsSearchFocused ? window.id : null;
-                if (window.docsSearchFocused) setFocused(null);
-                return handled;
+                // Keep Screen focus intact when clicking the custom search input.
+                // Documentation receives keyboard input from the active RobOS window.
+                return DocumentationBrowser.mouseClicked(window, mx, my);
             }
 
             if (window.type == RobOSWindow.Type.FLOW) {
@@ -4588,13 +4583,9 @@ public final class RobOSScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (isBooting()) return true;
-        RobOSWindow documentation = documentationInputWindowId == null
-                ? focusedWindow() : findWindow(documentationInputWindowId);
-        if (documentation == null || documentation.minimized
-                || documentation.type != RobOSWindow.Type.DOCUMENTATION) documentation = focusedWindow();
+        RobOSWindow documentation = focusedWindow();
         if (documentation != null && documentation.type == RobOSWindow.Type.DOCUMENTATION) {
             boolean handled = DocumentationBrowser.keyPressed(documentation, event);
-            documentationInputWindowId = documentation.docsSearchFocused ? documentation.id : null;
             if (handled) return true;
             if (documentation.docsSearchFocused) return true;
         }
@@ -4666,13 +4657,9 @@ public final class RobOSScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
-        RobOSWindow documentation = documentationInputWindowId == null
-                ? focusedWindow() : findWindow(documentationInputWindowId);
-        if (documentation == null || documentation.minimized
-                || documentation.type != RobOSWindow.Type.DOCUMENTATION) documentation = focusedWindow();
+        RobOSWindow documentation = focusedWindow();
         if (documentation != null && documentation.type == RobOSWindow.Type.DOCUMENTATION
                 && DocumentationBrowser.charTyped(documentation, event)) {
-            documentationInputWindowId = documentation.docsSearchFocused ? documentation.id : null;
             return true;
         }
         return super.charTyped(event);

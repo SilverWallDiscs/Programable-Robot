@@ -5,6 +5,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class DocumentationBrowserLayoutTest {
+    private int countOccurrences(String source, String needle) {
+        int count = 0;
+        for (int index = 0; (index = source.indexOf(needle, index)) >= 0; index += needle.length()) count++;
+        return count;
+    }
+
     private RobOSWindow window(int x, int y) {
         return new RobOSWindow("docs", RobOSWindow.Type.DOCUMENTATION,
                 "Documentation", x, y, 820, 520, 1, "desktop");
@@ -89,6 +95,15 @@ final class DocumentationBrowserLayoutTest {
         assertEquals("", window.docsSearchQuery);
         assertFalse(DocumentationBrowser.focusSearchAt(window,
                 search.left() - 1, search.top() + 8));
+    }
+
+    @Test
+    void documentationUsesOneBalancedWindowScissorInsteadOfNestedPaneClips() throws Exception {
+        String source = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/client/java/dev/silverwall/programmablerobot/client/robos/DocumentationBrowser.java"));
+        assertEquals(1, countOccurrences(source, "enableScissor("));
+        assertEquals(1, countOccurrences(source, "disableScissor("));
+        assertTrue(source.contains("finally {\n            graphics.disableScissor();"));
     }
 
     @Test
