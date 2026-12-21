@@ -47,6 +47,9 @@ dependencies {
     testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
 
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.11.4"
+    // RobotApi's @HostAccess.Export annotations are inspected by the documentation
+    // tests at runtime. The production polyglot JAR is shaded separately.
+    testRuntimeOnly "org.graalvm.polyglot:polyglot:${project.graalpy_version}"
 
     // The official MCP SDK now runs in-process. Its packages are relocated in shadowJar
     // to avoid classpath collisions with Minecraft and other Fabric mods.
