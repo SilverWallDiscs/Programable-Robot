@@ -83,9 +83,7 @@ final class RobotFleetAssignmentServiceTest {
     @Test
     void workflowSaveFailureRollsBackMarkerAndReleasesLease() {
         Harness h = new Harness();
-        h.saveWorkflow = false;
-
-        RobotFleetAssignmentService.Result result = h.assign(true, true);
+        RobotFleetAssignmentService.Result result = h.assign(false, true);
 
         assertEquals(RobotFleetAssignmentService.Status.FAILED, result.status());
         assertFalse(RobotFleetProfile.wasTaskDelivered(h.profile, h.requestId, h.robotId));
