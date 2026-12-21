@@ -149,7 +149,7 @@ public final class RobOSExplorerGameTests {
         }
 
         boolean admitted = RobotPythonRuntime.tryStart(robot,
-                "import time\\ntime.sleep(30)\\n", null, "main.rflow", Set.of(), owner, taskId);
+                "import time\ntime.sleep(30)\n", null, "main.rflow", Set.of(), owner, taskId);
         if (!admitted) {
             RobotFleetCoordinator.release(level, robot, owner, requestId);
             throw new AssertionError("The live Python runtime rejected the Fleet task.");
