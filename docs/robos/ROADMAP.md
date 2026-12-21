@@ -62,14 +62,17 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 
 **Goal:** Make the RobOS desktop a usable workspace, not just a launcher for robot files.
 
-- [ ] Introduce a computer-owned desktop filesystem with persistent files and directories.
-- [ ] Keep desktop files separate from each robot's workspace and from bundled read-only documentation resources.
-- [ ] Add a desktop-background right-click menu with New File, New Folder, Refresh and relevant desktop actions.
-- [ ] Support creating, opening, renaming, editing, moving and deleting desktop files and folders where appropriate.
-- [ ] Extend context menus to work consistently on desktop icons, empty desktop space, workspace folders and workspace files.
-- [ ] Ensure right-clicking a file or folder selects the intended target before showing its actions.
-- [ ] Add safe path normalization, name validation, storage limits and server-side authorization for persisted computer files.
-- [ ] Preserve existing robot workspace operations and their permission checks.
+- [x] Introduce a computer-owned desktop filesystem with persistent files and directories. ComputerDesktopFileSystem is owned by the PC's ComputerBlockEntity; files and folders are serialized into its NBT and restored through bounded, sanitized snapshots.
+- [x] Keep desktop files separate from each robot's workspace and from bundled read-only documentation resources. Computer files use the dedicated desktop/ namespace; they are never resolved through a robot's @UUID/ program route.
+- [x] Add a desktop-background right-click menu with New File, New Folder, Refresh and relevant desktop actions, plus a My Files desktop app.
+- [x] Support creating, opening, renaming, editing, moving and deleting desktop files and folders where appropriate. Text, Python, JSON and Markdown files open in the normal RobOS editor; desktop editors expose Save but never run files as robot programs.
+- [x] Extend context menus to work consistently on desktop icons, empty desktop space, workspace folders and workspace files.
+- [x] Ensure right-clicking a file or folder selects the intended target before showing its actions.
+- [x] Add safe path normalization, name validation, storage limits and server-side authorization for persisted computer files. Limits are 32 files, 16 directories, 32,768 characters per file, 131,072 total file characters and 96 characters per path; packet actions also require a nearby, loaded Computer block.
+- [x] Preserve existing robot workspace operations and their permission checks; non-desktop paths keep using the original robot file routing.
+- [x] Add JUnit coverage for nested create/edit/restore, recursive move/delete, traversal and namespace rejection, per-file and aggregate storage limits, invalid destinations and sanitized restore; add a live Fabric GameTest confirming desktop entries appear in the PC explorer but never in the robot workspace (CI run [50716615363](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50716615363)).
+
+**Implementation status:** The filesystem, server actions, NBT persistence, desktop icons, My Files window, editor routing and context menus compile and pass the automated tests. The in-game visual acceptance check is still pending.
 
 **Acceptance criteria**
 - Players can create and manage files and folders on the desktop without selecting a robot.
