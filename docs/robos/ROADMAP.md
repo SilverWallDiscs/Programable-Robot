@@ -140,7 +140,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Migrate the supplied `robos_pc.bbmodel` and both texture atlases into permanent Blockbench/resource locations.
 - [x] Point the blockstate, full item model and section-local block models at permanent model and texture resources.
 - [x] Split the 32-block-tall visual into lower and upper 16-block section-local models so rendering stays inside each chunk section; preserve the complete model for the held/inventory item.
-- [x] Map the workstation body and animated display to separate texture sprites. The display atlas is 32×576 and is packaged as a 36-frame, 32×16 animation.
+- [x] Map the workstation body and animated display to separate texture sprites. The 32×576 display atlas is packaged as 18 vertical 32×32 frames (frametime 6); the monitor keeps its centered UV crop `[2, 4, 14, 12]`, sampling the intended 24×16 image region within each frame.
 - [x] Keep render-layer selection per assigned texture sprite. Minecraft 26.1+ selects the terrain layer automatically for each quad from the sprite's alpha properties, so the two-texture model deliberately avoids a block-wide render-layer override ([Fabric 26.1 rendering changes](https://fabricmc.net/2026/03/14/261.html)).
 - [x] Add north/east/south/west blockstate variants and rotate the paired model together.
 - [x] Remove the temporary staged model and texture files; the permanent Blockbench project is the retained editable source.
@@ -148,7 +148,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Apply the same intended shape to collision and selection on both halves, leaving the front screen/keyboard approach clear where the model has no upper-half geometry.
 - [x] Normalize clicks on either block half to the lower-half Block Entity, preserving the existing RobOS open-payload route and single computer-owned filesystem.
 - [x] Preserve paired placement, matching-half/facing neighbor validation, pair removal and single-drop handling when either half is broken.
-- [x] Add JUnit regressions for all four upper-half shapes, lower footprint, placement facing, click-to-Block-Entity position, model variants, local model bounds, textures and display animation.
+- [x] Add JUnit regressions for all four upper-half shapes, lower footprint, placement facing, click-to-Block-Entity position, model variants, local model bounds, textures, the 18-frame 32×32 display atlas and its centered monitor UV crop.
 - [x] Add the following in-game acceptance checklist for the remaining visual/world lifecycle checks.
 
 **Manual in-game verification — pending**
@@ -166,7 +166,7 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - The lower and upper halves have matching collision/selection bounds and both intended surfaces route to one Block Entity.
 - Breaking either half cannot leave an invalid or inaccessible workstation.
 
-**Implementation status:** Code, resources, geometry/interaction regressions, the full Gradle build, Fabric GameTests, shaded JAR packaging, in-process MCP verification and embedded GraalPy/regex smoke tests passed in CI [run 50729001739](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50729001739). Manual world/render verification above remains pending; the phase is not considered fully accepted until those checks are exercised in-game.
+**Implementation status:** Code, resources, geometry/interaction regressions, the 18-frame 32×32 display animation and centered monitor UV crop, full Gradle build, Fabric GameTests, shaded JAR packaging, in-process MCP verification and embedded GraalPy/regex smoke tests passed in CI [run 50732968990](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50732968990). Manual world/render verification above remains pending; the phase is not considered fully accepted until those checks are exercised in-game.
 
 
 ## Phase 6 — Interactive Documentation Browser
