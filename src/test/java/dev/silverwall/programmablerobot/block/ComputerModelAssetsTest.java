@@ -6,10 +6,10 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.awt.image.BufferedImage;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -21,29 +21,25 @@ final class ComputerModelAssetsTest {
         assertEquals("programmable_robot:block/computer", textures.get("main").getAsString());
         assertEquals("programmable_robot:block/computer_screen", textures.get("screen").getAsString());
         assertEquals("programmable_robot:block/computer", textures.get("particle").getAsString());
-
-        JsonArray elements = model.getAsJsonArray("elements");
-        assertEquals(25, elements.size());
-        double maxY = elements.asList().stream()
-                .mapToDouble(element -> element.getAsJsonObject().getAsJsonArray("to").get(1).getAsDouble())
-                .max().orElseThrow();
-        double minY = elements.asList().stream()
-                .mapToDouble(element -> element.getAsJsonObject().getAsJsonArray("from").get(1).getAsDouble())
-                .min().orElseThrow();
-        assertEquals(0.0, minY);
-        assertEquals(32.0, maxY);
-
-        boolean hasScreenFace = elements.asList().stream()
-                .map(element -> element.getAsJsonObject().getAsJsonObject("faces"))
-                .filter(faces -> faces != null)
-                .flatMap(faces -> faces.entrySet().stream())
-                .anyMatch(face -> "#screen".equals(face.getValue().getAsJsonObject()
-                        .get("texture").getAsString()));
-        assertTrue(hasScreenFace);
+        assertEquals(25, model.getAsJsonArray("elements").size());
+        assertEquals(0.0, minY(model.getAsJsonArray("elements")));
+        assertEquals(32.0, maxY(model.getAsJsonArray("elements")));
     }
 
     @Test
-    void blockstateRendersOneModelWithAllFourHorizontalFacings() throws Exception {
+    void eachBlockHalfRendersOnlyGeometryInsideItsOwnSixteenBlockHighSection() throws Exception {
+        JsonObject lower = json("/assets/programmable_robot/models/block/computer_lower.json");
+        JsonObject upper = json("/assets/programmable_robot/models/block/computer_upper.json");
+        assertLocalHeight(lower.getAsJsonArray("elements"));
+        assertLocalHeight(upper.getAsJsonArray("elements"));
+        assertTrue(lower.getAsJsonArray("elements").size() >= 10);
+        assertTrue(upper.getAsJsonArray("elements").size() >= 10);
+        assertFalse(hasScreenFace(lower.getAsJsonArray("elements")));
+        assertTrue(hasScreenFace(upper.getAsJsonArray("elements")));
+    }
+
+    @Test
+    void blockstateRendersTheMatchingHalfWithAllFourHorizontalFacings() throws Exception {
         JsonObject blockstate = json("/assets/programmable_robot/blockstates/computer.json");
         JsonObject variants = blockstate.getAsJsonObject("variants");
         int[] rotations = {0, 90, 180, 270};
@@ -51,14 +47,15 @@ final class ComputerModelAssetsTest {
         for (int i = 0; i < facings.length; i++) {
             JsonObject lower = variants.get("facing=" + facings[i] + ",half=lower").getAsJsonObject();
             JsonObject upper = variants.get("facing=" + facings[i] + ",half=upper").getAsJsonObject();
-            assertEquals("programmable_robot:block/computer", lower.get("model").getAsString());
+            assertEquals("programmable_robot:block/computer_lower", lower.get("model").getAsString());
+            assertEquals("programmable_robot:block/computer_upper", upper.get("model").getAsString());
             assertEquals(rotations[i], lower.get("y").getAsInt());
-            assertEquals("minecraft:block/air", upper.get("model").getAsString());
+            assertEquals(rotations[i], upper.get("y").getAsInt());
         }
     }
 
     @Test
-    void itemModelUsesCompactDisplayTransformsForTheTallComputer() throws Exception {
+    void itemModelUsesTheFullComputerWithCompactDisplayTransforms() throws Exception {
         JsonObject item = json("/assets/programmable_robot/models/item/computer.json");
         assertEquals("programmable_robot:block/computer", item.get("parent").getAsString());
         assertTrue(item.getAsJsonObject("display").getAsJsonObject("gui")
@@ -80,6 +77,32 @@ final class ComputerModelAssetsTest {
         assertEquals(32, screen.getWidth());
         assertEquals(576, screen.getHeight());
         assertEquals(36, screen.getHeight() / animation.get("height").getAsInt());
+    }
+
+    private static double minY(JsonArray elements) {
+        return elements.asList().stream().mapToDouble(element ->
+                element.getAsJsonObject().getAsJsonArray("from").get(1).getAsDouble())
+                .min().orElseThrow();
+    }
+
+    private static double maxY(JsonArray elements) {
+        return elements.asList().stream().mapToDouble(element ->
+                element.getAsJsonObject().getAsJsonArray("to").get(1).getAsDouble())
+                .max().orElseThrow();
+    }
+
+    private static void assertLocalHeight(JsonArray elements) {
+        assertTrue(minY(elements) >= 0.0);
+        assertTrue(maxY(elements) <= 16.0);
+    }
+
+    private static boolean hasScreenFace(JsonArray elements) {
+        return elements.asList().stream()
+                .map(element -> element.getAsJsonObject().getAsJsonObject("faces"))
+                .filter(faces -> faces != null)
+                .flatMap(faces -> faces.entrySet().stream())
+                .anyMatch(face -> "#screen".equals(face.getValue().getAsJsonObject()
+                        .get("texture").getAsString()));
     }
 
     private static JsonObject json(String path) throws Exception {
