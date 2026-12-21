@@ -942,9 +942,10 @@ jobs:
                       if namespace == "programmable_robot":
                           texture = root / "textures" / (resource + ".png")
                           frame_width, frame_height = frame_size(texture)
-                          assert len(uv) == 4 and all(0 <= value <= (frame_width if index % 2 == 0 else frame_height)
-                                                     for index, value in enumerate(uv)), (
-                              f"{model_name} UV exceeds {frame_width}x{frame_height} frame for {texture}: {uv}"
+                          # Minecraft model UVs are normalized to a 16x16 coordinate space,
+                          # regardless of the source PNG or animation frame pixel dimensions.
+                          assert len(uv) == 4 and all(0 <= value <= 16 for value in uv), (
+                              f"{model_name} UV is outside Minecraft's 0..16 model space for {texture}: {uv}"
                           )
                           checked.add(texture)
                       total_faces += 1
