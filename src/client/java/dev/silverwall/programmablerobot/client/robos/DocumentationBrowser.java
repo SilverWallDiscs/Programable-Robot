@@ -580,7 +580,7 @@ final class DocumentationBrowser {
                 window.docsSearchSelection = Math.min(23, window.docsSearchSelection + 1);
                 return true;
             }
-            if (event.key() == InputConstants.KEY_ENTER) {
+            if (event.key() == InputConstants.KEY_RETURN) {
                 List<Page> results = RobOSDocumentation.search(window.docsSearchQuery);
                 if (!results.isEmpty()) {
                     int selected = clamp(window.docsSearchSelection, 0, results.size() - 1);
