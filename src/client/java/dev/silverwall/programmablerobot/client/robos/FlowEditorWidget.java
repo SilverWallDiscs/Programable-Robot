@@ -19,8 +19,9 @@ final class FlowEditorWidget {
         drawButton(graphics, font, x + 260, y + 31, 56, "NODES",
                 window.flowPaletteOpen ? RobOSTheme.CYAN : 0xFF31516A);
         drawButton(graphics, font, x + 320, y + 31, 62, "PREVIEW", 0xFF46657D);
-        graphics.text(font, FlowCanvas.shorten(font, window.filePath, window.width - 405),
-                x + 390, y + 36, RobOSTheme.CYAN, false);
+        drawButton(graphics, font, x + 390, y + 31, 38, "FIT", RobOSTheme.CYAN_DIM);
+        graphics.text(font, FlowCanvas.shorten(font, window.filePath, window.width - 450),
+                x + 434, y + 36, RobOSTheme.CYAN, false);
 
         drawButton(graphics, font, x + 10, y + 53, 48, "PAUSE", 0xFFB7791F);
         drawButton(graphics, font, x + 64, y + 53, 58, "RESUME", RobOSTheme.GREEN);

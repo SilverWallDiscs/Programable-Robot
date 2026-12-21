@@ -2,7 +2,7 @@ package dev.silverwall.programmablerobot.client.robos;
 
 /** A movable shortcut on the RobOS desktop. */
 final class DesktopIcon {
-    enum Type { ROBOT, COMPUTER, FILES, DESKTOP_FILE, DESKTOP_FOLDER, TASK_MANAGER, TERMINAL, SYSTEM, HELP }
+    enum Type { ROBOT, COMPUTER, FILES, DESKTOP_FILE, DESKTOP_FOLDER, TASK_MANAGER, TERMINAL, SYSTEM, HELP, SETTINGS }
 
     final String id;
     final String label;

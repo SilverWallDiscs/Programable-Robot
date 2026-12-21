@@ -24,7 +24,7 @@ final class FlowCanvas {
 
     static int[] screenToWorld(RobOSWindow window, double mouseX, double mouseY) {
         int[] bounds = bounds(window);
-        double zoom = Math.max(0.25D, window.flowZoom);
+        double zoom = Math.max(RobOSFlowZoom.MIN_ZOOM, Math.min(RobOSFlowZoom.MAX_ZOOM, window.flowZoom));
         return new int[]{
                 (int) Math.floor((mouseX - bounds[0]) / zoom - window.flowPanX),
                 (int) Math.floor((mouseY - bounds[1]) / zoom - window.flowPanY)
@@ -113,8 +113,8 @@ final class FlowCanvas {
                     cx + 6, cy + 8, 0xFFFFDFA0, false);
         }
 
-        int nodeW = Math.max(104, (int) Math.round(RobOSFlowGraph.NODE_WIDTH * window.flowZoom));
-        int nodeH = Math.max(64, (int) Math.round(RobOSFlowGraph.NODE_HEIGHT * window.flowZoom));
+        int nodeW = Math.max(48, (int) Math.round(RobOSFlowGraph.NODE_WIDTH * window.flowZoom));
+        int nodeH = Math.max(32, (int) Math.round(RobOSFlowGraph.NODE_HEIGHT * window.flowZoom));
         for (Connection edge : window.flowGraph.connections()) {
             RobOSFlowGraph.Node source = window.flowGraph.find(edge.fromNodeId());
             RobOSFlowGraph.Node target = window.flowGraph.find(edge.toNodeId());

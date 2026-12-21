@@ -117,6 +117,10 @@ public final class RobOSScreen extends Screen {
     private int bootTicks;
     private int dragOffsetX, dragOffsetY;
     private String draggingWindowId;
+    private String resizingWindowId;
+    private int resizeEdges;
+    private double resizeStartMouseX, resizeStartMouseY;
+    private RobOSWindowGeometry.Bounds resizeStartBounds;
     private String draggingIconId;
     private String draggingFileWindowId;
     private String draggingFilePath;
@@ -179,6 +183,7 @@ public final class RobOSScreen extends Screen {
 
     public RobOSScreen(BlockPos computerPos, String status, String entries) {
         super(Component.literal("RobOS — Programmable Robot"));
+        RobOSClientSettings.load();
         this.computerPos = computerPos;
         this.status = status == null ? "SYSTEM READY" : status;
         this.entriesText = entries == null ? "" : entries;
@@ -422,7 +427,7 @@ public final class RobOSScreen extends Screen {
         RobOSFlowGraph.Node node = window.flowGraph.find(nodeId);
         if (node == null) return;
         int[] bounds = flowCanvasBounds(window);
-        double zoom = Math.max(0.25D, window.flowZoom);
+        double zoom = Math.max(RobOSFlowZoom.MIN_ZOOM, window.flowZoom);
         window.selectedFlowNodeId = nodeId;
         window.selectedFlowNodeIds.clear();
         window.selectedFlowNodeIds.add(nodeId);
@@ -624,11 +629,12 @@ public final class RobOSScreen extends Screen {
         int columns = Math.max(1, Math.min(8, (width - 24) / 88));
         DesktopIcon.Type[] appTypes = {
                 DesktopIcon.Type.COMPUTER, DesktopIcon.Type.FILES, DesktopIcon.Type.TASK_MANAGER,
-                DesktopIcon.Type.TERMINAL, DesktopIcon.Type.SYSTEM, DesktopIcon.Type.HELP
+                DesktopIcon.Type.TERMINAL, DesktopIcon.Type.SYSTEM, DesktopIcon.Type.HELP,
+                DesktopIcon.Type.SETTINGS
         };
-        String[] appIds = {"computer", "my-files", "task-manager", "terminal", "system", "help"};
-        String[] appNames = {"Robot Hub", "My Files", "Task Manager", "Terminal", "System Info", "Documentation"};
-        String[] appColors = {"cyan", "amber", "blue", "green", "purple", "amber"};
+        String[] appIds = {"computer", "my-files", "task-manager", "terminal", "system", "help", "settings"};
+        String[] appNames = {"Robot Hub", "My Files", "Task Manager", "Terminal", "System Info", "Documentation", "Settings"};
+        String[] appColors = {"cyan", "amber", "blue", "green", "purple", "amber", "blue"};
         for (int i = 0; i < appTypes.length; i++) {
             int x = 12 + (i % columns) * 88;
             int y = 38 + (i / columns) * 86;
@@ -665,9 +671,8 @@ public final class RobOSScreen extends Screen {
 
     private double uiCoordinateScale() {
         double guiScale = Math.max(1.0D, Minecraft.getInstance().getWindow().getGuiScale());
-        // The complete desktop uses one virtual coordinate system.
-        // GUI 2 matches GUI 1; GUI 3 is just slightly larger.
-        return guiScale >= 3.0D ? guiScale / 1.08D : guiScale;
+        double baseScale = guiScale >= 3.0D ? guiScale / 1.08D : guiScale;
+        return baseScale / RobOSClientSettings.uiScale();
     }
 
     private MouseButtonEvent toUiEvent(MouseButtonEvent event) {
@@ -680,6 +685,23 @@ public final class RobOSScreen extends Screen {
         double scale = uiCoordinateScale();
         width = Math.max(1, (int) Math.round(Minecraft.getInstance().getWindow().getGuiScaledWidth() * scale));
         height = Math.max(1, (int) Math.round(Minecraft.getInstance().getWindow().getGuiScaledHeight() * scale));
+        for (RobOSWindow window : windows) {
+            if (window.maximized) {
+                window.x = 6; window.y = 29;
+                window.width = Math.max(1, width - 12);
+                window.height = Math.max(1, height - TASKBAR_HEIGHT - 35);
+                var restore = RobOSWindowGeometry.keepReachable(
+                        new RobOSWindowGeometry.Bounds(window.restoreX, window.restoreY,
+                                Math.max(1, window.restoreWidth), Math.max(1, window.restoreHeight)),
+                        width, height, TASKBAR_HEIGHT, 80, TITLE_HEIGHT);
+                window.restoreX = restore.x(); window.restoreY = restore.y();
+                window.restoreWidth = restore.width(); window.restoreHeight = restore.height();
+            } else {
+                applyWindowBounds(window, RobOSWindowGeometry.keepReachable(
+                        new RobOSWindowGeometry.Bounds(window.x, window.y, window.width, window.height),
+                        width, height, TASKBAR_HEIGHT, 80, TITLE_HEIGHT));
+            }
+        }
         rebuildDesktopIcons();
         refreshEditorWidget();
     }
@@ -790,7 +812,7 @@ public final class RobOSScreen extends Screen {
     }
 
     private void drawDesktop(GuiGraphicsExtractor graphics) {
-        graphics.fill(0, 0, width, height, 0xFF071321);
+        graphics.fill(0, 0, width, height, RobOSTheme.BACKGROUND);
         // Subtle technical grid and decorative illuminated corner traces.
         for (int x = 0; x < width; x += 32) graphics.fill(x, 0, x + 1, height - TASKBAR_HEIGHT, 0x142A7897);
         for (int y = 0; y < height - TASKBAR_HEIGHT; y += 32) graphics.fill(0, y, width, y + 1, 0x142A7897);
@@ -899,6 +921,12 @@ public final class RobOSScreen extends Screen {
                 graphics.fill(x + 15, y + 13, x + 27, y + 15, 0xFF071321);
                 graphics.fill(x + 15, y + 19, x + 27, y + 21, 0xFF071321);
             }
+            case SETTINGS -> {
+                graphics.fill(x + 10, y + 10, x + 32, y + 32, accent);
+                graphics.fill(x + 16, y + 16, x + 26, y + 26, 0xFF071321);
+                graphics.fill(x + 19, y + 5, x + 23, y + 10, accent);
+                graphics.fill(x + 19, y + 32, x + 23, y + 37, accent);
+            }
             case TASK_MANAGER -> {
                 graphics.fill(x + 9, y + 10, x + 33, y + 34, accent);
                 graphics.fill(x + 13, y + 14, x + 29, y + 16, 0xFF071321);
@@ -928,11 +956,13 @@ public final class RobOSScreen extends Screen {
         drawWindowButton(graphics, x + w - 39, y + 4, false);
         drawWindowButton(graphics, x + w - 20, y + 4, true);
         graphics.fill(x + 8, y + 27, x + w - 8, y + 28, RobOSTheme.BORDER);
+        if (!window.maximized) drawResizeGrip(graphics, window);
 
         switch (window.type) {
             case WORKSPACE -> drawWorkspace(graphics, window);
             case EDITOR -> drawEditorFrame(graphics, window);
             case FLOW -> drawFlowEditor(graphics, window);
+            case SETTINGS -> drawSettings(graphics, window);
             case LOGS -> drawLogs(graphics, window);
             case FILE_VIEWER -> drawFileViewer(graphics, window);
             case TERMINAL -> drawTerminal(graphics, window);
@@ -2244,6 +2274,10 @@ public final class RobOSScreen extends Screen {
             previewFlowWindow(window);
             return true;
         }
+        if (inside(mx, my, window.x + 390, toolbarY, 38, 19)) {
+            fitFlowWindow(window);
+            return true;
+        }
 
         int debugY = toolbarY + 22;
         if (inside(mx, my, window.x + 10, debugY, 48, 19)) {
@@ -2416,6 +2450,48 @@ public final class RobOSScreen extends Screen {
             draggingFlowNodeWindowId = window.id;
         }
         return true;
+    }
+
+
+    private void fitFlowWindow(RobOSWindow window) {
+        if (window == null || window.flowGraph == null) return;
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (RobOSFlowGraph.Node node : window.flowGraph.nodes()) {
+            minX = Math.min(minX, node.x);
+            minY = Math.min(minY, node.y);
+            maxX = Math.max(maxX, node.x + RobOSFlowGraph.NODE_WIDTH);
+            maxY = Math.max(maxY, node.y + RobOSFlowGraph.NODE_HEIGHT);
+        }
+        for (Comment comment : window.flowGraph.comments()) {
+            minX = Math.min(minX, comment.x());
+            minY = Math.min(minY, comment.y());
+            maxX = Math.max(maxX, comment.x() + comment.width());
+            maxY = Math.max(maxY, comment.y() + comment.height());
+        }
+        for (Frame frame : window.flowGraph.frames()) {
+            minX = Math.min(minX, frame.x());
+            minY = Math.min(minY, frame.y());
+            maxX = Math.max(maxX, frame.x() + frame.width());
+            maxY = Math.max(maxY, frame.y() + frame.height());
+        }
+        if (!Double.isFinite(minX) || !Double.isFinite(minY)
+                || !Double.isFinite(maxX) || !Double.isFinite(maxY)) {
+            window.flowZoom = 1.0D;
+            window.flowPanX = 0.0D;
+            window.flowPanY = 0.0D;
+            window.status = "EMPTY GRAPH · VIEW RESET";
+            return;
+        }
+        int[] viewport = flowCanvasBounds(window);
+        RobOSFlowZoom.View view = RobOSFlowZoom.fit(minX - 30.0D, minY - 30.0D,
+                maxX + 30.0D, maxY + 30.0D, viewport[2], viewport[3], 28.0D);
+        window.flowZoom = view.zoom();
+        window.flowPanX = view.panX();
+        window.flowPanY = view.panY();
+        window.status = "FIT TO VIEW · " + Math.round(window.flowZoom * 100.0D) + "%";
     }
 
     private void drawFlowEditor(GuiGraphicsExtractor graphics, RobOSWindow window) {
@@ -2736,6 +2812,279 @@ public final class RobOSScreen extends Screen {
         }
         graphics.text(font, shorten(window.status, window.width - 190), window.x + 178, y + 5,
                 window.status.startsWith("ERROR") ? RobOSTheme.RED : RobOSTheme.MUTED, false);
+    }
+
+
+    private void drawResizeGrip(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        int x = window.x + window.width - 10;
+        int y = window.y + window.height - 10;
+        for (int line = 0; line < 3; line++) {
+            int offset = line * 3;
+            graphics.fill(x + offset, y + 8 - offset, x + offset + 1, y + 9 - offset, RobOSTheme.MUTED);
+        }
+    }
+
+    private int resizeEdgesAt(RobOSWindow window, double mouseX, double mouseY) {
+        if (window == null || window.maximized) return 0;
+        int handle = 6;
+        int edges = 0;
+        if (mouseX >= window.x - 1 && mouseX <= window.x + handle) edges |= RobOSWindowGeometry.LEFT;
+        if (mouseX >= window.x + window.width - handle && mouseX <= window.x + window.width + 1) {
+            edges |= RobOSWindowGeometry.RIGHT;
+        }
+        if (mouseY >= window.y - 1 && mouseY <= window.y + handle) edges |= RobOSWindowGeometry.TOP;
+        if (mouseY >= window.y + window.height - handle && mouseY <= window.y + window.height + 1) {
+            edges |= RobOSWindowGeometry.BOTTOM;
+        }
+        return edges;
+    }
+
+    private int minimumWindowWidth(RobOSWindow window) {
+        return switch (window.type) {
+            case FLOW -> 460;
+            case TASK_MANAGER -> 470;
+            case SETTINGS -> 520;
+            case EDITOR -> 260;
+            default -> 230;
+        };
+    }
+
+    private int minimumWindowHeight(RobOSWindow window) {
+        return switch (window.type) {
+            case FLOW -> 320;
+            case TASK_MANAGER -> 280;
+            case SETTINGS -> 390;
+            case EDITOR -> 220;
+            default -> 180;
+        };
+    }
+
+    private void applyWindowBounds(RobOSWindow window, RobOSWindowGeometry.Bounds bounds) {
+        window.x = bounds.x();
+        window.y = bounds.y();
+        window.width = bounds.width();
+        window.height = bounds.height();
+        if (editorWidget != null && window.id.equals(editorWidgetWindowId)) {
+            editorWidget.setX(window.x + 10);
+            editorWidget.setY(window.y + 55);
+            editorWidget.setWidth(Math.max(100, window.width - 20));
+            editorWidget.setHeight(Math.max(80, window.height - 93));
+            editorWidget.refreshScrollAmount();
+        }
+    }
+
+    private void beginWindowResize(RobOSWindow window, int edges, double mouseX, double mouseY) {
+        resizingWindowId = window.id;
+        resizeEdges = edges;
+        resizeStartMouseX = mouseX;
+        resizeStartMouseY = mouseY;
+        resizeStartBounds = new RobOSWindowGeometry.Bounds(
+                window.x, window.y, window.width, window.height);
+        draggingWindowId = null;
+    }
+
+    private void updateWindowResize(double mouseX, double mouseY) {
+        RobOSWindow window = findWindow(resizingWindowId);
+        if (window == null || resizeStartBounds == null) return;
+        RobOSWindowGeometry.Bounds next = RobOSWindowGeometry.resize(
+                resizeStartBounds,
+                (int) Math.round(mouseX - resizeStartMouseX),
+                (int) Math.round(mouseY - resizeStartMouseY),
+                resizeEdges, width, height, TASKBAR_HEIGHT,
+                minimumWindowWidth(window), minimumWindowHeight(window));
+        applyWindowBounds(window, next);
+    }
+
+    private void drawSettings(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        int x = window.x + 16;
+        int contentWidth = Math.max(1, window.width - 32);
+        int y = window.y + 39;
+        graphics.text(font, "PERSONALIZE YOUR ROBOS DESKTOP", x, y, RobOSTheme.CYAN, false);
+        graphics.text(font, "Themes and preferences are stored locally on this client.",
+                x, y + 16, RobOSTheme.MUTED, false);
+
+        int themeY = y + 43;
+        graphics.text(font, "DESKTOP THEME", x, themeY, RobOSTheme.TEXT, false);
+        String[] themes = {"midnight", "graphite", "ocean"};
+        String[] themeLabels = {"MIDNIGHT", "GRAPHITE", "OCEAN"};
+        int themeGap = 8;
+        int themeWidth = Math.max(90, (contentWidth - themeGap * 2) / 3);
+        for (int i = 0; i < themes.length; i++) {
+            drawSettingsOption(graphics, x + i * (themeWidth + themeGap), themeY + 16,
+                    themeWidth, 25, themeLabels[i],
+                    RobOSClientSettings.theme().equals(themes[i]), RobOSTheme.CYAN);
+        }
+
+        int accentY = themeY + 57;
+        graphics.text(font, "ACCENT COLOR", x, accentY, RobOSTheme.TEXT, false);
+        String[] accents = {"cyan", "blue", "purple", "green", "orange", "pink"};
+        int accentGap = 6;
+        int accentWidth = Math.max(48, (contentWidth - accentGap * 5) / 6);
+        for (int i = 0; i < accents.length; i++) {
+            int color = RobOSTheme.accent(accents[i]);
+            drawSettingsOption(graphics, x + i * (accentWidth + accentGap), accentY + 16,
+                    accentWidth, 25, accents[i].toUpperCase(java.util.Locale.ROOT),
+                    RobOSClientSettings.accent().equals(accents[i]), color);
+        }
+
+        int scaleY = accentY + 58;
+        graphics.text(font, "INTERFACE SCALE", x, scaleY, RobOSTheme.TEXT, false);
+        double[] scales = {0.8D, 0.9D, 1.0D, 1.1D, 1.2D};
+        int scaleGap = 7;
+        int scaleWidth = Math.max(54, (contentWidth - scaleGap * 4) / 5);
+        for (int i = 0; i < scales.length; i++) {
+            String label = (int) Math.round(scales[i] * 100) + "%";
+            drawSettingsOption(graphics, x + i * (scaleWidth + scaleGap), scaleY + 16,
+                    scaleWidth, 25, label,
+                    Math.abs(RobOSClientSettings.uiScale() - scales[i]) < 0.001D, RobOSTheme.CYAN);
+        }
+
+        int densityY = scaleY + 58;
+        graphics.text(font, "WINDOW SIZE / APP DENSITY", x, densityY, RobOSTheme.TEXT, false);
+        String[] densities = {"compact", "balanced", "roomy"};
+        String[] densityLabels = {"COMPACT", "BALANCED", "ROOMY"};
+        int densityWidth = themeWidth;
+        for (int i = 0; i < densities.length; i++) {
+            drawSettingsOption(graphics, x + i * (densityWidth + themeGap), densityY + 16,
+                    densityWidth, 25, densityLabels[i],
+                    RobOSClientSettings.windowDensity().equals(densities[i]), RobOSTheme.CYAN);
+        }
+
+        graphics.text(font, "Changes apply to existing and newly opened windows.",
+                x, densityY + 54, RobOSTheme.MUTED, false);
+        int resetY = window.y + window.height - 44;
+        drawSettingsOption(graphics, x, resetY, 110, 24, "RESET DEFAULTS", false, RobOSTheme.AMBER);
+        graphics.text(font, shorten(window.status, Math.max(100, contentWidth - 122)),
+                x + 122, resetY + 7, RobOSTheme.MUTED, false);
+    }
+
+    private void drawSettingsOption(GuiGraphicsExtractor graphics, int x, int y, int w, int h,
+                                    String label, boolean selected, int accent) {
+        graphics.fill(x, y, x + w, y + h, selected ? 0xFF1A3D54 : RobOSTheme.PANEL);
+        graphics.fill(x, y, x + w, y + 1, selected ? accent : RobOSTheme.BORDER);
+        graphics.fill(x, y + h - 1, x + w, y + h, RobOSTheme.BORDER);
+        graphics.text(font, shorten(label, w - 8),
+                x + Math.max(4, (w - font.width(shorten(label, w - 8))) / 2),
+                y + (h - font.lineHeight) / 2, selected ? RobOSTheme.CYAN : RobOSTheme.TEXT, false);
+    }
+
+    private boolean handleSettingsClick(RobOSWindow window, double mouseX, double mouseY) {
+        int x = window.x + 16;
+        int contentWidth = Math.max(1, window.width - 32);
+        int y = window.y + 39;
+        int themeY = y + 59;
+        int themeGap = 8;
+        int themeWidth = Math.max(90, (contentWidth - themeGap * 2) / 3);
+        String[] themes = {"midnight", "graphite", "ocean"};
+        for (int i = 0; i < themes.length; i++) {
+            if (inside(mouseX, mouseY, x + i * (themeWidth + themeGap), themeY, themeWidth, 25)) {
+                RobOSClientSettings.setTheme(themes[i]);
+                window.status = "THEME: " + themes[i].toUpperCase(java.util.Locale.ROOT);
+                return true;
+            }
+        }
+
+        int accentY = y + 116;
+        int accentGap = 6;
+        int accentWidth = Math.max(48, (contentWidth - accentGap * 5) / 6);
+        String[] accents = {"cyan", "blue", "purple", "green", "orange", "pink"};
+        for (int i = 0; i < accents.length; i++) {
+            if (inside(mouseX, mouseY, x + i * (accentWidth + accentGap), accentY, accentWidth, 25)) {
+                RobOSClientSettings.setAccent(accents[i]);
+                window.status = "ACCENT: " + accents[i].toUpperCase(java.util.Locale.ROOT);
+                return true;
+            }
+        }
+
+        int scaleY = y + 174;
+        double[] scales = {0.8D, 0.9D, 1.0D, 1.1D, 1.2D};
+        int scaleGap = 7;
+        int scaleWidth = Math.max(54, (contentWidth - scaleGap * 4) / 5);
+        for (int i = 0; i < scales.length; i++) {
+            if (inside(mouseX, mouseY, x + i * (scaleWidth + scaleGap), scaleY, scaleWidth, 25)) {
+                RobOSClientSettings.setUiScale(scales[i]);
+                applyUiScaleChange();
+                RobOSWindow active = findWindow(window.id);
+                if (active != null) active.status = "INTERFACE SCALE: " +
+                        (int) Math.round(scales[i] * 100) + "%";
+                return true;
+            }
+        }
+
+        int densityY = y + 232;
+        String[] densities = {"compact", "balanced", "roomy"};
+        int densityGap = 8;
+        int densityWidth = Math.max(90, (contentWidth - densityGap * 2) / 3);
+        for (int i = 0; i < densities.length; i++) {
+            if (inside(mouseX, mouseY, x + i * (densityWidth + densityGap), densityY, densityWidth, 25)) {
+                double oldScale = RobOSClientSettings.windowScale();
+                RobOSClientSettings.setWindowDensity(densities[i]);
+                applyWindowDensityChange(oldScale, RobOSClientSettings.windowScale());
+                window.status = "WINDOW DENSITY: " + densities[i].toUpperCase(java.util.Locale.ROOT);
+                return true;
+            }
+        }
+
+        int resetY = window.y + window.height - 44;
+        if (inside(mouseX, mouseY, x, resetY, 110, 24)) {
+            double oldDensity = RobOSClientSettings.windowScale();
+            RobOSClientSettings.reset();
+            applyWindowDensityChange(oldDensity, RobOSClientSettings.windowScale());
+            applyUiScaleChange();
+            window.status = "DEFAULT PREFERENCES RESTORED";
+            return true;
+        }
+        return true;
+    }
+
+    private void applyUiScaleChange() {
+        double scale = uiCoordinateScale();
+        width = Math.max(1, (int) Math.round(Minecraft.getInstance().getWindow().getGuiScaledWidth() * scale));
+        height = Math.max(1, (int) Math.round(Minecraft.getInstance().getWindow().getGuiScaledHeight() * scale));
+        for (RobOSWindow window : windows) {
+            if (window.maximized) {
+                window.x = 6; window.y = 29;
+                window.width = Math.max(1, width - 12);
+                window.height = Math.max(1, height - TASKBAR_HEIGHT - 35);
+            } else {
+                var bounds = RobOSWindowGeometry.keepReachable(
+                        new RobOSWindowGeometry.Bounds(window.x, window.y, window.width, window.height),
+                        width, height, TASKBAR_HEIGHT, 80, TITLE_HEIGHT);
+                applyWindowBounds(window, bounds);
+            }
+        }
+        rebuildDesktopIcons();
+        refreshEditorWidget();
+    }
+
+    private void applyWindowDensityChange(double oldScale, double newScale) {
+        double ratio = oldScale <= 0.0D ? 1.0D : newScale / oldScale;
+        for (RobOSWindow window : windows) {
+            if (window.maximized) {
+                window.restoreWidth = Math.max(minimumWindowWidth(window),
+                        (int) Math.round(window.restoreWidth * ratio));
+                window.restoreHeight = Math.max(minimumWindowHeight(window),
+                        (int) Math.round(window.restoreHeight * ratio));
+                var restore = RobOSWindowGeometry.keepReachable(
+                        new RobOSWindowGeometry.Bounds(window.restoreX, window.restoreY,
+                                window.restoreWidth, window.restoreHeight),
+                        width, height, TASKBAR_HEIGHT, 80, TITLE_HEIGHT);
+                window.restoreX = restore.x(); window.restoreY = restore.y();
+                window.restoreWidth = restore.width(); window.restoreHeight = restore.height();
+                continue;
+            }
+            int nextWidth = Math.max(minimumWindowWidth(window),
+                    Math.min(width - 12, (int) Math.round(window.width * ratio)));
+            int nextHeight = Math.max(minimumWindowHeight(window),
+                    Math.min(height - TASKBAR_HEIGHT - 8, (int) Math.round(window.height * ratio)));
+            int centerX = window.x + window.width / 2;
+            int centerY = window.y + window.height / 2;
+            var next = new RobOSWindowGeometry.Bounds(centerX - nextWidth / 2,
+                    centerY - nextHeight / 2, nextWidth, nextHeight);
+            applyWindowBounds(window, RobOSWindowGeometry.keepReachable(
+                    next, width, height, TASKBAR_HEIGHT, 80, TITLE_HEIGHT));
+        }
+        refreshEditorWidget();
     }
 
     private void drawLogs(GuiGraphicsExtractor graphics, RobOSWindow window) {
@@ -3364,6 +3713,7 @@ public final class RobOSScreen extends Screen {
             case TERMINAL -> openWindow(RobOSWindow.Type.TERMINAL, "Terminal", null);
             case SYSTEM -> openWindow(RobOSWindow.Type.SYSTEM, "System Monitor", null);
             case HELP -> requestHelp();
+            case SETTINGS -> openWindow(RobOSWindow.Type.SETTINGS, "Settings", null);
         }
     }
 
@@ -3405,25 +3755,30 @@ public final class RobOSScreen extends Screen {
     }
 
     private RobOSWindow createWindow(RobOSWindow.Type type, String title, String robotRoot) {
-        int baseWidth = type == RobOSWindow.Type.FLOW ? 760
-                : type == RobOSWindow.Type.EDITOR ? 530 : 460;
-        int baseHeight = type == RobOSWindow.Type.FLOW ? 520
-                : type == RobOSWindow.Type.EDITOR ? 360 : 300;
+        double density = RobOSClientSettings.windowScale();
+        int baseWidth = (int) Math.round((type == RobOSWindow.Type.FLOW ? 760
+                : type == RobOSWindow.Type.EDITOR ? 530 : type == RobOSWindow.Type.SETTINGS ? 620 : 460) * density);
+        int baseHeight = (int) Math.round((type == RobOSWindow.Type.FLOW ? 520
+                : type == RobOSWindow.Type.EDITOR ? 360 : type == RobOSWindow.Type.SETTINGS ? 470 : 300) * density);
         int w;
         int h;
         if (type == RobOSWindow.Type.FLOW) {
-            w = Math.min(width - 26, Math.max(360, (int) Math.round(width * 0.76)));
+            w = Math.min(width - 26, Math.max(360, (int) Math.round(width * 0.76 * density)));
             h = Math.min(height - TASKBAR_HEIGHT - 30,
-                    Math.max(280, (int) Math.round(height * 0.72)));
+                    Math.max(280, (int) Math.round(height * 0.72 * density)));
         } else if (type == RobOSWindow.Type.TASK_MANAGER) {
-            w = Math.min(width - 20, Math.max(500, (int) Math.round(width * 0.82)));
+            w = Math.min(width - 20, Math.max(500, (int) Math.round(width * 0.82 * density)));
             h = Math.min(height - TASKBAR_HEIGHT - 30,
-                    Math.max(300, (int) Math.round(height * 0.76)));
+                    Math.max(300, (int) Math.round(height * 0.76 * density)));
+        } else if (type == RobOSWindow.Type.SETTINGS) {
+            w = Math.min(width - 26, Math.max(520, (int) Math.round(width * 0.66 * density)));
+            h = Math.min(height - TASKBAR_HEIGHT - 30,
+                    Math.max(390, (int) Math.round(height * 0.68 * density)));
         } else {
             w = Math.min(baseWidth, Math.max(210,
-                    Math.min(width - 26, (int) Math.round(width * 0.28))));
+                    Math.min(width - 26, (int) Math.round(width * 0.28 * density))));
             h = Math.min(baseHeight, Math.max(160,
-                    Math.min(height - TASKBAR_HEIGHT - 30, (int) Math.round(height * 0.34))));
+                    Math.min(height - TASKBAR_HEIGHT - 30, (int) Math.round(height * 0.34 * density))));
         }
         int offset = (windows.size() % 5) * 18;
         int maxX = Math.max(8, width - w - 8);
@@ -3604,8 +3959,8 @@ public final class RobOSScreen extends Screen {
         }
 
         if (startMenuOpen && left) {
-            int menuX = 8, menuY = height - TASKBAR_HEIGHT - 187;
-            if (inside(mx, my, menuX, menuY, 178, 181)) {
+            int menuX = 8, menuY = height - TASKBAR_HEIGHT - 213;
+            if (inside(mx, my, menuX, menuY, 178, 207)) {
                 int item = (int) ((my - menuY - 29) / 29);
                 startMenuOpen = false;
                 if (item == 0) openWindow(RobOSWindow.Type.HUB, "Robot Hub", null);
@@ -3613,6 +3968,7 @@ public final class RobOSScreen extends Screen {
                 else if (item == 2) openWindow(RobOSWindow.Type.TERMINAL, "Terminal", null);
                 else if (item == 3) openWindow(RobOSWindow.Type.SYSTEM, "System Monitor", null);
                 else if (item == 4) requestHelp();
+                else if (item == 5) openWindow(RobOSWindow.Type.SETTINGS, "Settings", null);
                 return true;
             }
             startMenuOpen = false;
@@ -3657,6 +4013,14 @@ public final class RobOSScreen extends Screen {
                         "Minimize window", "Close window", "Refresh desktop"
                 ), List.of("minimize-window", "close-window", "refresh"), mx, my);
                 return true;
+            }
+
+            if (left && !window.maximized) {
+                int edges = resizeEdgesAt(window, mx, my);
+                if (edges != 0) {
+                    beginWindowResize(window, edges, mx, my);
+                    return true;
+                }
             }
 
             if (middle && window.type == RobOSWindow.Type.FLOW) {
@@ -3730,6 +4094,10 @@ public final class RobOSScreen extends Screen {
 
             if (window.type == RobOSWindow.Type.FLOW) {
                 return handleFlowEditorClick(window, mx, my);
+            }
+
+            if (window.type == RobOSWindow.Type.SETTINGS) {
+                return handleSettingsClick(window, mx, my);
             }
 
             if (window.type == RobOSWindow.Type.TASK_MANAGER) {
@@ -3857,6 +4225,11 @@ public final class RobOSScreen extends Screen {
         double mouseX = uiEvent.x();
         double mouseY = uiEvent.y();
 
+        if (resizingWindowId != null) {
+            updateWindowResize(mouseX, mouseY);
+            return true;
+        }
+
         if (flowSelecting) {
             flowSelectionCurrentX = (int) mouseX;
             flowSelectionCurrentY = (int) mouseY;
@@ -3866,7 +4239,7 @@ public final class RobOSScreen extends Screen {
         if (panningFlowWindowId != null) {
             RobOSWindow window = findWindow(panningFlowWindowId);
             if (window != null) {
-                double scale = Math.max(0.25D, window.flowZoom);
+                double scale = Math.max(RobOSFlowZoom.MIN_ZOOM, window.flowZoom);
                 window.flowPanX = flowPanStartX + (mouseX - flowPanStartMouseX) / scale;
                 window.flowPanY = flowPanStartY + (mouseY - flowPanStartMouseY) / scale;
             }
@@ -3887,13 +4260,11 @@ public final class RobOSScreen extends Screen {
         if (draggingWindowId != null) {
             RobOSWindow window = findWindow(draggingWindowId);
             if (window != null) {
-                window.x = Math.max(0, Math.min(width - 80, (int) mouseX - dragOffsetX));
-                window.y = Math.max(25, Math.min(height - TASKBAR_HEIGHT - 28,
-                        (int) mouseY - dragOffsetY));
-                if (editorWidget != null && window.id.equals(editorWidgetWindowId)) {
-                    editorWidget.setX(window.x + 10);
-                    editorWidget.setY(window.y + 55);
-                }
+                var moved = RobOSWindowGeometry.keepReachable(
+                        new RobOSWindowGeometry.Bounds((int) mouseX - dragOffsetX,
+                                (int) mouseY - dragOffsetY, window.width, window.height),
+                        width, height, TASKBAR_HEIGHT, 80, TITLE_HEIGHT);
+                applyWindowBounds(window, moved);
             }
             return true;
         }
@@ -3943,6 +4314,12 @@ public final class RobOSScreen extends Screen {
         MouseButtonEvent uiEvent = toUiEvent(event);
         double mouseX = uiEvent.x();
         double mouseY = uiEvent.y();
+
+        if (resizingWindowId != null) {
+            resizingWindowId = null;
+            resizeEdges = 0;
+            resizeStartBounds = null;
+        }
 
         if (flowSelecting) {
             RobOSWindow window = findWindow(flowSelectionWindowId);
@@ -4062,18 +4439,19 @@ public final class RobOSScreen extends Screen {
         window.maximized = true;
         window.x = 6;
         window.y = 29;
-        window.width = width - 12;
-        window.height = height - TASKBAR_HEIGHT - 35;
+        window.width = Math.max(1, width - 12);
+        window.height = Math.max(1, height - TASKBAR_HEIGHT - 35);
         refreshEditorWidget();
     }
 
     private void restoreWindow(RobOSWindow window) {
         if (!window.maximized) return;
         window.maximized = false;
-        window.x = window.restoreX;
-        window.y = window.restoreY;
-        window.width = window.restoreWidth;
-        window.height = window.restoreHeight;
+        var restored = RobOSWindowGeometry.keepReachable(
+                new RobOSWindowGeometry.Bounds(window.restoreX, window.restoreY,
+                        Math.max(1, window.restoreWidth), Math.max(1, window.restoreHeight)),
+                width, height, TASKBAR_HEIGHT, 80, TITLE_HEIGHT);
+        applyWindowBounds(window, restored);
         refreshEditorWidget();
     }
 
@@ -4101,16 +4479,12 @@ public final class RobOSScreen extends Screen {
                 }
                 int[] bounds = flowCanvasBounds(window);
                 if (!inside(mouseX, mouseY, bounds[0], bounds[1], bounds[2], bounds[3])) return true;
-                double oldZoom = window.flowZoom;
-                double newZoom = Math.max(0.50D, Math.min(2.5D,
-                        oldZoom * Math.pow(1.12D, scrollY)));
-                if (Math.abs(newZoom - oldZoom) > 1.0E-4D) {
-                    double worldX = (mouseX - bounds[0]) / oldZoom - window.flowPanX;
-                    double worldY = (mouseY - bounds[1]) / oldZoom - window.flowPanY;
-                    window.flowZoom = newZoom;
-                    window.flowPanX = (mouseX - bounds[0]) / newZoom - worldX;
-                    window.flowPanY = (mouseY - bounds[1]) / newZoom - worldY;
-                }
+                RobOSFlowZoom.View zoomed = RobOSFlowZoom.zoomAt(window.flowZoom,
+                        window.flowPanX, window.flowPanY, mouseX, mouseY,
+                        bounds[0], bounds[1], Math.pow(1.14D, scrollY));
+                window.flowZoom = zoomed.zoom();
+                window.flowPanX = zoomed.panX();
+                window.flowPanY = zoomed.panY();
                 return true;
             }
             if (window.type == RobOSWindow.Type.TASK_MANAGER) {
@@ -4220,11 +4594,11 @@ public final class RobOSScreen extends Screen {
     }
 
     private void drawStartMenu(GuiGraphicsExtractor graphics) {
-        int x = 8, y = height - TASKBAR_HEIGHT - 187;
-        graphics.fill(x, y, x + 178, y + 181, 0xF00B1C2B);
+        int x = 8, y = height - TASKBAR_HEIGHT - 213;
+        graphics.fill(x, y, x + 178, y + 207, 0xF00B1C2B);
         graphics.fill(x, y, x + 178, y + 1, RobOSTheme.CYAN);
         graphics.text(font, "ROBOS APPLICATIONS", x + 10, y + 10, RobOSTheme.CYAN, false);
-        String[] items = {"Robot Hub", "Task Manager", "Terminal", "System Monitor", "Documentation"};
+        String[] items = {"Robot Hub", "Task Manager", "Terminal", "System Monitor", "Documentation", "Settings"};
         for (int i = 0; i < items.length; i++) {
             int iy = y + 31 + i * 29;
             graphics.fill(x + 6, iy - 4, x + 172, iy + 21, 0xFF132B40);
