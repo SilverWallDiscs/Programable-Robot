@@ -92,6 +92,18 @@ final class RobotFleetAssignmentServiceTest {
         assertEquals(1, h.leaseReleases.get());
     }
 
+    @Test
+    void rollbackFailureRemainsVisibleAsCriticalStatus() {
+        Harness h = new Harness();
+        h.restoreWorkflowSuccess = false;
+
+        RobotFleetAssignmentService.Result result = h.assign(true, false);
+
+        assertEquals(RobotFleetAssignmentService.Status.ROLLBACK_FAILED, result.status());
+        assertTrue(result.message().contains("Rollback failed"));
+        assertEquals(1, h.leaseReleases.get());
+    }
+
     private static final class Harness {
         final UUID robotId = UUID.randomUUID();
         final UUID ownerId = UUID.randomUUID();
@@ -101,6 +113,7 @@ final class RobotFleetAssignmentServiceTest {
         String workflow = "previous";
         boolean saveWorkflow = true;
         boolean startRuntime = true;
+        boolean restoreWorkflowSuccess = true;
         RobotFleetLeaseRegistry.Claim claim = RobotFleetLeaseRegistry.Claim.ACQUIRED;
         RobotFleetAssignmentPolicy.Candidate candidate = new RobotFleetAssignmentPolicy.Candidate(
                 true, true, false, false, false, 100, Set.of());
@@ -153,7 +166,7 @@ final class RobotFleetAssignmentServiceTest {
                         @Override public boolean restoreWorkflow(String previousDocument) {
                             workflowRestores.incrementAndGet();
                             workflow = previousDocument;
-                            return true;
+                            return restoreWorkflowSuccess;
                         }
                         @Override public boolean start(String prepared, UUID fleetTaskId) {
                             starts.incrementAndGet();
