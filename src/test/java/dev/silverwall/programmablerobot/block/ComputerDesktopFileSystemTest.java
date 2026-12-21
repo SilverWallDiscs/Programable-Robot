@@ -66,13 +66,17 @@ final class ComputerDesktopFileSystemTest {
         assertTrue(filesystem.saveFile("desktop/large.txt",
                 "x".repeat(ComputerDesktopFileSystem.MAX_FILE_CHARACTERS)));
 
-        assertTrue(filesystem.createFile("desktop/second.txt"));
-        assertFalse(filesystem.saveFile("desktop/second.txt",
-                "y".repeat(ComputerDesktopFileSystem.MAX_TOTAL_FILE_CHARACTERS
-                        - ComputerDesktopFileSystem.MAX_FILE_CHARACTERS + 1)));
-        assertTrue(filesystem.saveFile("desktop/second.txt",
-                "y".repeat(ComputerDesktopFileSystem.MAX_TOTAL_FILE_CHARACTERS
-                        - ComputerDesktopFileSystem.MAX_FILE_CHARACTERS)));
+        for (int index = 1; index < 4; index++) {
+            String path = "desktop/large-" + index + ".txt";
+            assertTrue(filesystem.createFile(path));
+            assertTrue(filesystem.saveFile(path,
+                    "y".repeat(ComputerDesktopFileSystem.MAX_FILE_CHARACTERS)));
+        }
+        assertEquals(ComputerDesktopFileSystem.MAX_TOTAL_FILE_CHARACTERS,
+                filesystem.filesSnapshot().values().stream().mapToInt(String::length).sum());
+
+        assertTrue(filesystem.createFile("desktop/overflow.txt"));
+        assertFalse(filesystem.saveFile("desktop/overflow.txt", "z"));
     }
 
     @Test
