@@ -32,7 +32,7 @@ public final class RobOSDocumentation {
             "/assets/programmable_robot/computer/docs/catalog.json";
     private static final Pattern PAGE_ID = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
     private static final Pattern INTERNAL_LINK = Pattern.compile("\\]\\(([a-z0-9-]+)(?:#[^)]+)?\\)");
-    private static final List<Method> EXPORTED_API = exportedApiMethods();
+    private static final List<Method> EXPORTED_API = discoverExportedApiMethods();
     private static final List<Page> PAGES = loadPages();
     private static final Map<String, Page> BY_ID = index(PAGES);
 
@@ -147,7 +147,7 @@ public final class RobOSDocumentation {
         return value.replace("|", "\\|");
     }
 
-    private static List<Method> exportedApiMethods() {
+    private static List<Method> discoverExportedApiMethods() {
         return java.util.Arrays.stream(RobotApi.class.getDeclaredMethods())
                 .filter(method -> Modifier.isPublic(method.getModifiers()))
                 .filter(method -> method.isAnnotationPresent(HostAccess.Export.class))
