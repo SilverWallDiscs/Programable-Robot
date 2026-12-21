@@ -2,6 +2,9 @@ package dev.silverwall.programmablerobot.client.robos;
 
 import dev.silverwall.programmablerobot.client.ProgrammableRobotClient;
 import dev.silverwall.programmablerobot.python.RobotMainProgramPolicy;
+import dev.silverwall.programmablerobot.python.RobOSCodeEditor;
+import dev.silverwall.programmablerobot.mixin.client.RobOSMultiLineEditBoxAccessor;
+import dev.silverwall.programmablerobot.mixin.client.RobOSMultilineTextFieldAccessor;
 import dev.silverwall.programmablerobot.flow.templates.FlowTemplateCatalog;
 import dev.silverwall.programmablerobot.flow.runtime.FlowDebugProfile;
 import dev.silverwall.programmablerobot.network.ComputerActionPayload;
@@ -26,6 +29,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.MultiLineEditBox;
+import net.minecraft.client.gui.components.MultilineTextField;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -164,6 +168,14 @@ public final class RobOSScreen extends Screen {
     private MultiLineEditBox editorWidget;
     private String editorWidgetWindowId;
     private String lastEditorValue = "";
+    private String pythonTokenCacheCode;
+    private List<RobOSCodeEditor.Token> pythonTokenCache = List.of();
+    private String pythonVisualLayoutCode;
+    private int pythonVisualLayoutWidth = -1;
+    private List<int[]> pythonVisualLines = List.of();
+    private String editorCompletionPrefix = "";
+    private int editorCompletionSelection;
+    private boolean editorCompletionSelectionActive;
 
     public RobOSScreen(BlockPos computerPos, String status, String entries) {
         super(Component.literal("RobOS — Programmable Robot"));
@@ -731,7 +743,13 @@ public final class RobOSScreen extends Screen {
                 .filter(w -> !w.minimized)
                 .sorted(Comparator.comparingInt(w -> w.z))
                 .toList();
-        for (RobOSWindow window : visible) drawWindow(graphics, window);
+        for (RobOSWindow window : visible) {
+            drawWindow(graphics, window);
+            if (window.type == RobOSWindow.Type.EDITOR && window.id.equals(editorWidgetWindowId)
+                    && isPythonFile(window.filePath)) {
+                drawPythonEditor(graphics, window);
+            }
+        }
         if (draggingFilePath != null) {
             String label = draggingFilePath.substring(draggingFilePath.lastIndexOf('/') + 1);
             graphics.fill((int) dragMouseX + 7, (int) dragMouseY + 7,
@@ -2460,6 +2478,254 @@ public final class RobOSScreen extends Screen {
                 window.y + window.height - 17, RobOSTheme.MUTED, false);
     }
 
+
+    private boolean isPythonFile(String path) {
+        return path != null && path.toLowerCase().endsWith(".py");
+    }
+
+    private void drawPythonEditor(GuiGraphicsExtractor graphics, RobOSWindow window) {
+        if (editorWidget == null || !window.id.equals(editorWidgetWindowId)) return;
+        String code = editorWidget.getValue();
+        if (!code.equals(pythonTokenCacheCode)) {
+            pythonTokenCacheCode = code;
+            pythonTokenCache = RobOSCodeEditor.tokenize(code);
+            pythonVisualLayoutCode = null;
+        }
+
+        int left = editorWidget.getX() + 5;
+        int top = editorWidget.getY() + 5;
+        int right = editorWidget.getX() + editorWidget.getWidth() - 8;
+        int bottom = editorWidget.getY() + editorWidget.getHeight() - 5;
+        int availableWidth = Math.max(20, right - left);
+        int lineHeight = Math.max(1, font.lineHeight);
+        ensurePythonVisualLayout(code, availableWidth);
+
+        float scroll = (float) editorWidget.scrollAmount();
+        int firstRow = Math.max(0, Math.min(pythonVisualLines.size() - 1,
+                (int) Math.floor(scroll / lineHeight)));
+        int visibleRows = Math.max(1, (bottom - top) / lineHeight + 2);
+        int lastRow = Math.min(pythonVisualLines.size(), firstRow + visibleRows);
+        int tokenIndex = firstPythonTokenAt(pythonVisualLines.get(firstRow)[0]);
+        graphics.enableScissor(left, editorWidget.getY() + 2, right, bottom);
+        for (int row = firstRow; row < lastRow; row++) {
+            int[] range = pythonVisualLines.get(row);
+            float y = top + row * lineHeight - scroll;
+            tokenIndex = drawPythonStyledChunk(graphics, code, range[0], range[1],
+                    left, Math.round(y), tokenIndex);
+        }
+        graphics.disableScissor();
+
+        MultilineTextField textField = ((RobOSMultiLineEditBoxAccessor) editorWidget)
+                .programmableRobot$getTextField();
+        RobOSCodeEditor.CompletionMatch match =
+                RobOSCodeEditor.completionAt(code, textField.cursor());
+        if (match.prefix().equals(editorCompletionPrefix)) {
+            if (!match.isEmpty()) {
+                editorCompletionSelection = Math.floorMod(editorCompletionSelection, match.suggestions().size());
+            } else {
+                editorCompletionSelection = 0;
+                editorCompletionSelectionActive = false;
+            }
+        } else {
+            editorCompletionPrefix = match.prefix();
+            editorCompletionSelection = 0;
+            editorCompletionSelectionActive = false;
+        }
+        RobOSMultilineTextFieldAccessor selection = (RobOSMultilineTextFieldAccessor) textField;
+        if (textField.cursor() != selection.programmableRobot$getSelectCursor() && !match.isEmpty()) {
+            match = new RobOSCodeEditor.CompletionMatch(match.prefix(), match.replacementStart(),
+                    match.replacementEnd(), List.of());
+        }
+        if (!match.isEmpty()) drawPythonCompletionPopup(graphics, match, window);
+    }
+
+    private void ensurePythonVisualLayout(String code, int availableWidth) {
+        if (code.equals(pythonVisualLayoutCode) && availableWidth == pythonVisualLayoutWidth) return;
+        List<int[]> visual = new ArrayList<>();
+        int sourceOffset = 0;
+        String[] physicalLines = code.split("\\n", -1);
+        for (String physicalLine : physicalLines) {
+            String line = physicalLine.endsWith("\r")
+                    ? physicalLine.substring(0, physicalLine.length() - 1) : physicalLine;
+            if (line.isEmpty()) {
+                visual.add(new int[]{sourceOffset, sourceOffset});
+            } else {
+                int consumed = 0;
+                while (consumed < line.length()) {
+                    String remainder = line.substring(consumed);
+                    String chunk = font.plainSubstrByWidth(remainder, availableWidth);
+                    if (chunk.isEmpty()) {
+                        int next = Character.charCount(line.codePointAt(consumed));
+                        chunk = line.substring(consumed, Math.min(line.length(), consumed + next));
+                    }
+                    visual.add(new int[]{sourceOffset + consumed, sourceOffset + consumed + chunk.length()});
+                    consumed += chunk.length();
+                }
+            }
+            sourceOffset += physicalLine.length() + 1;
+        }
+        if (visual.isEmpty()) visual.add(new int[]{0, 0});
+        pythonVisualLayoutCode = code;
+        pythonVisualLayoutWidth = availableWidth;
+        pythonVisualLines = List.copyOf(visual);
+    }
+
+    private int firstPythonTokenAt(int sourceOffset) {
+        int low = 0;
+        int high = pythonTokenCache.size();
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (pythonTokenCache.get(middle).end() <= sourceOffset) low = middle + 1;
+            else high = middle;
+        }
+        return low;
+    }
+
+    private int drawPythonStyledChunk(GuiGraphicsExtractor graphics, String code, int start, int end,
+                                      int x, int y, int tokenIndex) {
+        int index = tokenIndex;
+        while (index < pythonTokenCache.size() && pythonTokenCache.get(index).end() <= start) index++;
+        int cursor = start;
+        while (index < pythonTokenCache.size()) {
+            RobOSCodeEditor.Token token = pythonTokenCache.get(index);
+            if (token.start() >= end) break;
+            int tokenStart = Math.max(start, token.start());
+            int tokenEnd = Math.min(end, token.end());
+            if (tokenStart > cursor) {
+                String plain = code.substring(cursor, tokenStart);
+                graphics.text(font, plain, x, y, RobOSTheme.TEXT, false);
+                x += font.width(plain);
+            }
+            if (tokenEnd > Math.max(cursor, tokenStart)) {
+                int visibleStart = Math.max(cursor, tokenStart);
+                String part = code.substring(visibleStart, tokenEnd);
+                graphics.text(font, part, x, y, pythonTokenColor(token.kind()), false);
+                x += font.width(part);
+                cursor = tokenEnd;
+            }
+            if (token.end() <= end) index++;
+            else break;
+        }
+        if (cursor < end) {
+            String plain = code.substring(cursor, end);
+            graphics.text(font, plain, x, y, RobOSTheme.TEXT, false);
+        }
+        return index;
+    }
+
+    private int pythonTokenColor(RobOSCodeEditor.TokenKind kind) {
+        return switch (kind) {
+            case KEYWORD -> 0xFFC792EA;
+            case STRING -> RobOSTheme.AMBER;
+            case COMMENT -> 0xFF71909D;
+            case NUMBER -> 0xFFF78C6C;
+            case OPERATOR -> 0xFF89DDFF;
+            case BUILTIN -> 0xFF82AAFF;
+            case ROBOT_API -> RobOSTheme.CYAN;
+            case IDENTIFIER -> RobOSTheme.TEXT;
+        };
+    }
+
+    private void drawPythonCompletionPopup(GuiGraphicsExtractor graphics,
+                                           RobOSCodeEditor.CompletionMatch match,
+                                           RobOSWindow window) {
+        int count = Math.min(5, match.suggestions().size());
+        int popupWidth = Math.min(238, Math.max(170, window.width - 24));
+        int x = Math.min(window.x + window.width - popupWidth - 10,
+                editorWidget.getX() + editorWidget.getWidth() - popupWidth - 4);
+        int y = editorWidget.getY() + 7;
+        graphics.fill(x, y, x + popupWidth, y + 4 + count * 19, 0xF00A1928);
+        graphics.fill(x, y, x + popupWidth, y + 1, RobOSTheme.CYAN);
+        for (int i = 0; i < count; i++) {
+            int rowY = y + 3 + i * 19;
+            RobOSCodeEditor.Completion completion = match.suggestions().get(i);
+            if (i == editorCompletionSelection) {
+                graphics.fill(x + 2, rowY, x + popupWidth - 2, rowY + 18, 0xFF1B4058);
+            }
+            int color = switch (completion.kind()) {
+                case KEYWORD -> 0xFFC792EA;
+                case BUILTIN -> 0xFF82AAFF;
+                case ROBOT_API -> RobOSTheme.CYAN;
+            };
+            graphics.text(font, shorten(completion.name(), 76), x + 7, rowY + 4, color, false);
+            int signatureX = x + Math.min(82, popupWidth / 2);
+            graphics.text(font, shorten(completion.signature(), popupWidth - (signatureX - x) - 10),
+                    signatureX, rowY + 4, RobOSTheme.MUTED, false);
+        }
+    }
+
+    private boolean handlePythonEditorKey(KeyEvent event) {
+        RobOSWindow active = focusedWindow();
+        if (active == null || active.type != RobOSWindow.Type.EDITOR
+                || !active.id.equals(editorWidgetWindowId) || !isPythonFile(active.filePath)
+                || editorWidget == null) return false;
+
+        MultilineTextField textField = ((RobOSMultiLineEditBoxAccessor) editorWidget)
+                .programmableRobot$getTextField();
+        int cursor = textField.cursor();
+        RobOSMultilineTextFieldAccessor selection =
+                (RobOSMultilineTextFieldAccessor) textField;
+        int anchor = selection.programmableRobot$getSelectCursor();
+        String code = editorWidget.getValue();
+        RobOSCodeEditor.CompletionMatch match = cursor == anchor
+                ? RobOSCodeEditor.completionAt(code, cursor)
+                : new RobOSCodeEditor.CompletionMatch("", cursor, cursor, List.of());
+        int key = event.key();
+
+        if (event.hasControlDown() && key == InputConstants.KEY_SPACE) {
+            editorCompletionPrefix = match.prefix();
+            editorCompletionSelection = 0;
+            editorCompletionSelectionActive = !match.isEmpty();
+            return !match.isEmpty();
+        }
+        if ((key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN)
+                && editorCompletionSelectionActive && !match.isEmpty()) {
+            int size = Math.min(5, match.suggestions().size());
+            int delta = key == InputConstants.KEY_DOWN ? 1 : -1;
+            editorCompletionSelection = Math.floorMod(editorCompletionSelection + delta, size);
+            editorCompletionPrefix = match.prefix();
+            return true;
+        }
+
+        RobOSCodeEditor.Edit edit = null;
+        if (key == InputConstants.KEY_TAB) {
+            if (event.hasShiftDown()) {
+                edit = RobOSCodeEditor.indent(code, cursor, anchor, true);
+            } else if (cursor != anchor) {
+                edit = RobOSCodeEditor.indent(code, cursor, anchor, false);
+            } else if (!match.isEmpty()) {
+                int selected = editorCompletionSelectionActive
+                        ? Math.min(editorCompletionSelection, match.suggestions().size() - 1) : 0;
+                edit = RobOSCodeEditor.applyCompletion(code, match, selected);
+            } else {
+                edit = RobOSCodeEditor.indent(code, cursor, anchor, false);
+            }
+        } else if (key == InputConstants.KEY_ENTER) {
+            edit = RobOSCodeEditor.smartEnter(code, cursor, anchor);
+        }
+        if (edit == null) return false;
+        if (edit.text().equals(code) && edit.cursor() == cursor && edit.anchor() == anchor) return true;
+
+        editorWidget.setValue(edit.text());
+        MultilineTextField updatedField = ((RobOSMultiLineEditBoxAccessor) editorWidget)
+                .programmableRobot$getTextField();
+        RobOSMultilineTextFieldAccessor updatedSelection =
+                (RobOSMultilineTextFieldAccessor) updatedField;
+        updatedSelection.programmableRobot$setCursor(edit.cursor());
+        updatedSelection.programmableRobot$setSelectCursor(edit.anchor());
+        updatedSelection.programmableRobot$setSelecting(edit.hasSelection());
+        editorWidget.refreshScrollAmount();
+        active.editorCode = edit.text();
+        active.status = "UNSAVED CHANGES";
+        active.autoSaveTicks = 0;
+        lastEditorValue = edit.text();
+        editorCompletionPrefix = "";
+        editorCompletionSelection = 0;
+        editorCompletionSelectionActive = false;
+        pythonTokenCacheCode = null;
+        return true;
+    }
+
     private void drawEditorFrame(GuiGraphicsExtractor graphics, RobOSWindow window) {
         graphics.text(font, window.filePath, window.x + 12, window.y + 36, RobOSTheme.CYAN, false);
         int y = window.y + window.height - 29;
@@ -3223,7 +3489,7 @@ public final class RobOSScreen extends Screen {
         int editorHeight = Math.max(80, active.height - 93);
         editorWidget = MultiLineEditBox.builder()
                 .setX(editorX).setY(editorY)
-                .setTextColor(0xFFE6F7FF)
+                .setTextColor(isPythonFile(active.filePath) ? 0x00000000 : 0xFFE6F7FF)
                 .setTextShadow(false)
                 .setCursorColor(RobOSTheme.CYAN)
                 .setShowBackground(false)
@@ -3233,6 +3499,16 @@ public final class RobOSScreen extends Screen {
         editorWidget.setLineLimit(900);
         editorWidget.setValue(active.editorCode);
         editorWidget.setFocused(true);
+        editorCompletionPrefix = "";
+        editorCompletionSelection = 0;
+        editorCompletionSelectionActive = false;
+        pythonTokenCacheCode = null;
+        pythonVisualLayoutCode = null;
+        pythonVisualLayoutWidth = -1;
+        pythonTokenCache = List.of();
+        pythonVisualLayoutCode = null;
+        pythonVisualLayoutWidth = -1;
+        pythonVisualLines = List.of();
         lastEditorValue = active.editorCode;
         editorWidgetWindowId = active.id;
         addRenderableWidget(editorWidget);
@@ -3891,6 +4167,7 @@ public final class RobOSScreen extends Screen {
             return true;
         }
         if (nameDialogOpen) return super.keyPressed(event);
+        if (handlePythonEditorKey(event)) return true;
         RobOSWindow flowWindow = focusedWindow();
         if (flowWindow != null && flowWindow.type == RobOSWindow.Type.FLOW && flowWindow.flowGraph != null) {
             if (event.hasControlDown()) {

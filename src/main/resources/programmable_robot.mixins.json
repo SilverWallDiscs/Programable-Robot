@@ -12,6 +12,8 @@
     "StasisPodPlayerDropMixin"
   ],
   "client": [
+    "client.RobOSMultiLineEditBoxAccessor",
+    "client.RobOSMultilineTextFieldAccessor",
     "client.StasisPodCameraMixin",
     "client.StasisPodPlayerTurnMixin",
     "client.StasisPodKeyboardInputMixin",
