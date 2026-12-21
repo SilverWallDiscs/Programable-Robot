@@ -213,8 +213,10 @@ tasks.register("verifyFlowNodeDocs", JavaExec) {
 tasks.register("verifyRobOSDocumentation", JavaExec) {
     group = "verification"
     description = "Validates bundled RobOS docs links, exported API signatures and live Flow node coverage."
-    dependsOn tasks.named("classes")
-    classpath = sourceSets.main.runtimeClasspath
+    // RobotApi exposes Graal HostAccess annotations. The verifier needs the test runtime
+    // classpath because polyglot is intentionally declared as testRuntimeOnly.
+    dependsOn tasks.named("testClasses")
+    classpath = sourceSets.test.runtimeClasspath
     mainClass = "dev.silverwall.programmablerobot.robos.docs.RobOSDocumentationCheck"
 }
 
