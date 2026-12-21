@@ -296,8 +296,8 @@ final class DocumentationBrowser {
             int lineEnd = Math.min(source.length(), offset + line.length());
             drawPythonCodeLine(graphics, font, source, tokens, offset, lineEnd, x, y);
             offset = lineEnd;
-            if (offset < source.length() && source.charAt(offset) == '\\r') offset++;
-            if (offset < source.length() && source.charAt(offset) == '\\n') offset++;
+            if (offset < source.length() && source.charAt(offset) == '\r') offset++;
+            if (offset < source.length() && source.charAt(offset) == '\n') offset++;
             y += 10;
         }
     }
