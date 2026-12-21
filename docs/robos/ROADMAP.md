@@ -228,7 +228,9 @@ This roadmap tracks the next integrated RobOS improvement cycle. The existing Ro
 - [x] Run layered Robot Fleet regression coverage: live Fabric GameTests cover production target-adapter delivery, rollback/retry, duplicate suppression, lease renewal/retention/release, unloaded and Security-Lock targets, and an integrated saved-group batch with rejected, inaccessible, offline and accepted robots plus Task Manager state transitions; JUnit covers low-battery policy, production batch orchestration, per-robot partial failure and critical rollback recovery (CI run [50713357046](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50713357046)).
 - [x] Run the full Gradle test/build pipeline and confirm GitHub Actions passes (CI run [50713357046](https://github.com/SilverWallDiscs/Programable-Robot/actions/runs/50713357046): all required live Fabric GameTests, JUnit regressions, production Fleet adapter and batch integration, Task Manager snapshot integration, shaded JAR, MCP distribution checks and embedded GraalPy/regex smoke tests passed; installable 3.9.0 JAR uploaded as artifact `Programmable-Robot-3.9.0-Minecraft-26.4`).
 - [ ] Review logs for client exceptions, server exceptions, malformed packets, data migration failures and resource-loading errors.
-- [ ] Update README, changelog, admin documentation and version notes for the completed work.
+- [x] Publish a complete project README and consolidate the 3.9.0 changelog/version notes; link the Fleet and MCP administrator guides from the project entry point.
+- [x] Add `docs/robos/release-validation.md`, mapping the Phase 8 areas to existing JUnit/Fabric GameTests/CI checks and separating automated evidence from manual client/server gates.
+- [ ] Execute the release matrix against the exact candidate JAR in a live Minecraft 26.4 client/server, review both logs and record the artifact SHA-256. Phase 7 game-app checks remain blocked until Minesweeper and Snake exist.
 
 ## Recommended execution order
 

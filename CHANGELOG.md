@@ -4,27 +4,36 @@ All notable changes to Programmable Robot are documented here.
 
 ## [3.9.0] — Unreleased
 
-This MINOR version moves the existing RobOS MCP integration into the Fabric server process while preserving the existing tools, credentials, scopes and workflow controls.
+This MINOR version targets Minecraft 26.4 and consolidates the RobOS desktop, computer workstation, Robot Fleet and in-process MCP development line.
+
+### Added
+
+- Computer-owned desktop files and directories with bounded storage, persistence in the computer block entity, and desktop context menus.
+- A dedicated Python editor with syntax highlighting, indentation, smart Enter, selection-aware editing and Robot API completion.
+- RobOS window resizing, Flow zoom/Fit to View, and client-only Settings for theme, accent, density and UI scale.
+- An offline Documentation Browser with a searchable 38-page catalog, tutorials, examples, cross-references and generated Robot API/Flow node reference sections.
+- A two-block RobOS computer workstation with directional models, separate body/display textures and an animated display.
+- Robot Fleet groups and roles, server-side eligibility checks, transactional workflow delivery, bounded idempotency history, coordination leases and per-target status reporting.
+- The official MCP Java SDK 2.2.1 embedded in the Fabric server, with a Streamable HTTP endpoint, scoped bearer tokens and in-process server-thread dispatch.
 
 ### Changed
 
-- Run the official MCP Java SDK 2.2.1 inside the mod, with relocated packages in the shaded mod JAR.
-- Serve the modern Streamable HTTP endpoint directly at 127.0.0.1 on the configured MCP port.
-- Preserve all ten existing MCP tools, read-only Resources, planning Prompts, per-token scopes, UUID allowlists and owner-scoped workflow run handles.
-- Route MCP robot operations through a bounded task queue onto the Minecraft server thread.
-- Reuse FlowExecutionService for saved .rflow validation and execution preparation.
-
-### Removed
-
-- The separate RobOS MCP companion JVM, extracted companion JAR, nested mod-JAR payload and companion-only Jetty/Servlet dependencies.
-- The internal loopback bridge secret and RPC bridge; bearer tokens now authenticate directly at the in-process MCP endpoint.
+- Keep computer-owned desktop files separate from robot workspace files and bundled read-only documentation.
+- Keep the default root entry point policy explicit: the default Run action uses root main.rflow when present, while the explicit Run Python action executes root main.py.
+- Preserve server authority for robot permissions, Security Lock, filesystem actions, Fleet assignment and program execution.
+- Package the MCP SDK and GraalPy/regex runtime dependencies into the shaded mod JAR with relocated MCP packages and the required multi-release manifest.
 
 ### Security and reliability
 
-- Keep MCP disabled by default and bind the listener only to IPv4 loopback.
-- Validate bearer tokens, Host, Origin, MCP protocol headers, message sizes, timeouts, per-principal request rates and concurrent requests.
-- Keep workflow runs/stops behind their existing server-wide opt-in, per-token scope, explicit confirmation and audit reason.
-- Keep arbitrary Python, shell, host filesystem access and generic world-edit operations unavailable through MCP.
+- Keep MCP disabled by default and bind it only to IPv4 loopback.
+- Require per-token scopes, player UUIDs, robot UUID allowlists and explicit opt-ins for workflow runs/stops.
+- Bound desktop storage, network payloads, task queues, Fleet delivery history and run handles.
+- Preserve rollback and retry behavior when a Fleet target fails to save or admit a workflow.
+
+### Release readiness
+
+- Add a checked-in validation matrix mapping automated regression coverage to manual in-game acceptance gates.
+- Keep CI success, generated artifacts and final in-game acceptance as separate release conditions. The 3.9.0 line remains unreleased until the manual gates and Phase 7 dependency are resolved.
 
 ## [3.8.1] — Unreleased
 

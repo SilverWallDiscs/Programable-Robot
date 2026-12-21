@@ -6,6 +6,10 @@ Programmable Robot follows **Semantic Versioning (SemVer)** with the format:
 
 The current development line is **3.9.0**, on branch `v3.9.0`. The version is defined in one place: `mod_version` in `gradle.properties`.
 
+## Current development line
+
+The current branch is `v3.9.0` and targets Minecraft 26.4, Fabric Loader 0.20.1+, Fabric API 0.169.4+26.4 and Java 25. It remains an unreleased development build until the in-game acceptance matrix in [docs/robos/release-validation.md](docs/robos/release-validation.md) passes and the matching version tag is intentionally published. A green GitHub Actions run or uploaded JAR artifact is not, by itself, a release.
+
 ## What each number means
 
 ### MAJOR — incompatible changes
