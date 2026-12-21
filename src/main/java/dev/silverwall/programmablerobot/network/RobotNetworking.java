@@ -3,6 +3,7 @@ package dev.silverwall.programmablerobot.network;
 import dev.silverwall.programmablerobot.block.ComputerBlockEntity;
 import dev.silverwall.programmablerobot.automation.RobotFleetProfile;
 import dev.silverwall.programmablerobot.automation.RobotFleetAssignmentService;
+import dev.silverwall.programmablerobot.automation.RobotFleetBatchAssignmentService;
 import dev.silverwall.programmablerobot.automation.RobotFleetMinecraftTargetAdapter;
 import dev.silverwall.programmablerobot.automation.RobotFleetCoordinator;
 import dev.silverwall.programmablerobot.automation.RobotFleetLeaseRegistry;
@@ -495,10 +496,6 @@ public final class RobotNetworking {
     private static void assignFleetWorkflow(ServerPlayer player, ServerLevel level,
                                              ComputerBlockEntity computer, BlockPos computerPos,
                                              String sourceVirtualPath, String requestJson) {
-        int started = 0;
-        int skipped = 0;
-        int duplicates = 0;
-        int failed = 0;
         try {
             JsonObject request = JsonParser.parseString(requestJson).getAsJsonObject();
             String groupName = request.get("group").getAsString();
@@ -519,93 +516,71 @@ public final class RobotNetworking {
             if (group == null) throw new IllegalArgumentException("Fleet group not found: " + groupName);
             if (role == null) throw new IllegalArgumentException("Fleet role not found: " + roleName);
 
-            for (String robotId : group.robotIds()) {
-                UUID targetId;
-                try {
-                    targetId = UUID.fromString(robotId);
-                } catch (IllegalArgumentException ignored) {
-                    skipped++;
-                    continue;
-                }
+            RobotFleetBatchAssignmentService.Summary<RobotEntity> batch =
+                    RobotFleetBatchAssignmentService.execute(
+                            group.robotIds(),
+                            targetId -> RobotFleetProfile.wasTaskDelivered(
+                                    computer.getFleetProfileJson(), requestId, targetId),
+                            targetId -> findAccessibleFleetRobot(player, level, computerPos, targetId),
+                            (targetId, target) -> {
+                                UUID fleetTaskId = RobotFleetCoordinator.taskId(requestId, targetId);
+                                return RobotFleetAssignmentService.assign(
+                                        targetId, player.getUUID(), requestId, fleetTaskId, role,
+                                        new RobotFleetAssignmentService.ProfileStore() {
+                                            @Override
+                                            public String read() {
+                                                return computer.getFleetProfileJson();
+                                            }
 
-                // Preserve the summary semantics for previously delivered targets even when
-                // they are currently offline or outside this computer's discovery range.
-                if (RobotFleetProfile.wasTaskDelivered(computer.getFleetProfileJson(), requestId, targetId)) {
-                    duplicates++;
-                    continue;
-                }
+                                            @Override
+                                            public boolean persist(String profileJson) {
+                                                return computer.setFleetProfileJson(profileJson);
+                                            }
+                                        },
+                                        new RobotFleetAssignmentService.LeaseAccess() {
+                                            @Override
+                                            public RobotFleetLeaseRegistry.Claim claim() {
+                                                return RobotFleetCoordinator.claim(level, target, player.getUUID(), requestId);
+                                            }
 
-                RobotEntity target = findAccessibleFleetRobot(player, level, computerPos, targetId);
-                if (target == null) {
-                    skipped++;
-                    continue;
-                }
+                                            @Override
+                                            public void release() {
+                                                RobotFleetCoordinator.release(level, target, player.getUUID(), requestId);
+                                            }
+                                        },
+                                        new RobotFleetMinecraftTargetAdapter(
+                                                level, computer, computerPos, target, player.getUUID(),
+                                                safeTaskText(groupName, 32), sourceRoute.path(), document,
+                                                RobotPythonRuntime::tryStart));
+                            });
 
-                UUID fleetTaskId = RobotFleetCoordinator.taskId(requestId, targetId);
-                RobotFleetAssignmentService.Result assignment = RobotFleetAssignmentService.assign(
-                        targetId, player.getUUID(), requestId, fleetTaskId, role,
-                        new RobotFleetAssignmentService.ProfileStore() {
-                            @Override
-                            public String read() {
-                                return computer.getFleetProfileJson();
-                            }
+            for (RobotFleetBatchAssignmentService.Outcome<RobotEntity> outcome : batch.outcomes()) {
+                RobotEntity target = outcome.target();
+                if (target == null || outcome.assignment() == null) continue;
 
-                            @Override
-                            public boolean persist(String profileJson) {
-                                return computer.setFleetProfileJson(profileJson);
-                            }
-                        },
-                        new RobotFleetAssignmentService.LeaseAccess() {
-                            @Override
-                            public RobotFleetLeaseRegistry.Claim claim() {
-                                return RobotFleetCoordinator.claim(level, target, player.getUUID(), requestId);
-                            }
-
-                            @Override
-                            public void release() {
-                                RobotFleetCoordinator.release(level, target, player.getUUID(), requestId);
-                            }
-                        },
-                        new RobotFleetMinecraftTargetAdapter(
-                                level, computer, computerPos, target, player.getUUID(),
-                                safeTaskText(groupName, 32), sourceRoute.path(), document,
-                                RobotPythonRuntime::tryStart));
-
-                switch (assignment.status()) {
-                    case STARTED -> {
-                        started++;
-                        target.appendLog("[FLEET] Assigned validated workflow " + sourceRoute.path()
-                                + " from fleet group '" + safeTaskText(groupName, 32) + "'.");
-                    }
-                    case DUPLICATE -> {
-                        duplicates++;
-                        target.appendLog("[FLEET] " + safeTaskText(assignment.message(), 180));
-                    }
-                    case SKIPPED -> {
-                        skipped++;
-                        target.appendLog("[FLEET] " + safeTaskText(assignment.message(), 180));
-                    }
-                    case FAILED -> {
-                        failed++;
-                        target.appendLog("[FLEET] " + safeTaskText(assignment.message(), 180));
-                    }
+                String detail = safeTaskText(outcome.message(), 180);
+                switch (outcome.status()) {
+                    case STARTED -> target.appendLog("[FLEET] Assigned validated workflow " + sourceRoute.path()
+                            + " from fleet group '" + safeTaskText(groupName, 32) + "'.");
+                    case DUPLICATE, SKIPPED, FAILED -> target.appendLog("[FLEET] " + detail);
                     case ROLLBACK_FAILED -> {
-                        failed++;
-                        target.appendLog("[FLEET] " + safeTaskText(assignment.message(), 180));
+                        target.appendLog("[FLEET] " + detail);
                         target.appendLog("[FLEET] Critical: workflow or delivery rollback failed; inspect this robot and the computer profile before retrying.");
                     }
                 }
             }
-        } catch (RuntimeException exception) {
-            send(player, level, computer, "", "",
-                    "FLEET ASSIGNMENT ERROR: " + safeTaskText(exception.getMessage(), 130));
+
+            String summary = "FLEET ASSIGNMENT · STARTED " + batch.started()
+                    + " · SKIPPED " + batch.skipped()
+                    + " · DUPLICATE " + batch.duplicates()
+                    + " · FAILED " + batch.failed();
+            send(player, level, computer, "", "", summary);
             sendTaskManagerSnapshot(player, level, computer, true);
-            return;
+        } catch (RuntimeException exception) {
+            send(player, level, computer, "",
+                    "", "FLEET ASSIGNMENT ERROR: " + safeTaskText(exception.getMessage(), 130));
+            sendTaskManagerSnapshot(player, level, computer, true);
         }
-        String summary = "FLEET ASSIGNMENT · STARTED " + started
-                + " · SKIPPED " + skipped + " · DUPLICATE " + duplicates + " · FAILED " + failed;
-        send(player, level, computer, "", "", summary);
-        sendTaskManagerSnapshot(player, level, computer, true);
     }
 
     private static RobotEntity findAccessibleFleetRobot(ServerPlayer player, ServerLevel level,

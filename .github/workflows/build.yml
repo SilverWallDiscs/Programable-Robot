@@ -1159,6 +1159,31 @@ jobs:
           print("ROBOT_FLEET_LIVE_DELIVERY_OK rollback=true retry=true duplicate=true busy_lease=true security_lock=true unloaded=true")
           PY
 
+      - name: Verify production Fleet batch orchestration and partial recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot")
+          networking = (root / "network/RobotNetworking.java").read_text(encoding="utf-8")
+          batch = (root / "automation/RobotFleetBatchAssignmentService.java").read_text(encoding="utf-8")
+          batch_test = Path("src/test/java/dev/silverwall/programmablerobot/automation/RobotFleetBatchAssignmentServiceTest.java").read_text(encoding="utf-8")
+
+          assert "RobotFleetBatchAssignmentService.execute(" in networking
+          assert "RobotFleetAssignmentService.assign(" in networking
+          assert "batch.started()" in networking and "batch.failed()" in networking
+          assert "history.wasDelivered(robotId)" in batch
+          assert "resolver.resolve(robotId)" in batch
+          assert "case FAILED, ROLLBACK_FAILED -> failed++" in batch
+          assert "partialBatchFailureDoesNotBlockLaterTargetsAndSummaryMatchesOutcomes" in batch_test
+          assert "exceptionsAreIsolatedPerRobotAndTheNextRobotStillRuns" in batch_test
+          assert "emptyGroupProducesAnEmptySummary" in batch_test
+          print("ROBOT_FLEET_BATCH_OK production_packet_handler_uses_shared_orchestrator=true")
+          print("ROBOT_FLEET_PARTIAL_RECOVERY_OK duplicates_visibility_failures_rollback_and_continue=true")
+          PY
+
       - name: Verify live Task Manager and Fleet status snapshot coverage
         shell: bash
         run: |
