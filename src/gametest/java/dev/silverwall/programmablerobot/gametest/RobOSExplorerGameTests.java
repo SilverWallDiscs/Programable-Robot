@@ -373,8 +373,8 @@ public final class RobOSExplorerGameTests {
                 owner, false, "FleetBatchAccepted");
         offlineRobot.discard();
 
-        String rejectedPrevious = "print('rejected robot original')\\n";
-        String acceptedPrevious = "print('accepted robot original')\\n";
+        String rejectedPrevious = "print('rejected robot original')\n";
+        String acceptedPrevious = "print('accepted robot original')\n";
         if (!rejectedRobot.saveProgramFile("main.rflow", rejectedPrevious)
                 || !acceptedRobot.saveProgramFile("main.rflow", acceptedPrevious)) {
             throw new AssertionError("Could not prepare the Fleet batch workspace fixtures.");
@@ -446,7 +446,7 @@ public final class RobOSExplorerGameTests {
                                     }
                                     if (runtimeRobot == rejectedRobot) return false;
                                     return RobotPythonRuntime.tryStart(runtimeRobot,
-                                            "import time\\ntime.sleep(30)\\n" + source,
+                                            "import time\ntime.sleep(30)\n" + source,
                                             sourceMap, flowFile, breakpoints, ownerId, fleetTaskId);
                                 });
                         return RobotFleetAssignmentService.assign(
