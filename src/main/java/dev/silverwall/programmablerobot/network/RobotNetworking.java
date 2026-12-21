@@ -17,7 +17,6 @@ import dev.silverwall.programmablerobot.flow.runtime.FlowDiagnosticAdvisor;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import dev.silverwall.programmablerobot.python.RobotMainProgramPolicy;
 import dev.silverwall.programmablerobot.registry.ModBlocks;
-import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonElement;
@@ -40,7 +39,6 @@ import java.util.List;
 import java.util.Map;
 
 public final class RobotNetworking {
-    private static final Gson TASK_MANAGER_GSON = new Gson();
     private static final Map<String, String> TASK_MANAGER_CACHE =
             Collections.synchronizedMap(new LinkedHashMap<>(64, 0.75F, true) {
                 @Override
@@ -773,110 +771,8 @@ public final class RobotNetworking {
                                                  ComputerBlockEntity computer, boolean force) {
         if (player == null || player.isRemoved() || level == null || computer == null) return;
 
-        RobotPythonRuntime.SchedulerSnapshot scheduler = RobotPythonRuntime.schedulerSnapshot();
-        JsonObject snapshot = new JsonObject();
-        snapshot.addProperty("activeWorkers", scheduler.activeWorkers());
-        snapshot.addProperty("workerCapacity", scheduler.workerCapacity());
-        snapshot.addProperty("queuedRuns", scheduler.queuedRuns());
-        snapshot.addProperty("queueCapacity", scheduler.queueCapacity());
-
-        RobotFleetProfile.Profile fleet = RobotFleetProfile.parse(computer.getFleetProfileJson());
-        JsonArray groups = new JsonArray();
-        for (RobotFleetProfile.Group group : fleet.groups()) {
-            JsonObject entry = new JsonObject();
-            entry.addProperty("name", group.name());
-            JsonArray members = new JsonArray();
-            group.robotIds().forEach(members::add);
-            entry.add("robots", members);
-            groups.add(entry);
-        }
-        snapshot.add("groups", groups);
-        JsonArray roles = new JsonArray();
-        for (RobotFleetProfile.Role role : fleet.roles()) {
-            JsonObject entry = new JsonObject();
-            entry.addProperty("name", role.name());
-            entry.addProperty("minimumBattery", role.minimumBatteryPercent());
-            entry.addProperty("requireIdle", role.requireIdle());
-            JsonArray required = new JsonArray();
-            role.requiredUpgrades().forEach(required::add);
-            entry.add("requiredUpgrades", required);
-            roles.add(entry);
-        }
-        snapshot.add("roles", roles);
-
-        Vec3 center = Vec3.atCenterOf(computer.getBlockPos());
-        List<RobotEntity> nearby = level.getEntitiesOfClass(
-                        RobotEntity.class, new AABB(computer.getBlockPos()).inflate(35.0D),
-                        robot -> dev.silverwall.programmablerobot.interaction.RobotDiscoveryPolicy.isVisible(
-                                robot.isAlive(), robot.canBeAccessedBy(player.getUUID()),
-                                robot.hasUpgrade(RobotUpgrade.ANTENNA),
-                                robot.position().distanceToSqr(center)))
-                .stream()
-                .sorted(java.util.Comparator.comparing(
-                        RobotEntity::getRobotName, String.CASE_INSENSITIVE_ORDER))
-                .limit(24)
-                .toList();
-
-        JsonArray entries = new JsonArray();
-        for (RobotEntity robot : nearby) {
-            RobotPythonRuntime.ProcessSnapshot process = RobotPythonRuntime.processSnapshot(robot);
-            String defaultEntry = RobotMainProgramPolicy.select(robot.getProgramFiles()) ==
-                    RobotMainProgramPolicy.EntryPoint.FLOW
-                    ? RobotMainProgramPolicy.MAIN_FLOW : RobotMainProgramPolicy.MAIN_PYTHON;
-            String programFile = process.programFile() == null || process.programFile().isBlank()
-                    ? defaultEntry : process.programFile();
-            String runtimeMessage = safeTaskText(robot.getRuntimeMessage(), 180);
-            String processState = process.state() == null || process.state().isBlank()
-                    ? (robot.isRemoteControlled() ? "MANUAL" : runtimeMessage)
-                    : process.state();
-            if (processState.isBlank()) processState = "IDLE";
-
-            String logs = robot.getLogs();
-            String recentLog = lastLogLine(logs, false);
-            String lastError = lastLogLine(logs, true);
-            if (lastError.isBlank() &&
-                    (runtimeMessage.startsWith("ERROR") || runtimeMessage.startsWith("FLOW REJECTED") ||
-                            runtimeMessage.contains("QUEUE FULL"))) {
-                lastError = runtimeMessage;
-            }
-
-            int battery = Math.round(100.0F * robot.getBatteryLevel() /
-                    Math.max(1, robot.getBatteryCapacity()));
-            JsonObject entry = new JsonObject();
-            entry.addProperty("root", "@" + robot.getUUID());
-            entry.addProperty("name", safeTaskText(robot.getRobotName(), 48));
-            entry.addProperty("color", safeTaskText(robot.getRobotColor(), 24));
-            entry.addProperty("battery", Math.max(0, Math.min(100, battery)));
-            entry.addProperty("charging", robot.isCharging());
-            entry.addProperty("remote", robot.isRemoteControlled());
-            entry.addProperty("state", safeTaskText(processState, 32));
-            entry.addProperty("programFile", safeTaskText(programFile, 128));
-            entry.addProperty("defaultEntry", defaultEntry);
-            entry.addProperty("runtimeMillis", Math.max(0L, process.elapsedMillis()));
-            entry.addProperty("queuePosition", Math.max(0, process.queuePosition()));
-            entry.addProperty("activeNode", safeTaskText(process.activeNodeId(), 80));
-            entry.addProperty("recentLog", recentLog);
-            entry.addProperty("lastError", lastError);
-            entry.addProperty("lastEvent", safeTaskText(robot.getAutomationLastEvent(), 80));
-            entry.addProperty("lastOutcome", safeTaskText(robot.getAutomationLastOutcome(), 120));
-            List<String> upgrades = new ArrayList<>();
-            for (RobotUpgrade upgrade : RobotUpgrade.values()) {
-                if (robot.hasUpgrade(upgrade)) upgrades.add(upgrade.id());
-            }
-            entry.addProperty("upgrades", String.join(",", upgrades));
-            entries.add(entry);
-        }
-        snapshot.add("robots", entries);
-
-        String encoded = TASK_MANAGER_GSON.toJson(snapshot);
-        if (encoded.length() > ComputerTaskManagerPayload.MAX_SNAPSHOT_CHARS) {
-            // Keep the most useful recent entries rather than risk an oversized custom payload.
-            while (entries.size() > 8 && encoded.length() > ComputerTaskManagerPayload.MAX_SNAPSHOT_CHARS) {
-                entries.remove(entries.size() - 1);
-                encoded = TASK_MANAGER_GSON.toJson(snapshot);
-            }
-        }
-        if (encoded.length() > ComputerTaskManagerPayload.MAX_SNAPSHOT_CHARS) return;
+        String encoded = ComputerTaskManagerSnapshot.build(player.getUUID(), level, computer);
+        if (encoded == null) return;
 
         String cacheKey = player.getUUID() + "|" + computer.getBlockPos().asLong();
         boolean changed;
@@ -884,23 +780,16 @@ public final class RobotNetworking {
             String previous = TASK_MANAGER_CACHE.get(cacheKey);
             changed = force || previous == null || !previous.equals(encoded);
             if (changed) TASK_MANAGER_CACHE.put(cacheKey, encoded);
+            // Bound cache growth when many players open many computers.
+            while (TASK_MANAGER_CACHE.size() > 256) {
+                String eldest = TASK_MANAGER_CACHE.keySet().iterator().next();
+                TASK_MANAGER_CACHE.remove(eldest);
+            }
         }
         if (changed) {
             ServerPlayNetworking.send(player, new ComputerTaskManagerPayload(
                     computer.getBlockPos(), encoded));
         }
-    }
-
-    private static String lastLogLine(String logs, boolean errorOnly) {
-        if (logs == null || logs.isBlank()) return "";
-        String[] lines = logs.split("\\R");
-        for (int i = lines.length - 1; i >= 0; i--) {
-            String line = lines[i].strip();
-            if (line.isBlank()) continue;
-            if (errorOnly && !line.contains("[ERROR]")) continue;
-            return safeTaskText(line, errorOnly ? 180 : 140);
-        }
-        return "";
     }
 
     private static String safeTaskText(String value, int maximum) {

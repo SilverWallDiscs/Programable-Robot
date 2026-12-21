@@ -34,6 +34,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import dev.silverwall.programmablerobot.network.ComputerTaskManagerSnapshot;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 /** Live server-world regressions for RobOS explorer discovery and Security Lock filtering. */
 public final class RobOSExplorerGameTests {
@@ -338,6 +342,103 @@ public final class RobOSExplorerGameTests {
         }
 
         helper.succeed();
+    }
+
+
+    @GameTest(maxTicks = 80)
+    public void taskManagerSnapshotReportsSavedFleetAndViewerAuthorizedLiveStatus(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos computerPos = helper.absolutePos(new BlockPos(1, 1, 1));
+        ComputerBlockEntity computer = placeComputer(level, computerPos);
+
+        UUID owner = UUID.randomUUID();
+        UUID stranger = UUID.randomUUID();
+        RobotEntity ownedRobot = spawnRobot(level, computerPos, 2.5D, 0.0D, 2.5D,
+                owner, false, "TaskManagerOwned");
+        RobotEntity ownedLockedRobot = spawnRobot(level, computerPos, 1.5D, 0.0D, 2.5D,
+                owner, true, "TaskManagerOwnedLocked");
+        RobotEntity foreignLockedRobot = spawnRobot(level, computerPos, 0.5D, 0.0D, 2.5D,
+                stranger, true, "TaskManagerForeignLocked");
+
+        String profile = RobotFleetProfile.saveGroup(
+                computer.getFleetProfileJson(), "Mining",
+                List.of(ownedRobot.getUUID(), ownedLockedRobot.getUUID()));
+        profile = RobotFleetProfile.saveRole(profile, "Miner", 55,
+                List.of("scanner", "long_arm"), true);
+        if (!computer.setFleetProfileJson(profile)) {
+            throw new AssertionError("Could not persist the Task Manager Fleet fixture.");
+        }
+
+        UUID requestId = UUID.randomUUID();
+        UUID taskId = RobotFleetCoordinator.taskId(requestId, ownedRobot.getUUID());
+        if (!RobotPythonRuntime.tryStart(ownedRobot,
+                "import time\\ntime.sleep(30)\\n", null, "main.rflow", Set.of(), owner, taskId)) {
+            throw new AssertionError("Task Manager fixture runtime was not admitted.");
+        }
+
+        try {
+            String ownerSnapshot = ComputerTaskManagerSnapshot.build(owner, level, computer);
+            if (ownerSnapshot == null || ownerSnapshot.length() > ComputerTaskManagerPayload.MAX_SNAPSHOT_CHARS) {
+                throw new AssertionError("Owner Task Manager snapshot was missing or exceeded its payload budget.");
+            }
+            JsonObject ownerJson = JsonParser.parseString(ownerSnapshot).getAsJsonObject();
+
+            JsonArray groups = ownerJson.getAsJsonArray("groups");
+            JsonArray roles = ownerJson.getAsJsonArray("roles");
+            JsonArray robots = ownerJson.getAsJsonArray("robots");
+            if (groups.size() != 1 || !"Mining".equals(groups.get(0).getAsJsonObject().get("name").getAsString())
+                    || groups.get(0).getAsJsonObject().getAsJsonArray("robots").size() != 2) {
+                throw new AssertionError("Task Manager snapshot did not preserve saved Fleet group membership.");
+            }
+            if (roles.size() != 1 || !"Miner".equals(roles.get(0).getAsJsonObject().get("name").getAsString())
+                    || roles.get(0).getAsJsonObject().get("minimumBattery").getAsInt() != 55
+                    || roles.get(0).getAsJsonObject().getAsJsonArray("requiredUpgrades").size() != 2) {
+                throw new AssertionError("Task Manager snapshot did not expose the saved Fleet role configuration.");
+            }
+
+            JsonObject ownedEntry = findTaskRobot(robots, ownedRobot.getUUID());
+            if (ownedEntry == null) throw new AssertionError("Owner's accessible robot was absent from Task Manager.");
+            String processState = ownedEntry.get("state").getAsString();
+            if (!Set.of("QUEUED", "STARTING", "RUNNING").contains(processState)) {
+                throw new AssertionError("Task Manager did not report the live runtime state: " + processState);
+            }
+            if (findTaskRobot(robots, ownedLockedRobot.getUUID()) == null) {
+                throw new AssertionError("Owner could not see their own Security Lock robot in Task Manager.");
+            }
+            if (findTaskRobot(robots, foreignLockedRobot.getUUID()) != null) {
+                throw new AssertionError("Task Manager leaked a foreign Security Lock robot to the viewer.");
+            }
+
+            String strangerSnapshot = ComputerTaskManagerSnapshot.build(stranger, level, computer);
+            JsonArray strangerRobots = JsonParser.parseString(strangerSnapshot)
+                    .getAsJsonObject().getAsJsonArray("robots");
+            if (findTaskRobot(strangerRobots, foreignLockedRobot.getUUID()) == null
+                    || findTaskRobot(strangerRobots, ownedLockedRobot.getUUID()) != null) {
+                throw new AssertionError("Task Manager did not re-evaluate Security Lock visibility for another viewer.");
+            }
+        } finally {
+            RobotPythonRuntime.stop(ownedRobot);
+            RobotFleetCoordinator.release(level, ownedRobot, owner, requestId);
+        }
+
+        String stoppedSnapshot = ComputerTaskManagerSnapshot.build(owner, level, computer);
+        JsonObject stoppedEntry = findTaskRobot(
+                JsonParser.parseString(stoppedSnapshot).getAsJsonObject().getAsJsonArray("robots"),
+                ownedRobot.getUUID());
+        if (stoppedEntry == null || !"STOPPED".equals(stoppedEntry.get("state").getAsString())) {
+            throw new AssertionError("Task Manager did not reflect the stopped runtime state.");
+        }
+        helper.succeed();
+    }
+
+    private static JsonObject findTaskRobot(JsonArray robots, UUID robotId) {
+        String root = "@" + robotId;
+        for (var element : robots) {
+            if (!element.isJsonObject()) continue;
+            JsonObject entry = element.getAsJsonObject();
+            if (root.equals(entry.has("root") ? entry.get("root").getAsString() : "")) return entry;
+        }
+        return null;
     }
 
     private static String simpleFleetWorkflow() {

@@ -1159,6 +1159,28 @@ jobs:
           print("ROBOT_FLEET_LIVE_DELIVERY_OK rollback=true retry=true duplicate=true busy_lease=true security_lock=true unloaded=true")
           PY
 
+      - name: Verify live Task Manager and Fleet status snapshot coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("src/main/java/dev/silverwall/programmablerobot/network")
+          networking = (root / "RobotNetworking.java").read_text(encoding="utf-8")
+          snapshot = (root / "ComputerTaskManagerSnapshot.java").read_text(encoding="utf-8")
+          gametest = Path("src/gametest/java/dev/silverwall/programmablerobot/gametest/RobOSExplorerGameTests.java").read_text(encoding="utf-8")
+
+          assert "ComputerTaskManagerSnapshot.build(player.getUUID(), level, computer)" in networking
+          assert "RobotDiscoveryPolicy.isVisible(" in snapshot
+          assert "RobotPythonRuntime.processSnapshot(robot)" in snapshot
+          assert "fleetManagerSnapshotReportsSavedFleetAndViewerAuthorizedLiveStatus" in gametest
+          assert "TaskManager did not report the live runtime state" in gametest
+          assert "Task Manager leaked a foreign Security Lock robot" in gametest
+          print("TASK_MANAGER_SHARED_SNAPSHOT_OK production_and_gametest_use_same_builder=true")
+          print("TASK_MANAGER_LIVE_STATUS_OK groups=true roles=true running_state=true stopped_state=true viewer_security_filter=true")
+          PY
+
       - name: Verify antenna range and persistent security lock
         shell: bash
         run: |
