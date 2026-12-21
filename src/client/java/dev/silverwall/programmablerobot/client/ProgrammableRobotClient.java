@@ -8,6 +8,7 @@ import dev.silverwall.programmablerobot.client.screen.StasisContainerScreen;
 import dev.silverwall.programmablerobot.client.render.StasisPodRenderer;
 import dev.silverwall.programmablerobot.client.render.StasisPodRenderState;
 import dev.silverwall.programmablerobot.network.ComputerOpenPayload;
+import dev.silverwall.programmablerobot.network.ComputerOpenPayloadRoute;
 import dev.silverwall.programmablerobot.network.ComputerLogUpdatePayload;
 import dev.silverwall.programmablerobot.network.ComputerExplorerPayload;
 import dev.silverwall.programmablerobot.network.ComputerDiagnosticPayload;
@@ -124,25 +125,37 @@ public final class ProgrammableRobotClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(ComputerOpenPayload.TYPE, (payload, context) -> {
             context.client().execute(() -> {
-                if (activeRobOSScreen != null && activeRobOSScreen.belongsTo(payload.pos())) {
-                    activeRobOSScreen.acceptServerUpdate(
-                            payload.file(), payload.content(), payload.status(), payload.entries()
-                    );
-                    return;
-                }
+                ComputerOpenPayloadRoute.Destination destination = ComputerOpenPayloadRoute.resolve(
+                        activeRobOSScreen != null && activeRobOSScreen.belongsTo(payload.pos()),
+                        activeComputerScreen != null && activeComputerScreen.belongsTo(payload.pos()),
+                        activeComputerScreen != null && activeComputerScreen.matches(payload.pos(), payload.file())
+                );
 
-                if (activeComputerScreen != null && activeComputerScreen.belongsTo(payload.pos())) {
-                    if (activeComputerScreen.matches(payload.pos(), payload.file())) {
-                        activeComputerScreen.acceptServerUpdate(
-                                payload.file(), payload.content(), payload.status(), payload.entries()
-                        );
+                switch (destination) {
+                    case UPDATE_ROBOS -> {
+                        if (activeRobOSScreen != null) {
+                            activeRobOSScreen.acceptServerUpdate(
+                                    payload.file(), payload.content(), payload.status(), payload.entries()
+                            );
+                        }
                     }
-                } else {
-                    RobOSScreen next = new RobOSScreen(
-                            payload.pos(), payload.status(), payload.entries()
-                    );
-                    activeRobOSScreen = next;
-                    context.client().setScreenAndShow(next);
+                    case UPDATE_COMPUTER -> {
+                        if (activeComputerScreen != null) {
+                            activeComputerScreen.acceptServerUpdate(
+                                    payload.file(), payload.content(), payload.status(), payload.entries()
+                            );
+                        }
+                    }
+                    case OPEN_ROBOS -> {
+                        RobOSScreen next = new RobOSScreen(
+                                payload.pos(), payload.status(), payload.entries()
+                        );
+                        activeRobOSScreen = next;
+                        context.client().setScreenAndShow(next);
+                    }
+                    case IGNORE -> {
+                        // A payload for a different file on the active computer must not replace it.
+                    }
                 }
             });
         });

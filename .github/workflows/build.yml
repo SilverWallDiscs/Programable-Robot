@@ -782,10 +782,21 @@ jobs:
           assert 'currentFile.startsWith("help/")' in computer_screen
           assert 'selectedPath.startsWith("help/")' in computer_screen
           computer_open_payload = (root / "network/ComputerOpenPayload.java").read_text(encoding="utf-8")
+          computer_client = Path("src/client/java/dev/silverwall/programmablerobot/client/ProgrammableRobotClient.java").read_text(encoding="utf-8")
+          computer_open_route = (root / "network/ComputerOpenPayloadRoute.java").read_text(encoding="utf-8")
+          computer_open_route_test = Path("src/test/java/dev/silverwall/programmablerobot/network/ComputerOpenPayloadRouteTest.java").read_text(encoding="utf-8")
           assert "ComputerOpenPayload.initialSnapshot(" in interactions
           assert "serverLevel, serverPlayer.getUUID(), status" in interactions
           assert 'computer.readFile("help/info.rtf")' in computer_open_payload
           assert "computer.getExplorerEntries(level, viewerId)" in computer_open_payload
+          assert "ServerPlayNetworking.send(serverPlayer," in interactions and "ComputerOpenPayload.initialSnapshot(" in interactions
+          assert "registerGlobalReceiver(ComputerOpenPayload.TYPE" in computer_client
+          assert "ComputerOpenPayloadRoute.resolve(" in computer_client
+          assert "case OPEN_ROBOS" in computer_client and "setScreenAndShow(next)" in computer_client
+          assert "case UPDATE_ROBOS" in computer_client and "case UPDATE_COMPUTER" in computer_client and "case IGNORE" in computer_client
+          assert "ComputerOpenPayload.CODEC.encode(buffer, expected)" in gametest and "ComputerOpenPayload.CODEC.decode(buffer)" in gametest
+          assert "ignoresAnUnrelatedFileForTheActiveComputerWindow" in computer_open_route_test
+          assert "robosScreenBelongsToComputer" in computer_open_route
           assert 'if (file.startsWith("help/"))' in computer_networking and "computer.readFile(file)" in computer_networking
           help_root = Path("src/main/resources/assets/programmable_robot/computer")
           required_help = [

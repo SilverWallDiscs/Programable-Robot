@@ -15,6 +15,8 @@ import dev.silverwall.programmablerobot.network.ComputerTaskManagerPayload;
 import dev.silverwall.programmablerobot.python.RobotPythonRuntime;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -83,6 +85,12 @@ public final class RobOSExplorerGameTests {
         assertVisible(strangerSnapshot, outsideNormalRange, "normal robots outside three blocks must be hidden", false);
         assertVisible(ownerSnapshot, antennaRobot, "antenna robots should be visible beyond normal range");
         assertVisible(strangerSnapshot, antennaRobot, "unlocked antenna robots remain visible to other players");
+
+        // Exercise the exact clientbound codec used by ServerPlayNetworking, not
+        // just the in-memory payload factory. Both viewer snapshots must survive
+        // the wire representation without changing the permission-filtered entries.
+        assertComputerOpenPayloadRoundTrip(level, ownerPayload, "owner");
+        assertComputerOpenPayloadRoundTrip(level, strangerPayload, "stranger");
 
         helper.succeed();
     }
@@ -430,6 +438,27 @@ public final class RobOSExplorerGameTests {
             throw new AssertionError("Task Manager did not reflect the stopped runtime state.");
         }
         helper.succeed();
+    }
+
+    private static void assertComputerOpenPayloadRoundTrip(ServerLevel level,
+                                                             ComputerOpenPayload expected,
+                                                             String viewerLabel) {
+        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(
+                Unpooled.buffer(), level.registryAccess());
+        try {
+            ComputerOpenPayload.CODEC.encode(buffer, expected);
+            ComputerOpenPayload decoded = ComputerOpenPayload.CODEC.decode(buffer);
+            if (!expected.pos().equals(decoded.pos())
+                    || !expected.file().equals(decoded.file())
+                    || !expected.content().equals(decoded.content())
+                    || !expected.status().equals(decoded.status())
+                    || !expected.entries().equals(decoded.entries())) {
+                throw new AssertionError("computer_open payload changed during clientbound codec round-trip for "
+                        + viewerLabel + ".");
+            }
+        } finally {
+            buffer.release();
+        }
     }
 
     private static JsonObject findTaskRobot(JsonArray robots, UUID robotId) {
