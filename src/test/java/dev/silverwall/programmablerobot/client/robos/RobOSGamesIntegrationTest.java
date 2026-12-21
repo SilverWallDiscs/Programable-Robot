@@ -32,8 +32,8 @@ final class RobOSGamesIntegrationTest {
         assertTrue(screen.contains("case SNAKE -> drawSnake"));
         assertTrue(screen.contains("handleMinesweeperClick"));
         assertTrue(screen.contains("handleSnakeClick"));
-        assertTrue(screen.contains("window.snake.tick()"));
-        assertTrue(screen.contains("window.minesweeper.tick()"));
+        assertTrue(screen.contains("gameWindow.snake.tick()"));
+        assertTrue(screen.contains("gameWindow.minesweeper.tick()"));
         assertTrue(minesweeper.contains("ArrayDeque<Integer>"));
         assertTrue(snake.contains("movementIntervalTicks()"));
         assertFalse(minesweeper.contains("ClientPlayNetworking"));
