@@ -58,6 +58,44 @@ final class DocumentationBrowserLayoutTest {
     }
 
     @Test
+    void documentationSearchAcceptsTextAndCapsItWithoutSplittingUnicode() {
+        RobOSWindow window = new RobOSWindow("docs", RobOSWindow.Type.DOCUMENTATION,
+                "Documentation", 12, 20, 640, 400, 1, "desktop");
+        window.docsSearchFocused = true;
+        DocumentationBrowser.appendSearchText(window, "move_to ");
+        DocumentationBrowser.appendSearchText(window, "café");
+        assertEquals("move_to café", window.docsSearchQuery);
+
+        DocumentationBrowser.appendSearchText(window, "x".repeat(100));
+        assertEquals(80, window.docsSearchQuery.codePointCount(0, window.docsSearchQuery.length()));
+        assertTrue(window.docsSearchQuery.startsWith("move_to café"));
+    }
+
+    @Test
+    void pythonDocumentationBlocksUseTheSharedRobosTokenizer() {
+        assertTrue(DocumentationBrowser.isPythonCodeLanguage("python"));
+        assertTrue(DocumentationBrowser.isPythonCodeLanguage("py"));
+        assertTrue(DocumentationBrowser.isPythonCodeLanguage(" PYTHON3 "));
+        assertFalse(DocumentationBrowser.isPythonCodeLanguage("json"));
+        assertEquals(RobOSTheme.CYAN, DocumentationBrowser.pythonTokenColor(
+                dev.silverwall.programmablerobot.python.RobOSCodeEditor.TokenKind.ROBOT_API));
+        assertNotEquals(DocumentationBrowser.pythonTokenColor(
+                        dev.silverwall.programmablerobot.python.RobOSCodeEditor.TokenKind.KEYWORD),
+                DocumentationBrowser.pythonTokenColor(
+                        dev.silverwall.programmablerobot.python.RobOSCodeEditor.TokenKind.STRING));
+        var tokens = dev.silverwall.programmablerobot.python.RobOSCodeEditor.tokenize(
+                "def main():\n    move('forward')  # go ahead");
+        assertTrue(tokens.stream().anyMatch(token -> token.kind()
+                == dev.silverwall.programmablerobot.python.RobOSCodeEditor.TokenKind.KEYWORD));
+        assertTrue(tokens.stream().anyMatch(token -> token.kind()
+                == dev.silverwall.programmablerobot.python.RobOSCodeEditor.TokenKind.ROBOT_API));
+        assertTrue(tokens.stream().anyMatch(token -> token.kind()
+                == dev.silverwall.programmablerobot.python.RobOSCodeEditor.TokenKind.STRING));
+        assertTrue(tokens.stream().anyMatch(token -> token.kind()
+                == dev.silverwall.programmablerobot.python.RobOSCodeEditor.TokenKind.COMMENT));
+    }
+
+    @Test
     void narrowWindowsDoNotCreateAnOffWindowTocColumn() {
         RobOSWindow narrow = new RobOSWindow("docs", RobOSWindow.Type.DOCUMENTATION,
                 "Documentation", 12, 20, 640, 400, 1, "desktop");

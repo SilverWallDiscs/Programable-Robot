@@ -115,6 +115,7 @@ public final class RobOSScreen extends Screen {
     private String selectedFlowTemplateId;
     private String selectedIconId;
     private String focusedWindowId;
+    private String documentationInputWindowId;
     private int nextWindowId = 1;
     private int zCounter = 1;
     private int bootTicks;
@@ -754,8 +755,25 @@ public final class RobOSScreen extends Screen {
         return bootTicks < 32;
     }
 
+    private void clearForeignWidgetsForDocumentation() {
+        RobOSWindow active = focusedWindow();
+        if (active == null || active.type != RobOSWindow.Type.DOCUMENTATION || nameDialogOpen) return;
+        if (editorWidget != null && editorWidgetWindowId != null) {
+            RobOSWindow editor = findWindow(editorWidgetWindowId);
+            if (editor != null) editor.editorCode = editorWidget.getValue();
+        }
+        // RobOS windows are drawn by RobOSScreen; native Screen widgets use absolute
+        // screen coordinates, so a stale editor widget would float above the moved window.
+        clearWidgets();
+        setFocused(null);
+        editorWidget = null;
+        editorWidgetWindowId = null;
+        nameDialogWidget = null;
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
+        clearForeignWidgetsForDocumentation();
         graphics.pose().pushMatrix();
         graphics.pose().scale((float) (1.0D / uiCoordinateScale()), (float) (1.0D / uiCoordinateScale()));
         if (isBooting()) {
@@ -787,7 +805,10 @@ public final class RobOSScreen extends Screen {
         if (startMenuOpen) drawStartMenu(graphics);
         if (contextMenuOpen) drawContextMenu(graphics);
         if (nameDialogOpen) drawNameDialog(graphics);
-        super.extractRenderState(graphics);
+        RobOSWindow activeRenderWindow = focusedWindow();
+        boolean docsOwnsRenderSurface = activeRenderWindow != null
+                && activeRenderWindow.type == RobOSWindow.Type.DOCUMENTATION && !nameDialogOpen;
+        if (!docsOwnsRenderSurface) super.extractRenderState(graphics);
         graphics.pose().popMatrix();
     }
 
@@ -3831,9 +3852,16 @@ public final class RobOSScreen extends Screen {
         }
         window.minimized = false;
         window.z = ++zCounter;
+        RobOSWindow previousFocused = wasFocused ? null : findWindow(focusedWindowId);
+        if (previousFocused != null && previousFocused.type == RobOSWindow.Type.DOCUMENTATION
+                && !previousFocused.id.equals(window.id)) {
+            previousFocused.docsSearchFocused = false;
+        }
         focusedWindowId = window.id;
+        if (window.type != RobOSWindow.Type.DOCUMENTATION) documentationInputWindowId = null;
         startMenuOpen = false;
         if (!wasFocused) refreshEditorWidget();
+        clearForeignWidgetsForDocumentation();
     }
 
     private void saveFocusedEditorIfDirty() {
@@ -3907,6 +3935,7 @@ public final class RobOSScreen extends Screen {
 
     private void closeWindow(RobOSWindow window) {
         if (window == null) return;
+        if (window.id.equals(documentationInputWindowId)) documentationInputWindowId = null;
         if (editorWidget != null && window.id.equals(editorWidgetWindowId)) {
             saveFocusedEditorIfDirty();
             window.editorCode = editorWidget.getValue();
@@ -3922,6 +3951,7 @@ public final class RobOSScreen extends Screen {
 
     private void minimizeWindow(RobOSWindow window) {
         if (window == null) return;
+        if (window.id.equals(documentationInputWindowId)) documentationInputWindowId = null;
         if (editorWidget != null && window.id.equals(editorWidgetWindowId)) {
             saveFocusedEditorIfDirty();
             window.editorCode = editorWidget.getValue();
@@ -4124,7 +4154,10 @@ public final class RobOSScreen extends Screen {
             }
 
             if (window.type == RobOSWindow.Type.DOCUMENTATION) {
-                return DocumentationBrowser.mouseClicked(window, mx, my);
+                boolean handled = DocumentationBrowser.mouseClicked(window, mx, my);
+                documentationInputWindowId = window.docsSearchFocused ? window.id : null;
+                if (window.docsSearchFocused) setFocused(null);
+                return handled;
             }
 
             if (window.type == RobOSWindow.Type.FLOW) {
@@ -4565,9 +4598,16 @@ public final class RobOSScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (isBooting()) return true;
-        RobOSWindow documentation = focusedWindow();
-        if (documentation != null && documentation.type == RobOSWindow.Type.DOCUMENTATION
-                && DocumentationBrowser.keyPressed(documentation, event)) return true;
+        RobOSWindow documentation = documentationInputWindowId == null
+                ? focusedWindow() : findWindow(documentationInputWindowId);
+        if (documentation == null || documentation.minimized
+                || documentation.type != RobOSWindow.Type.DOCUMENTATION) documentation = focusedWindow();
+        if (documentation != null && documentation.type == RobOSWindow.Type.DOCUMENTATION) {
+            boolean handled = DocumentationBrowser.keyPressed(documentation, event);
+            documentationInputWindowId = documentation.docsSearchFocused ? documentation.id : null;
+            if (handled) return true;
+            if (documentation.docsSearchFocused) return true;
+        }
         if (event.isEscape()) {
             if (nameDialogOpen) {
                 closeNameDialog();
@@ -4636,9 +4676,15 @@ public final class RobOSScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
-        RobOSWindow documentation = focusedWindow();
+        RobOSWindow documentation = documentationInputWindowId == null
+                ? focusedWindow() : findWindow(documentationInputWindowId);
+        if (documentation == null || documentation.minimized
+                || documentation.type != RobOSWindow.Type.DOCUMENTATION) documentation = focusedWindow();
         if (documentation != null && documentation.type == RobOSWindow.Type.DOCUMENTATION
-                && DocumentationBrowser.charTyped(documentation, event)) return true;
+                && DocumentationBrowser.charTyped(documentation, event)) {
+            documentationInputWindowId = documentation.docsSearchFocused ? documentation.id : null;
+            return true;
+        }
         return super.charTyped(event);
     }
 

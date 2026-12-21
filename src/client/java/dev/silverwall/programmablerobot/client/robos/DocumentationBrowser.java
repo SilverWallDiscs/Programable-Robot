@@ -1,6 +1,7 @@
 package dev.silverwall.programmablerobot.client.robos;
 
 import dev.silverwall.programmablerobot.robos.docs.RobOSDocumentation;
+import dev.silverwall.programmablerobot.python.RobOSCodeEditor;
 import dev.silverwall.programmablerobot.robos.docs.RobOSDocumentation.Page;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -226,11 +227,8 @@ final class DocumentationBrowser {
                 graphics.text(font, "COPY", copyX + 7, cursorY + 6, RobOSTheme.CYAN, false);
                 addHitTarget(window, clip, copyX, cursorY + 1, 39, 18, "copy", block.text());
                 int codeY = cursorY + 25;
-                for (String codeLine : block.text().split("\\R", -1)) {
-                    graphics.text(font, shorten(font, codeLine, innerW - 16),
-                            innerX + 8, codeY, 0xFFBFDCCF, false);
-                    codeY += 10;
-                }
+                drawCodeLines(graphics, font, block.text(), language,
+                        innerX + 8, codeY, innerW - 16);
                 cursorY += codeHeight + 11;
             } else if (block.kind().equals("table")) {
                 cursorY = drawTable(graphics, font, block.rows(), innerX, cursorY, innerW);
@@ -279,6 +277,75 @@ final class DocumentationBrowser {
                 (double) travel * window.docsContentScroll / maxScroll);
         graphics.fill(trackLeft, trackTop, trackLeft + 2, trackBottom, 0xFF27333A);
         graphics.fill(trackLeft, thumbTop, trackLeft + 2, thumbTop + thumbHeight, RobOSTheme.CYAN_DIM);
+    }
+
+    private static void drawCodeLines(GuiGraphicsExtractor graphics, Font font, String source,
+                                      String language, int x, int y, int maxWidth) {
+        String[] lines = source.split("\\R", -1);
+        if (!isPythonCodeLanguage(language)) {
+            for (String line : lines) {
+                graphics.text(font, shorten(font, line, maxWidth), x, y, 0xFFBFDCCF, false);
+                y += 10;
+            }
+            return;
+        }
+
+        List<RobOSCodeEditor.Token> tokens = RobOSCodeEditor.tokenize(source);
+        int offset = 0;
+        for (String line : lines) {
+            int lineEnd = Math.min(source.length(), offset + line.length());
+            drawPythonCodeLine(graphics, font, source, tokens, offset, lineEnd, x, y);
+            offset = lineEnd;
+            if (offset < source.length() && source.charAt(offset) == '\\r') offset++;
+            if (offset < source.length() && source.charAt(offset) == '\\n') offset++;
+            y += 10;
+        }
+    }
+
+    static boolean isPythonCodeLanguage(String language) {
+        if (language == null) return false;
+        String normalized = language.strip().toLowerCase(Locale.ROOT);
+        return normalized.equals("py") || normalized.equals("python") || normalized.equals("python3");
+    }
+
+    private static void drawPythonCodeLine(GuiGraphicsExtractor graphics, Font font, String source,
+                                           List<RobOSCodeEditor.Token> tokens,
+                                           int start, int end, int x, int y) {
+        int cursor = start;
+        for (RobOSCodeEditor.Token token : tokens) {
+            if (token.end() <= start) continue;
+            if (token.start() >= end) break;
+            int partStart = Math.max(start, token.start());
+            int partEnd = Math.min(end, token.end());
+            if (partStart > cursor) {
+                String plain = source.substring(cursor, partStart);
+                graphics.text(font, plain, x, y, RobOSTheme.TEXT, false);
+                x += font.width(plain);
+            }
+            if (partEnd > Math.max(cursor, partStart)) {
+                int visibleStart = Math.max(cursor, partStart);
+                String part = source.substring(visibleStart, partEnd);
+                graphics.text(font, part, x, y, pythonTokenColor(token.kind()), false);
+                x += font.width(part);
+                cursor = partEnd;
+            }
+        }
+        if (cursor < end) {
+            graphics.text(font, source.substring(cursor, end), x, y, RobOSTheme.TEXT, false);
+        }
+    }
+
+    static int pythonTokenColor(RobOSCodeEditor.TokenKind kind) {
+        return switch (kind) {
+            case KEYWORD -> 0xFFC792EA;
+            case STRING -> RobOSTheme.AMBER;
+            case COMMENT -> 0xFF71909D;
+            case NUMBER -> 0xFFF78C6C;
+            case OPERATOR -> 0xFF89DDFF;
+            case BUILTIN -> 0xFF82AAFF;
+            case ROBOT_API -> RobOSTheme.CYAN;
+            case IDENTIFIER -> RobOSTheme.TEXT;
+        };
     }
 
     private static int measurePageHeight(Font font, Page page, List<Block> blocks, int width) {
@@ -621,28 +688,31 @@ final class DocumentationBrowser {
         DocumentationBrowserLayout.Layout layout = DocumentationBrowserLayout.calculate(window);
         if (!layout.browser().contains(mouseX, mouseY)) return false;
 
-        if (layout.sidebarViewport().contains(mouseX, mouseY)) {
-            window.docsSidebarScroll = DocumentationBrowserLayout.scrollBy(
-                    window.docsSidebarScroll, deltaY, ROW * 3, window.docsSidebarMaxScroll);
+        if (layout.sidebar().contains(mouseX, mouseY)) {
+            if (layout.sidebarViewport().contains(mouseX, mouseY)) {
+                window.docsSidebarScroll = DocumentationBrowserLayout.scrollBy(
+                        window.docsSidebarScroll, deltaY, ROW * 3, window.docsSidebarMaxScroll);
+            }
             return true;
         }
-        if (!layout.tocViewport().isEmpty() && layout.tocViewport().contains(mouseX, mouseY)) {
-            int visibleRows = Math.max(1, (layout.tocViewport().height() - 4) / 19);
-            int headingCount = (int) parseBlocks(currentPage(window).content()).stream()
-                    .filter(block -> block.kind().equals("heading") && block.level() >= 2).count();
-            int max = Math.max(0, headingCount - visibleRows);
-            window.docsTocScroll = DocumentationBrowserLayout.scrollBy(
-                    window.docsTocScroll, deltaY, 2, max);
+        if (!layout.toc().isEmpty() && layout.toc().contains(mouseX, mouseY)) {
+            if (layout.tocViewport().contains(mouseX, mouseY)) {
+                int visibleRows = Math.max(1, (layout.tocViewport().height() - 4) / 19);
+                int headingCount = (int) parseBlocks(currentPage(window).content()).stream()
+                        .filter(block -> block.kind().equals("heading") && block.level() >= 2).count();
+                int max = Math.max(0, headingCount - visibleRows);
+                window.docsTocScroll = DocumentationBrowserLayout.scrollBy(
+                        window.docsTocScroll, deltaY, 2, max);
+            }
             return true;
         }
-        if (layout.contentViewport().contains(mouseX, mouseY)) {
+        // Treat the whole article column, including its padding, as scrollable.
+        if (mouseY >= layout.header().bottom()) {
             int max = DocumentationBrowserLayout.maxScroll(
                     window.docsPageContentHeight, layout.contentViewport().height());
             window.docsContentScroll = DocumentationBrowserLayout.scrollBy(
                     window.docsContentScroll, deltaY, 36, max);
-            return true;
         }
-        // The wheel was used over this app's header or an unused panel margin.
         return true;
     }
 
@@ -737,15 +807,22 @@ final class DocumentationBrowser {
 
     static boolean charTyped(RobOSWindow window, CharacterEvent event) {
         if (!window.docsSearchFocused) return false;
-        String value = event.codepointAsString();
-        if (value.isEmpty()) return true;
-        int codePoint = value.codePointAt(0);
-        if (!Character.isISOControl(codePoint)
-                && window.docsSearchQuery.codePointCount(0, window.docsSearchQuery.length()) < 80) {
-            window.docsSearchQuery += value;
-            window.docsSearchSelection = 0;
-        }
+        appendSearchText(window, event.codepointAsString());
         return true;
+    }
+
+    static void appendSearchText(RobOSWindow window, String value) {
+        if (!window.docsSearchFocused || value == null || value.isEmpty()) return;
+        StringBuilder accepted = new StringBuilder(window.docsSearchQuery);
+        for (int offset = 0; offset < value.length();) {
+            int codePoint = value.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            if (Character.isISOControl(codePoint)) continue;
+            if (accepted.codePointCount(0, accepted.length()) >= 80) break;
+            accepted.appendCodePoint(codePoint);
+        }
+        window.docsSearchQuery = accepted.toString();
+        window.docsSearchSelection = 0;
     }
 
     private static void navigate(RobOSWindow window, String id, boolean recordHistory) {
