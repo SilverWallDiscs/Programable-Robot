@@ -836,8 +836,21 @@ final class DocumentationBrowser {
     }
 
     static boolean charTyped(RobOSWindow window, CharacterEvent event) {
-        if (!window.docsSearchFocused) return false;
-        appendSearchText(window, event.codepointAsString());
+        return receiveSearchText(window, event.codepointAsString());
+    }
+
+    /**
+     * Documentation is a read-only surface, so printable input while its window is active
+     * belongs to the search field. This also makes typing work even if a native Screen widget
+     * has temporarily stolen focus from the custom-drawn search box.
+     */
+    static boolean receiveSearchText(RobOSWindow window, String value) {
+        if (window == null || value == null || value.isEmpty()
+                || value.codePoints().noneMatch(codePoint -> !Character.isISOControl(codePoint))) {
+            return false;
+        }
+        window.docsSearchFocused = true;
+        appendSearchText(window, value);
         return true;
     }
 

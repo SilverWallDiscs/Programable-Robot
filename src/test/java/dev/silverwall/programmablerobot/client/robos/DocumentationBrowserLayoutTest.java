@@ -78,6 +78,29 @@ final class DocumentationBrowserLayoutTest {
     }
 
     @Test
+    void typingInTheActiveDocumentationWindowAutomaticallyFeedsSearch() {
+        RobOSWindow window = window(90, 70);
+        window.docsSearchFocused = false;
+
+        assertTrue(DocumentationBrowser.receiveSearchText(window, "robot"));
+        assertTrue(window.docsSearchFocused);
+        assertEquals("robot", window.docsSearchQuery);
+        assertFalse(dev.silverwall.programmablerobot.robos.docs.RobOSDocumentation
+                .search(window.docsSearchQuery).isEmpty());
+
+        assertTrue(DocumentationBrowser.receiveSearchText(window, " movement"));
+        assertEquals("robot movement", window.docsSearchQuery);
+    }
+
+    @Test
+    void nonPrintableInputDoesNotStealDocumentationSearchFocus() {
+        RobOSWindow window = window(90, 70);
+        assertFalse(DocumentationBrowser.receiveSearchText(window, "\\u0001"));
+        assertFalse(window.docsSearchFocused);
+        assertEquals("", window.docsSearchQuery);
+    }
+
+    @Test
     void searchFieldFocusUsesCurrentWindowGeometryAndClearHitbox() {
         RobOSWindow window = window(90, 70);
         DocumentationBrowserLayout.Rect search =

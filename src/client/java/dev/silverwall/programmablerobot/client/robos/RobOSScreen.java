@@ -4661,6 +4661,7 @@ public final class RobOSScreen extends Screen {
     public boolean charTyped(CharacterEvent event) {
         RobOSWindow documentation = focusedWindow();
         if (documentation != null && documentation.type == RobOSWindow.Type.DOCUMENTATION
+                && !nameDialogOpen && !contextMenuOpen
                 && DocumentationBrowser.charTyped(documentation, event)) {
             return true;
         }
