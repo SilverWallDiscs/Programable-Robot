@@ -6,7 +6,6 @@ import dev.silverwall.programmablerobot.robos.docs.RobOSDocumentation.Page;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -759,38 +758,6 @@ final class DocumentationBrowser {
                 window.docsSearchFocused = false;
                 return true;
             }
-            if (event.hasControlDown() && event.key() == InputConstants.KEY_A) {
-                window.docsSearchQuery = "";
-                window.docsSearchSelection = 0;
-                return true;
-            }
-            if (event.hasControlDown() && event.key() == InputConstants.KEY_V) {
-                String clipboard = Minecraft.getInstance().keyboardHandler.getClipboard();
-                if (clipboard != null && !clipboard.isEmpty()) {
-                    String paste = clipboard.replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", " ")
-                            .replaceAll("[\\r\\n\\t]+", " ").strip();
-                    window.docsSearchQuery = (window.docsSearchQuery + paste);
-                    if (window.docsSearchQuery.length() > 80) {
-                        window.docsSearchQuery = window.docsSearchQuery.substring(0, 80);
-                    }
-                    window.docsSearchSelection = 0;
-                }
-                return true;
-            }
-            if (event.key() == InputConstants.KEY_BACKSPACE) {
-                if (!window.docsSearchQuery.isEmpty()) {
-                    int last = window.docsSearchQuery.offsetByCodePoints(
-                            window.docsSearchQuery.length(), -1);
-                    window.docsSearchQuery = window.docsSearchQuery.substring(0, last);
-                }
-                window.docsSearchSelection = 0;
-                return true;
-            }
-            if (event.key() == InputConstants.KEY_DELETE) {
-                window.docsSearchQuery = "";
-                window.docsSearchSelection = 0;
-                return true;
-            }
             if (event.key() == InputConstants.KEY_UP) {
                 window.docsSearchSelection = Math.max(0, window.docsSearchSelection - 1);
                 return true;
@@ -835,30 +802,13 @@ final class DocumentationBrowser {
         return false;
     }
 
-    static boolean charTyped(RobOSWindow window, CharacterEvent event) {
-        return receiveSearchText(window, event.codepointAsString());
-    }
-
-    /**
-     * Documentation is a read-only surface, so printable input while its window is active
-     * belongs to the search field. This also makes typing work even if a native Screen widget
-     * has temporarily stolen focus from the custom-drawn search box.
-     */
-    static boolean receiveSearchText(RobOSWindow window, String value) {
-        if (window == null || value == null || value.isEmpty()
-                || value.codePoints().noneMatch(codePoint -> !Character.isISOControl(codePoint))) {
-            return false;
-        }
-        window.docsSearchFocused = true;
-        appendSearchText(window, value);
-        return true;
-    }
-
-    static void appendSearchText(RobOSWindow window, String value) {
-        if (!window.docsSearchFocused || value == null || value.isEmpty()) return;
-        StringBuilder accepted = new StringBuilder(window.docsSearchQuery);
-        for (int offset = 0; offset < value.length();) {
-            int codePoint = value.codePointAt(offset);
+    /** Mirrors the native search widget value into the browser model. */
+    static void updateSearchQuery(RobOSWindow window, String value) {
+        if (window == null) return;
+        StringBuilder accepted = new StringBuilder();
+        String input = value == null ? "" : value;
+        for (int offset = 0; offset < input.length();) {
+            int codePoint = input.codePointAt(offset);
             offset += Character.charCount(codePoint);
             if (Character.isISOControl(codePoint)) continue;
             if (accepted.codePointCount(0, accepted.length()) >= 80) break;

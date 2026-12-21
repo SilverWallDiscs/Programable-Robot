@@ -33,7 +33,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.components.MultilineTextField;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
@@ -171,6 +170,12 @@ public final class RobOSScreen extends Screen {
     private double flowPanStartX, flowPanStartY;
     private String flowWireCandidateWindowId;
     private String draggingFlowWireWindowId;
+
+    private MultiLineEditBox docsSearchWidget;
+    private String docsSearchWidgetWindowId;
+    private int docsSearchWidgetX;
+    private int docsSearchWidgetY;
+    private int docsSearchWidgetWidth;
 
     private MultiLineEditBox editorWidget;
     private String editorWidgetWindowId;
@@ -763,11 +768,86 @@ public final class RobOSScreen extends Screen {
         }
         // RobOS windows are drawn by RobOSScreen; native Screen widgets use absolute
         // screen coordinates, so a stale editor widget would float above the moved window.
+        if (docsSearchWidget != null) {
+            syncDocumentationSearchWidget();
+            docsSearchWidget = null;
+            docsSearchWidgetWindowId = null;
+            docsSearchWidgetX = 0;
+            docsSearchWidgetY = 0;
+            docsSearchWidgetWidth = 0;
+        }
         clearWidgets();
         setFocused(null);
         editorWidget = null;
         editorWidgetWindowId = null;
         nameDialogWidget = null;
+    }
+
+    private void clearDocumentationSearchWidget() {
+        if (docsSearchWidget == null) return;
+        RobOSWindow owner = findWindow(docsSearchWidgetWindowId);
+        if (owner != null) DocumentationBrowser.updateSearchQuery(owner, docsSearchWidget.getValue());
+        docsSearchWidget.setFocused(false);
+        docsSearchWidget = null;
+        docsSearchWidgetWindowId = null;
+        docsSearchWidgetX = 0;
+        docsSearchWidgetY = 0;
+        docsSearchWidgetWidth = 0;
+        clearWidgets();
+        setFocused(null);
+    }
+
+    /**
+     * The browser is custom-drawn, but text input must be a real Screen child.
+     * Keep this widget visually transparent; DocumentationBrowser paints the visible text
+     * and caret while Minecraft routes keyboard, selection, clipboard and IME input to it.
+     */
+    private void ensureDocumentationSearchWidget(RobOSWindow window) {
+        if (window == null || window.type != RobOSWindow.Type.DOCUMENTATION
+                || !window.docsSearchFocused || nameDialogOpen || contextMenuOpen) return;
+
+        DocumentationBrowserLayout.Rect search =
+                DocumentationBrowserLayout.calculate(window).search();
+        int targetX = search.left() + 24;
+        int targetY = search.top() + 3;
+        int targetWidth = Math.max(24, search.width() - 68);
+        boolean rebuild = docsSearchWidget == null
+                || !window.id.equals(docsSearchWidgetWindowId)
+                || docsSearchWidgetWidth != targetWidth;
+
+        if (rebuild) {
+            if (docsSearchWidget != null) clearDocumentationSearchWidget();
+            docsSearchWidget = MultiLineEditBox.builder()
+                    .setX(targetX)
+                    .setY(targetY)
+                    .setTextColor(0x00000000)
+                    .setTextShadow(false)
+                    .setCursorColor(0x00000000)
+                    .setShowBackground(false)
+                    .setShowDecorations(false)
+                    .build(font, targetWidth, 17, Component.literal("Search documentation"));
+            docsSearchWidget.setCharacterLimit(80);
+            docsSearchWidget.setLineLimit(1);
+            docsSearchWidget.setValue(window.docsSearchQuery);
+            docsSearchWidget.setValueListener(value ->
+                    DocumentationBrowser.updateSearchQuery(window, value));
+            docsSearchWidgetWindowId = window.id;
+            docsSearchWidgetWidth = targetWidth;
+            addRenderableWidget(docsSearchWidget);
+        }
+
+        docsSearchWidgetX = targetX;
+        docsSearchWidgetY = targetY;
+        docsSearchWidget.setX(targetX);
+        docsSearchWidget.setY(targetY);
+        docsSearchWidget.setFocused(true);
+        setFocused(docsSearchWidget);
+    }
+
+    private void syncDocumentationSearchWidget() {
+        if (docsSearchWidget == null) return;
+        RobOSWindow owner = findWindow(docsSearchWidgetWindowId);
+        if (owner != null) DocumentationBrowser.updateSearchQuery(owner, docsSearchWidget.getValue());
     }
 
     @Override
@@ -778,6 +858,11 @@ public final class RobOSScreen extends Screen {
             drawBootScreen(graphics);
             graphics.pose().popMatrix();
             return;
+        }
+        RobOSWindow activeInputWindow = focusedWindow();
+        if (activeInputWindow != null && activeInputWindow.type == RobOSWindow.Type.DOCUMENTATION
+                && activeInputWindow.docsSearchFocused) {
+            ensureDocumentationSearchWidget(activeInputWindow);
         }
         drawDesktop(graphics);
         List<RobOSWindow> visible = windows.stream()
@@ -3874,6 +3959,7 @@ public final class RobOSScreen extends Screen {
     }
 
     private void refreshEditorWidget() {
+        if (docsSearchWidget != null) clearDocumentationSearchWidget();
         if (editorWidget != null && editorWidgetWindowId != null) {
             RobOSWindow previous = findWindow(editorWidgetWindowId);
             if (previous != null) previous.editorCode = editorWidget.getValue();
@@ -4142,9 +4228,17 @@ public final class RobOSScreen extends Screen {
             }
 
             if (window.type == RobOSWindow.Type.DOCUMENTATION) {
-                // Keep Screen focus intact when clicking the custom search input.
-                // Documentation receives keyboard input from the active RobOS window.
-                return DocumentationBrowser.mouseClicked(window, mx, my);
+                boolean handled = DocumentationBrowser.mouseClicked(window, mx, my);
+                if (window.docsSearchFocused) {
+                    ensureDocumentationSearchWidget(window);
+                    if (inside(mx, my, docsSearchWidgetX, docsSearchWidgetY,
+                            docsSearchWidgetWidth, 17)) {
+                        docsSearchWidget.mouseClicked(uiEvent, doubleClick);
+                    }
+                } else {
+                    clearDocumentationSearchWidget();
+                }
+                return handled;
             }
 
             if (window.type == RobOSWindow.Type.FLOW) {
@@ -4588,8 +4682,20 @@ public final class RobOSScreen extends Screen {
         RobOSWindow documentation = focusedWindow();
         if (documentation != null && documentation.type == RobOSWindow.Type.DOCUMENTATION) {
             boolean handled = DocumentationBrowser.keyPressed(documentation, event);
-            if (handled) return true;
-            if (documentation.docsSearchFocused) return true;
+            if (handled) {
+                if (documentation.docsSearchFocused) {
+                    ensureDocumentationSearchWidget(documentation);
+                } else {
+                    clearDocumentationSearchWidget();
+                }
+                return true;
+            }
+            if (documentation.docsSearchFocused) {
+                ensureDocumentationSearchWidget(documentation);
+                boolean widgetHandled = super.keyPressed(event);
+                syncDocumentationSearchWidget();
+                return widgetHandled || true;
+            }
         }
         if (event.isEscape()) {
             if (nameDialogOpen) {
@@ -4655,17 +4761,6 @@ public final class RobOSScreen extends Screen {
             }
         }
         return super.keyPressed(event);
-    }
-
-    @Override
-    public boolean charTyped(CharacterEvent event) {
-        RobOSWindow documentation = focusedWindow();
-        if (documentation != null && documentation.type == RobOSWindow.Type.DOCUMENTATION
-                && !nameDialogOpen && !contextMenuOpen
-                && DocumentationBrowser.charTyped(documentation, event)) {
-            return true;
-        }
-        return super.charTyped(event);
     }
 
     private void drawStartMenu(GuiGraphicsExtractor graphics) {

@@ -64,40 +64,27 @@ final class DocumentationBrowserLayoutTest {
     }
 
     @Test
-    void documentationSearchAcceptsTextAndCapsItWithoutSplittingUnicode() {
+    void nativeSearchWidgetValueIsSynchronizedAndCappedWithoutSplittingUnicode() {
         RobOSWindow window = new RobOSWindow("docs", RobOSWindow.Type.DOCUMENTATION,
                 "Documentation", 12, 20, 640, 400, 1, "desktop");
-        window.docsSearchFocused = true;
-        DocumentationBrowser.appendSearchText(window, "move_to ");
-        DocumentationBrowser.appendSearchText(window, "café");
+        window.docsSearchSelection = 4;
+
+        DocumentationBrowser.updateSearchQuery(window, "move_to café");
         assertEquals("move_to café", window.docsSearchQuery);
+        assertEquals(0, window.docsSearchSelection);
 
-        DocumentationBrowser.appendSearchText(window, "x".repeat(100));
+        DocumentationBrowser.updateSearchQuery(window, "x".repeat(100));
         assertEquals(80, window.docsSearchQuery.codePointCount(0, window.docsSearchQuery.length()));
-        assertTrue(window.docsSearchQuery.startsWith("move_to café"));
     }
 
     @Test
-    void typingInTheActiveDocumentationWindowAutomaticallyFeedsSearch() {
-        RobOSWindow window = window(90, 70);
-        window.docsSearchFocused = false;
-
-        assertTrue(DocumentationBrowser.receiveSearchText(window, "robot"));
-        assertTrue(window.docsSearchFocused);
-        assertEquals("robot", window.docsSearchQuery);
-        assertFalse(dev.silverwall.programmablerobot.robos.docs.RobOSDocumentation
-                .search(window.docsSearchQuery).isEmpty());
-
-        assertTrue(DocumentationBrowser.receiveSearchText(window, " movement"));
-        assertEquals("robot movement", window.docsSearchQuery);
-    }
-
-    @Test
-    void nonPrintableInputDoesNotStealDocumentationSearchFocus() {
-        RobOSWindow window = window(90, 70);
-        assertFalse(DocumentationBrowser.receiveSearchText(window, String.valueOf((char) 1)));
-        assertFalse(window.docsSearchFocused);
-        assertEquals("", window.docsSearchQuery);
+    void nativeSearchWidgetIsRegisteredAndScreenFocusedForKeyboardInput() throws Exception {
+        String source = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/client/java/dev/silverwall/programmablerobot/client/robos/RobOSScreen.java"));
+        assertTrue(source.contains("addRenderableWidget(docsSearchWidget)"));
+        assertTrue(source.contains("setFocused(docsSearchWidget)"));
+        assertTrue(source.contains("super.keyPressed(event)"));
+        assertFalse(source.contains("DocumentationBrowser.charTyped(documentation, event)"));
     }
 
     @Test
@@ -144,7 +131,7 @@ final class DocumentationBrowserLayoutTest {
         var search = DocumentationBrowserLayout.calculate(window).search();
         assertTrue(DocumentationBrowser.mouseClicked(window, search.left() + 12, search.top() + 8));
         assertTrue(window.docsSearchFocused);
-        DocumentationBrowser.appendSearchText(window, "move_to");
+        DocumentationBrowser.updateSearchQuery(window, "move_to");
         assertEquals("move_to", window.docsSearchQuery);
     }
 
